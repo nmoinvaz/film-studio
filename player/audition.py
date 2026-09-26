@@ -95,9 +95,11 @@ function stop(p) {{ p.audio.pause(); p.el.classList.remove('on'); p.btn.textCont
   p.btn.setAttribute('aria-label', 'Play ' + p.name);
   p.btn.addEventListener('click', () => {{
     if (current === p && !audio.paused) {{ stop(p); current = null; return; }}
+    // switching keeps the moment, so options can be compared on the same shot
+    const at = current ? current.audio.currentTime : 0;
     if (current) stop(current);
     current = p;
-    audio.currentTime = 0;
+    audio.currentTime = at;
     const r = audio.play();
     el.classList.add('on');
     p.btn.textContent = 'Pause';

@@ -18,6 +18,7 @@ pixel-art/
 ├── py/
 │   ├── synth.py         seamless-loop music: instruments, buses, effects, mastering, encoding, report
 │   ├── styles.py        chord symbols and progressions, generated melodies, seven genre starting points
+│   ├── sampled.py       real instruments for synth songs: parts rendered through a SoundFont with FluidSynth
 │   ├── audioreport.py   loudness (LUFS), true peak, balance per section, silences, loop clicks
 │   ├── photo2pixel.py   photo or crop to pixel art, with palette fitting, dithering and outlines
 │   ├── portrait.py      face-aware pixel portraits: skin ramps, feature lines, rim light
@@ -186,6 +187,14 @@ node js/pix.js audition examples/skyline/film.json --tracks funk.wav lofi.wav su
 ```
 
 The audition page plays the film silently, with one card per track. Playing a card syncs the film to that track, so each option is heard against the same frames. Pass a `tracks.json` for names, descriptions and colours.
+
+### sampled.py: real instruments through a SoundFont
+Parts written as notes are rendered with FluidSynth and placed on a `synth.Song` bus, with tails wrapped so the loop stays seamless. General MIDI programs and GS drum kits are available by name (`'nylon guitar'`, `'brush'`). Use it wherever real instrument sounds matter and exact timing must be kept.
+
+```sh
+brew install fluid-synth
+curl -L -o soundfonts/GeneralUser-GS.sf2 https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/GeneralUser-GS.sf2
+```
 
 ### audioreport.py
 ```sh

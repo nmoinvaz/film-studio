@@ -15,3 +15,4 @@ sheet.png
 *.mp4
 *.gif
 examples/*/cues.json
+soundfonts/*.sf2

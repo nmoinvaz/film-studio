@@ -560,16 +560,26 @@ class Song:
 
 
 def encode(wav_path, fmt="flac"):
-    """Encode with macOS afconvert: 'flac' (lossless, sample-exact loops) or 'aac' (.mp4, small)."""
-    if not shutil.which("afconvert"):
-        raise RuntimeError("afconvert not found; encode the WAV with another tool")
-    if fmt == "flac":
-        out = wav_path.rsplit(".", 1)[0] + ".flac"
-        subprocess.run(["afconvert", "-f", "flac", "-d", "flac", wav_path, out], check=True)
+    """Encode a WAV to 'flac' (lossless, sample-exact loops) or 'aac' (.mp4, small), using macOS
+    afconvert or else ffmpeg."""
+    out = wav_path.rsplit(".", 1)[0] + (".flac" if fmt == "flac" else ".mp4")
+    if shutil.which("afconvert"):
+        args = ["-f", "flac", "-d", "flac"] if fmt == "flac" else ["-f", "mp4f", "-d", "aac", "-b", "192000"]
+        subprocess.run(["afconvert", *args, wav_path, out], check=True)
+    elif shutil.which("ffmpeg"):
+        args = ["-c:a", "flac"] if fmt == "flac" else ["-c:a", "aac", "-b:a", "192k"]
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav_path, *args, out], check=True)
     else:
-        out = wav_path.rsplit(".", 1)[0] + ".mp4"
-        subprocess.run(["afconvert", "-f", "mp4f", "-d", "aac", "-b", "192000", wav_path, out], check=True)
+        raise RuntimeError("neither afconvert nor ffmpeg is installed; use the WAV or encode it elsewhere")
     return out
+
+
+def report(x, sections=None):
+    """Print the audioreport summary for a mixed array: loudness, peaks, balance, loop click."""
+    import audioreport
+    r = audioreport.analyze(x, SR, sections)
+    print(audioreport.report_text(r))
+    return r
 
 
 def load_cues(path):

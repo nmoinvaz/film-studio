@@ -1,0 +1,20 @@
+{
+  "name": "pixel-art",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tools for making looping pixel-art films with music: a raster kit, scenery, timelines, transitions, a synth, a player page and a CLI.",
+  "bin": {
+    "pix": "js/pix.js"
+  },
+  "scripts": {
+    "example": "node js/pix.js cues examples/skyline/film.json --out examples/skyline/cues.json && python3 examples/skyline/score.py && python3 player/build.py examples/skyline/film.json",
+    "check": "node js/pix.js check examples/skyline/dist/skyline.html --phone"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.0.9",
+    "puppeteer-core": "^25.12.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

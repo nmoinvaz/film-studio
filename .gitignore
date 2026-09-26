@@ -1,0 +1,17 @@
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# made by the tools and the examples
+dist/
+frames/
+check/
+sheet.png
+*.wav
+*.flac
+*.mp4
+*.gif
+examples/*/cues.json

@@ -1,0 +1,62 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install
+        run: |
+          npm install --no-audit --no-fund
+          pip install -r requirements.txt
+      - name: Syntax
+        run: |
+          for f in js/*.js examples/*/film.js; do node --check "$f"; done
+          python -m py_compile py/*.py player/*.py examples/*/score.py
+      - name: Sprites
+        run: for f in examples/*/*.sprites; do python py/spritekit.py check "$f"; done
+      - name: Music tools
+        run: |
+          python py/styles.py funk --bars 4 --melody auto --out /tmp/funk.wav --report
+          python py/audioreport.py /tmp/funk.wav --bpm 120 --bars 4
+      - name: Examples render, score, build and pass the page check
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: |
+          for ex in skyline platformer; do
+            node js/pix.js cues examples/$ex/film.json --out examples/$ex/cues.json
+            node js/pix.js sheet examples/$ex/film.json --out sheet-$ex.png
+            python examples/$ex/score.py
+            python player/build.py examples/$ex/film.json
+          done
+          node js/pix.js check examples/skyline/dist/skyline.html --out check-skyline
+          node js/pix.js check examples/platformer/dist/block-run.html --out check-platformer --phone
+      - name: Video
+        run: node js/pix.js video examples/platformer/film.json --fps 12 --scale 2 --out block-run.mp4
+      - name: Scaffold a new film
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: |
+          node js/pix.js new /tmp/newfilm --title "CI Film" --style lofi
+          node js/pix.js cues /tmp/newfilm/film.json --out /tmp/newfilm/cues.json
+          python /tmp/newfilm/score.py
+          python player/build.py /tmp/newfilm/film.json
+          node js/pix.js check /tmp/newfilm/dist/index.html --out check-new
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: previews
+          path: |
+            sheet-*.png
+            check-*/
+            block-run.mp4

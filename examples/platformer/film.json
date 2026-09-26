@@ -1,0 +1,23 @@
+{
+  "title": "Block Run",
+  "credit": "an example loop made with the pixel-art tools",
+  "alt": "A pixel hero runs a short level at dusk, bonks two blocks, reaches a goal pole with fireworks, and the screen cracks.",
+  "art": { "width": 320, "height": 180 },
+  "loop": 12,
+  "film": {
+    "global": "Film",
+    "scripts": ["../../js/pixelkit.js", "../../js/scenery.js", "../../js/timeline.js", "../../js/transitions.js",
+      "../../js/particles.js", "../../js/level.js", "film.js"],
+    "texts": { "HERO_SPRITES": "hero.sprites" }
+  },
+  "audio": { "src": "score.flac", "embed": true },
+  "sections": [
+    { "name": "Run", "from": 0, "to": 6, "color": "#ff944d" },
+    { "name": "Goal", "from": 6, "to": 10, "color": "#ffc217" },
+    { "name": "Crack", "from": 10, "to": 12, "color": "#9c3a5a" }
+  ],
+  "cells": 12,
+  "poster": 7,
+  "accent": "#ff6600",
+  "out": "dist/block-run.html"
+}

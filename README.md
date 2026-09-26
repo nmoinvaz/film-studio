@@ -1,26 +1,37 @@
 # pixel-art
 
-Tools for making looping pixel-art films with their own music. You write a film as a small script that draws any moment on demand. You write the score in Python on the same bar-and-beat grid. The tools preview it, check the loop and build a player page you can open locally or publish as a Claude artifact.
+Tools for making looping pixel-art films with their own music. You write a film as a small script that draws any moment on demand. You write the score in Python on the same bar-and-beat grid. The tools preview it, audition soundtracks against it, check the loop, export video and build a player page you can open locally or publish as a Claude artifact.
 
 ## Layout
 
 ```
 pixel-art/
 ├── js/
-│   ├── pixelkit.js      raster core: palettes, dithering, shapes, blits, sprites, pixel fonts, screen
+│   ├── pixelkit.js      raster core: palettes, dithering, shapes, blits, sprites, fonts, SVG paths, screen
 │   ├── scenery.js       procedural backdrops: stars, streak clouds, ridges, skylines, dunes, retro sun, tiles
 │   ├── timeline.js      bars and beats, keyframe tweens and smooth tracks, hops, named cues
-│   ├── transitions.js   iris, mosaic, dithered flash and dissolve, wipes, screen shake
-│   └── pix.js           CLI: contact sheets, frame export, cue lists, headless page checks
+│   ├── transitions.js   iris, mosaic, dithered flash and dissolve, wipes, shake, cracked glass
+│   ├── particles.js     stateless emitters: trails, bursts, fireworks, dust, sparkles, confetti, smoke, weather
+│   ├── level.js         text tilemaps, follow camera, actor paths and jump arcs, block bumps, carried stacks
+│   ├── three-pixel.js   three.js bridge: a pixel pane, shards along the cracks, a pixelate/palette pass
+│   └── pix.js           CLI: new, dev, sheet, frames, video, cues, check, svg, audition
 ├── py/
-│   ├── synth.py         seamless-loop music: instruments, buses, reverb and delay, mastering, encoding
+│   ├── synth.py         seamless-loop music: instruments, buses, effects, mastering, encoding, report
+│   ├── styles.py        chord symbols and progressions, generated melodies, seven genre starting points
+│   ├── audioreport.py   loudness (LUFS), true peak, balance per section, silences, loop clicks
 │   ├── photo2pixel.py   photo or crop to pixel art, with palette fitting, dithering and outlines
-│   ├── spritekit.py     check, preview, export and import text sprites
+│   ├── portrait.py      face-aware pixel portraits: skin ramps, feature lines, rim light
+│   ├── palette.py       palettes from a website, CSS or image; hue-shifted ramps; contrast checks
+│   ├── spritekit.py     text sprites: check, sheet, export, import, animate, onion, recolor, flip, outline, shade
 │   └── frames2gif.py    PNG frames to a looping GIF
 ├── player/
 │   ├── template.html    player page: audio-clocked playback, jump strip, fit or fill, full screen, iOS sound
-│   └── build.py         inlines a film, its sprites and its music into one page
-└── examples/skyline/    a 16-second example that uses every piece
+│   ├── build.py         inlines a film, its sprites and its music into one page
+│   └── audition.py      one page to compare soundtracks against the silent film
+├── examples/
+│   ├── skyline/         a 16-second dusk loop with a cue-synced score
+│   └── platformer/      a 12-second level: tilemap, jumps, bonks, particles, cracks, chiptune score
+└── .github/workflows/ci.yml   renders, scores, builds and checks the examples on every push
 ```
 
 ## Setup
@@ -30,20 +41,31 @@ You need Node 18 or later, and Python 3.10 or later.
 ```sh
 npm install                                   # @napi-rs/canvas for rendering, puppeteer-core for checks
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+export PYTHON=$PWD/.venv/bin/python           # pix new, dev and audition use this Python
 ```
 
-`pix check` drives Google Chrome. Set `CHROME` if it is not in `/Applications`.
-
-`synth.encode` uses macOS `afconvert`. Anywhere else, use the WAV it writes and encode it yourself.
+**Optional tools:**
+- **Google Chrome** is needed for `pix check`. Set `CHROME` if it is not in `/Applications`.
+- **ffmpeg** is needed for `pix video`. `synth.encode` also uses it when macOS `afconvert` isn't there.
 
 ## Quick start
 
+Keep your films outside this repo. `pix new` links them to these tools with relative paths.
+
 ```sh
-node js/pix.js cues examples/skyline/film.json --out examples/skyline/cues.json   # the film's moments
-.venv/bin/python examples/skyline/score.py                                        # music that follows them
-node js/pix.js sheet examples/skyline/film.json --every 2 --out sheet.png         # look at it
-.venv/bin/python player/build.py examples/skyline/film.json                       # dist/skyline.html
-node js/pix.js check examples/skyline/dist/skyline.html --phone                   # errors, seam, speed, audio
+node js/pix.js new ../pixel-films/moonrise --title "Moonrise" --style lofi --bpm 90 --bars 8
+node js/pix.js cues ../pixel-films/moonrise/film.json --out ../pixel-films/moonrise/cues.json
+$PYTHON ../pixel-films/moonrise/score.py
+node js/pix.js dev ../pixel-films/moonrise/film.json --score ../pixel-films/moonrise/score.py   # http://localhost:8080
+```
+
+`pix dev` rebuilds the page and reloads the browser whenever the film, its sprites, its config or its score changes. When the score changes, it also refreshes the cues and re-renders the music.
+
+To see a finished example:
+
+```sh
+node js/pix.js sheet examples/platformer/film.json --every 1.5 --out sheet.png
+node js/pix.js check examples/platformer/dist/block-run.html --phone     # after building it
 ```
 
 ## How a film works
@@ -54,8 +76,6 @@ A film is a script that defines a global with a `create(env)` function. `env` ha
 - **`cues()`** is optional. It returns `[{ name, t }]` for the score to follow.
 
 `draw` must be a pure function of `t`. Nothing accumulates between frames: particles come from spawn slots with an age, and paths come from keyframes. This is what lets the page seek anywhere, the CLI render any moment, and the loop join without a seam.
-
-The usual shape is below. `examples/skyline/film.js` is a complete one.
 
 ```js
 const Film = (function () {
@@ -78,7 +98,7 @@ const Film = (function () {
 
 List the scripts in a JSON config, in load order, with the film script last. Libraries come first. See `player/build.py --help` for every field.
 
-## The tools
+## Drawing
 
 ### pixelkit.js
 Everything draws into layers of packed pixels: `{ w, h, d: Uint32Array }`, where `0` is transparent.
@@ -86,10 +106,11 @@ Everything draws into layers of packed pixels: `{ w, h, d: Uint32Array }`, where
 | Area | Functions |
 |---|---|
 | Colour | `palette({ name: '#hex' })`, `pack`, `unpack` |
-| Dithering | `bayer(x, y)`, `ditherIndex`, `gradient(w, h, stops, { glow })` for dithered skies |
+| Dithering | `bayer`, `ditherIndex`, `gradient(w, h, stops, { glow })` for dithered skies |
 | Shapes | `rect`, `poly`, `disc`, `line`, `ring`, `tile`. Any colour argument can be a function of `(x, y)` |
 | Copying | `blit`, `blitWrap` (repeating strips for parallax), `blitScaled` (nearest neighbour, optional flip), `outline` |
 | Sprites | `spriteSet(text)` reads the sprite format below |
+| Vectors | `fromPaths(env, svgPaths(svgText), { scale, color, outline })` rasterises logos crisply |
 | Fonts | `text(layer, 'HELLO', x, y, colour, { font: '5x7' or '3x5', scale, shadow, max })` for typewriter reveals |
 | Screen | `screen(w, h)` holds a frame buffer; `present(ctx, dx, dy)` copies it out with an optional shake |
 | Maths | `seg`, `smooth`, easings, `hash`, `vnoise`, and a seeded `rng` for building layers |
@@ -110,47 +131,115 @@ Everything draws into layers of packed pixels: `{ w, h, d: Uint32Array }`, where
 - **`flash`** and **`dissolve`** use ordered dithering.
 - **`wipe`** sweeps a solid colour across the frame.
 - **`shake(t, hits)`** returns an offset for `screen.present`.
+- **`cracks(w, h, { x, y })`** makes a radial glass pattern. `drawCracks(layer, cracks, level, colours)` grows it ring by ring, and `three-pixel.js` can break the pane along exactly these lines.
+
+### particles.js
+Particles have no state. Each one lives in a numbered spawn slot, and its position is a closed-form function of its age. That keeps particles exact at any frame and across the loop point: pass `loop` so particles born near the end still show at the start.
+
+- **Presets:** `trail({ path })` for exhaust or sparkles behind a moving point, `burst`, `fireworks(shells)`, `dust` (a landing puff), `sparkle`, `confetti`, `shards` (falling glass), `smoke`, and `weather` (rain or snow).
+- **Anything else:** `emitter` takes your own `origin` and `velocity`.
+
+### level.js
+- **`parse(text, 16)`** turns rows of characters into a tilemap. `draw(layer, map, { '#': tile, '?': (t) => tile }, camX)` draws it, and `find('?')` locates tiles.
+- **`camera(x, screenW, worldW)`** keeps the hero in frame.
+- **Actors are timelines, not physics:** `path([{ t, x }])` gives horizontal runs. `jumps([{ t0, t1, h, peak }])` gives arcs, where `peak` makes a head-bonk that rises until then. `pose()` picks stand, run or jump frames.
+- **Helpers:** `bump` bounces a block, `stackSlot` places items carried in a swaying stack, and `fly` moves an item in an arc to a moving target.
+
+### three-pixel.js (three.js r128 or later)
+- **`pixelTexture`** and **`pane`** show a pixel canvas on a plane that exactly fills the camera.
+- **`shatter(THREE, texture, cracks.cells, { pw, ph, impact })`** gives shards with `place(secondsSinceBreak)`: a fast burst that settles into slow motion.
+- **`pixelPass(THREE, renderer, { palette })`** renders through a final pass with `{ cell, quant, dither }`. Ramp `cell` up and the 3D render melts back into pixel art; ramp it down and a pixel frame resolves into HD.
+
+## Music
 
 ### synth.py
-A `Song` is a fixed number of bars at a tempo. You place sounds on named buses at times from `song.at(bar, beat, step)`. Anything past the end wraps to the start, which keeps the loop seamless, reverb tails included.
+A `Song` is a fixed number of bars at a tempo. You place sounds on named buses at `song.at(bar, beat, step)`. Anything past the end wraps to the start, which keeps the loop seamless, reverb tails included.
 
 - **Instruments:** kick, snare, clap, rim, hats, shaker, toms, cymbal; FM, sine and synth bass; FM electric piano; plucked strings and `strum`; synth pluck, pad, brass, lead, trumpet, whistle; bell, kalimba, glockenspiel, woodblock; NES pulse, triangle and noise.
 - **Sound effects:** whoosh, thump and breaking glass.
 - **Effects on whole buses:** filter sweeps, reverb (including a gated 80s room), ping-pong delay, chorus, tape wobble, sidechain `duck`, `crush`.
-- **Finishing:** `master()` sets the average loudness and a peak ceiling. `write()` saves a WAV. `encode()` makes FLAC (sample-exact loops) or AAC in `.mp4`.
+- **Finishing:** `master()` sets the average loudness and a peak ceiling, and `write()` saves a WAV. `encode()` makes FLAC (sample-exact loops) or AAC in `.mp4`, using afconvert or ffmpeg. `report()` prints the audio report.
 - **Cues:** `load_cues('cues.json')` reads what `pix cues` wrote, so effects land on the film's moments.
+
+### styles.py: genre starting points
+```sh
+py/styles.py --list
+py/styles.py funk --chords "E7 E7 A7 E7 B7 A7 E7 B7" --bars 8 --melody auto --out funk.wav --report
+```
+
+| Style | What it plays |
+|---|---|
+| chiptune | Gentle NES-style voices |
+| lofi | Electric piano, boom-bap and vinyl crackle |
+| funk | Slap bass, clavinet and brass |
+| surf | Tremolo-picked twang and spring reverb |
+| ukulele | Strums, claps and whistle |
+| synthpop | Four-on-the-floor, arpeggios and a lead |
+| eighties | Sophisti-pop: electric piano, gated snare and strings |
+
+In Python, `STYLES[name](song, chart, melody)` places a style's parts and returns stems to master. `chord('F#m7b5')` and `progression('Am:2 F C G', bars)` voice chords; `auto_melody(chart, seed)` writes a simple original tune from the chord tones.
+
+### Choosing a soundtrack
+```sh
+py/styles.py funk --bars 8 --out funk.wav && py/styles.py lofi --bars 8 --out lofi.wav && py/styles.py surf --bars 8 --out surf.wav
+node js/pix.js audition examples/skyline/film.json --tracks funk.wav lofi.wav surf.wav --encode aac
+```
+
+The audition page plays the film silently, with one card per track. Playing a card syncs the film to that track, so each option is heard against the same frames. Pass a `tracks.json` for names, descriptions and colours.
+
+### audioreport.py
+```sh
+py/audioreport.py score.wav --bpm 120 --bars 20
+py/audioreport.py score.flac --sections intro=0:4,drop=20:30 --json
+```
+
+It reports integrated loudness (BS.1770 with gating), true peak, clipping, DC offset and stereo width. It also gives each section's level and tonal balance (sub, low, mid, high, air), lists silences, and runs a click check across the loop point, with warnings for anything out of range. Use it when nobody can listen yet.
+
+## Pictures
 
 ### photo2pixel.py
 ```sh
 py/photo2pixel.py photo.jpg sprite.png --width 48 --crop 400,120,600,600 --colors 12 \
     --background "#ffffff" --outline "#140d0b" --preview 8
 ```
-It area-averages the photo down and lifts contrast and saturation. Then it maps colours onto `--palette` hexes, or onto a palette fitted to the photo. `--dither` adds ordered dithering. `--background` makes a flat backdrop transparent, and `--outline` draws a 1px line around what's left.
+
+### portrait.py
+```sh
+py/portrait.py face.jpg face.png --crop 150,40,380,440 --width 44 --tones 5 --preview 8
+py/portrait.py face.jpg face.png --crop ... --width 44 --regions regions.png --rim "#ffd9a0" --background "#ffffff"
+```
+
+Skin is detected and gets its own ramp, so a face never picks up background colours. Dark edges from the full-size photo become feature lines in a deep shade of the skin: eyes, brows, mouth and jaw. For full control, paint a regions PNG with one flat colour per area (skin, hair, shirt), and each area gets its own ramp.
+
+### palette.py
+```sh
+py/palette.py from-site https://example.com --top 16 --format js     # a brand's colours, by use
+py/palette.py from-image photo.jpg --colors 12 --swatch swatch.png
+py/palette.py ramp "#ff6600" --steps 7 --format sprites              # hue-shifted shading ramp
+py/palette.py contrast "#fff3eb" "#ff6600"                           # WCAG ratio
+```
+
+### pix svg
+```sh
+node js/pix.js svg logo.svg --height 18 --outline "#140d0b" --out logo.png
+node js/pix.js svg logo.svg --height 12 --color "#ff6600" --out logo.sprites --name wordmark
+```
+
+It draws `<path>` elements only, and ignores transforms.
 
 ### spritekit.py
 ```sh
 py/spritekit.py check hero.sprites                      # row widths, unknown keys, sizes
 py/spritekit.py sheet hero.sprites sheet.png --zoom 8   # labelled preview
-py/spritekit.py export hero.sprites out/ --zoom 4       # PNG per sprite
-py/spritekit.py import walk.png --name walk --palette hero.sprites --zoom 4   # PNG back to text
+py/spritekit.py anim hero.sprites run.gif --frames run1,run2 --fps 8
+py/spritekit.py onion hero.sprites onion.png --frames stand,run1,run2
+py/spritekit.py recolor hero.sprites --map "O=#3366ff,o=#2244aa" --out blue.sprites
+py/spritekit.py flip hero.sprites --sprites run1,run2 --suffix _left --out hero.sprites
+py/spritekit.py outline hero.sprites --color "#140d0b" --out hero.sprites
+py/spritekit.py shade hero.sprites --light up-left --skip K --out shaded.sprites
+py/spritekit.py import walk.png --name walk --palette hero.sprites --zoom 4
+py/spritekit.py export hero.sprites out/ --zoom 4
 ```
-
-### frames2gif.py and pix frames
-```sh
-node js/pix.js frames film.json --fps 12 --scale 2 --out frames
-py/frames2gif.py frames film.gif --fps 12
-```
-For MP4, point ffmpeg at the same frames.
-
-### pix check
-It opens a built page in headless Chrome and reports:
-- whether the film started and whether frames are blank;
-- the difference across the loop seam;
-- the time per frame;
-- the decoded audio length against the loop length;
-- any page errors.
-
-It also saves desktop screenshots, and phone portrait and landscape shots with `--phone`. It exits non-zero on errors.
 
 ## Sprite format
 
@@ -169,24 +258,45 @@ sprite run
 
 Each key is one character, and `.` is always transparent. Draw sprites by hand in a text editor, or import them from PNGs made in Aseprite or Piskel.
 
+## Output
+
+| Command | Makes |
+|---|---|
+| `pix sheet` | A labelled contact sheet of chosen moments |
+| `pix frames` + `py/frames2gif.py` | A PNG sequence and a looping GIF |
+| `pix video film.json --scale 4 --loops 2` | An MP4 at whole-pixel scale with the soundtrack, through ffmpeg |
+| `player/build.py film.json` | The player page; `--artifact` for a Claude artifact |
+| `pix check page.html --phone` | A pass/fail report, desktop screenshots, and phone shots with `--phone` |
+
+`pix check` reports whether the film started, blank frames, the loop seam, the time per frame, the audio length against the loop, and page errors. It exits non-zero on problems.
+
 ## Keeping sound and picture in sync
 
 1. Mark moments in the film with `T.cue('bonk', T.at(5, 2))` on the same timeline that drives the animation.
-2. `node js/pix.js cues film.json --out cues.json`
+2. `node js/pix.js cues film.json --out cues.json`. `pix dev --score` does this for you.
 3. In the score, place effects at `c['t']` for each cue from `load_cues('cues.json')`.
-
-If you move a moment in the film, re-run the two scripts and the sound moves with it.
 
 ## Publishing as a Claude artifact
 
 `player/build.py film.json --artifact` writes the page body without the `<html>` wrapper, which is what artifacts expect. Everything is inlined, and artifact pages load nothing from other hosts, so it works as it is.
 
-- **Audio inside the page:** `"embed": true` puts it in base64. This works everywhere, including `file://`.
-- **Audio as a separate file:** `"embed": false` publishes it next to the page. Artifacts serve `.mp3`, `.wav`, `.ogg`, `.mp4` and `.webm`, so encode to AAC with `encode(wav, 'aac')` to get an `.mp4`.
+- **Audio inside the page:** `"embed": true` puts it in base64.
+- **Audio as a separate file:** `"embed": false` publishes it next to the page. Artifacts serve `.mp3`, `.wav`, `.ogg`, `.mp4` and `.webm` (not `.flac` or `.m4a`), so use `encode(wav, 'aac')`.
+- **Audition pages:** `pix audition --artifact --encode aac` produces a page plus `.mp4` files to publish alongside it.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every push, on Ubuntu:
+
+1. Syntax checks and sprite checks.
+2. It renders a style, runs the audio report, and scores, builds and page-checks both examples.
+3. It exports a video and scaffolds a fresh film.
+
+The previews it renders are uploaded as a build artifact.
 
 ## Tips
 
-- **Pick a native size and stay with it.** 480x270 and 320x180 scale by whole pixels to 1080p. The player uses whole-pixel scaling whenever it fits.
+- **Pick a native size and stay with it.** 480x270 and 320x180 scale by whole pixels to 1080p. The player and `pix video` use whole-pixel scaling.
 - **Make the film and the music the same length.** Loop length is bars × 4 × 60 / BPM, so 20 bars at 120 BPM is 40 s.
-- **Build static layers once in `create`** (skies, strips, sprites) and only draw what moves in `draw`. A 480x270 frame with a dozen parallax layers takes about 2 ms.
+- **Build static layers once in `create`** (skies, strips, sprites) and only draw what moves in `draw`.
 - **Keep deliberate discontinuities out of sight.** A seed that re-rolls or a scroll that doesn't wrap should happen behind a cut, an iris or a flash, or be chosen so that it wraps exactly at the loop.

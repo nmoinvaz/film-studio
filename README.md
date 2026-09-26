@@ -18,6 +18,7 @@ pixel-art/
 ├── py/
 │   ├── synth.py         seamless-loop music: instruments, buses, effects, mastering, encoding, report
 │   ├── styles.py        chord symbols and progressions, generated melodies, seven genre starting points
+│   ├── acestep_score.py realistic takes with ACE-Step 1.5, picked by listening back and fitted to the loop
 │   ├── sampled.py       real instruments for synth songs: parts rendered through a SoundFont with FluidSynth
 │   ├── audioreport.py   loudness (LUFS), true peak, balance per section, silences, loop clicks
 │   ├── photo2pixel.py   photo or crop to pixel art, with palette fitting, dithering and outlines
@@ -188,8 +189,20 @@ node js/pix.js audition examples/skyline/film.json --tracks funk.wav lofi.wav su
 
 The audition page plays the film silently, with one card per track. Playing a card syncs the film to that track, so each option is heard against the same frames. Pass a `tracks.json` for names, descriptions and colours.
 
+### acestep_score.py: realistic takes with ACE-Step 1.5
+The synth is exact but sounds synthetic. [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) is an open music model (MIT) that runs locally on Apple Silicon through MLX. This script renders a few takes per style, has the model describe each one, keeps the take that best fits the brief, and fits it to the film's loop.
+
+```sh
+git clone https://github.com/ace-step/ACE-Step-1.5 ~/Source/ACE-Step-1.5
+cd ~/Source/ACE-Step-1.5 && uv sync && uv run python -m acestep.model_downloader
+uv run --project ~/Source/ACE-Step-1.5 python py/acestep_score.py film/options.json
+node js/pix.js audition film/film.json --tracks film/options/tracks.json --encode aac
+```
+
+`options.json` sets the tempo, bars, key and a caption per style (see the script's header). What worked best is mode `text` with `think` on, a `negative` prompt against the sounds the model drifts to (flute, lo-fi, drum machines), and three takes per style. Captions that lead with the genre and name the instruments follow the brief best. Mode `cover` restyles a guide recording instead and keeps its timing exactly. Use `--describe take.wav` to hear what the model hears in any file.
+
 ### sampled.py: real instruments through a SoundFont
-Parts written as notes are rendered with FluidSynth and placed on a `synth.Song` bus, with tails wrapped so the loop stays seamless. General MIDI programs and GS drum kits are available by name (`'nylon guitar'`, `'brush'`). Use it wherever real instrument sounds matter and exact timing must be kept.
+Parts written as notes are rendered with FluidSynth and placed on a `synth.Song` bus, with tails wrapped so the loop stays seamless. General MIDI programs and GS drum kits are available by name (`'nylon guitar'`, `'brush'`). It is useful for guides for `acestep_score.py` cover mode, or wherever exact timing matters more than realism.
 
 ```sh
 brew install fluid-synth

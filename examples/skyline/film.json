@@ -1,0 +1,22 @@
+{
+  "title": "Skyline Dusk",
+  "credit": "an example loop made with the pixel-art tools",
+  "alt": "A pixel-art city at dusk with a striped sun, drifting clouds and a flock of birds flying across.",
+  "art": { "width": 320, "height": 192 },
+  "loop": 16,
+  "film": {
+    "global": "Film",
+    "scripts": ["../../js/pixelkit.js", "../../js/scenery.js", "../../js/timeline.js", "../../js/transitions.js", "film.js"],
+    "texts": { "BIRD_SPRITES": "birds.sprites" }
+  },
+  "audio": { "src": "score.flac", "embed": true },
+  "sections": [
+    { "name": "Dusk", "from": 0, "to": 4, "color": "#9c3a5a" },
+    { "name": "Title", "from": 4, "to": 12, "color": "#ff944d" },
+    { "name": "Night falls", "from": 12, "to": 16, "color": "#4a1f45" }
+  ],
+  "cells": 16,
+  "poster": 6,
+  "accent": "#ff7e29",
+  "out": "dist/skyline.html"
+}

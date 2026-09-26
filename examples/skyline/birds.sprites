@@ -1,0 +1,18 @@
+# Two frames of a bird in silhouette, 10x5. '.' is transparent.
+palette
+  D #2b1530
+  O #ff7e29
+
+sprite up
+  D.......D.
+  DD.....DD.
+  .DD...DD..
+  ..DDDDDO..
+  ...DDD....
+
+sprite down
+  ..........
+  ...DDDDO..
+  ..DDDDD...
+  .DD...DD..
+  DD.....DD.

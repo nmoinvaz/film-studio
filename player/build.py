@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Build a player page for a pixel film from a JSON config.
+
+    player/build.py examples/skyline/film.json                  standalone HTML next to the config
+    player/build.py examples/skyline/film.json --artifact       page body for a Claude artifact
+                                                                (no doctype/html/head/body wrapper)
+
+Config (paths are relative to the config file):
+    {
+      "title": "Skyline Dusk",                 page and tab title
+      "credit": "an original loop",            optional line after the title in the player
+      "alt": "What the film shows",            canvas description for screen readers
+      "art": { "width": 480, "height": 270 },  the film's native size
+      "loop": 16,                              seconds; must match the music
+      "film": {
+        "global": "Film",                      the global the last script defines
+        "scripts": ["../../js/pixelkit.js", "film.js"],
+        "texts": { "SPRITES": "hero.sprites" } text files exposed to the scripts as string globals
+      },
+      "audio": { "src": "score.flac", "embed": true },  embed=false serves the file next to the page
+      "sections": [{ "name": "Intro", "from": 0, "to": 4, "color": "#ff944d" }],
+      "cells": 16,                             how many jump targets the timeline strip has
+      "poster": 8,                             the still shown when the viewer prefers reduced motion
+      "accent": "#ff6600",
+      "out": "dist/skyline.html"               default: <config name>.html beside the config
+    }
+"""
+import argparse
+import base64
+import json
+import os
+import shutil
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WRAP = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n')
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('config')
+    ap.add_argument('--artifact', action='store_true', help='omit the document wrapper, for publishing as an artifact')
+    ap.add_argument('--out', help='output path (overrides the config)')
+    a = ap.parse_args()
+    base = os.path.dirname(os.path.abspath(a.config))
+    cfg = json.load(open(a.config))
+    rel = lambda p: os.path.join(base, p)
+
+    scripts = []
+    for name, path in (cfg['film'].get('texts') or {}).items():
+        scripts.append(f'const {name} = {json.dumps(open(rel(path)).read())};')
+    for path in cfg['film']['scripts']:
+        src = open(rel(path)).read()
+        if '</script' in src.lower():
+            sys.exit(f'{path} contains "</script", which would end the inline script early')
+        scripts.append(src)
+    # a top-level `const Film` is not a window property, so pass it along explicitly
+    scripts.append(f"window.__FILM__ = {cfg['film'].get('global', 'Film')};")
+    tags = '\n'.join(f'<script>\n{s}\n</script>' for s in scripts)
+
+    audio_b64 = ''
+    audio = cfg.get('audio')
+    if audio and audio.get('embed', True):
+        audio_b64 = base64.b64encode(open(rel(audio['src']), 'rb').read()).decode()
+    page_cfg = {k: cfg[k] for k in ('title', 'credit', 'art', 'loop', 'film', 'sections', 'cells', 'poster') if k in cfg}
+    page_cfg['film'] = {'global': cfg['film'].get('global', 'Film')}
+    if audio:
+        page_cfg['audio'] = {'src': os.path.basename(audio['src'])}
+
+    html = open(os.path.join(HERE, 'template.html')).read()
+    html = (html.replace('/*@TITLE@*/', cfg['title'])
+                .replace('/*@ALT@*/', cfg.get('alt', cfg['title']).replace('"', '&quot;'))
+                .replace('/*@ACCENT@*/', cfg.get('accent', '#ff6600'))
+                .replace('/*@CONFIG@*/', json.dumps(page_cfg))
+                .replace('/*@AUDIO@*/', audio_b64)
+                .replace('<!--@SCRIPTS@-->', tags))
+    if not a.artifact:
+        html = WRAP + html.replace('</style>\n', '</style>\n</head>\n<body>\n', 1) + '\n</body>\n</html>\n'
+
+    out = a.out or (rel(cfg['out']) if cfg.get('out') else os.path.splitext(os.path.abspath(a.config))[0] + '.html')
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    open(out, 'w').write(html)
+    if audio and not audio.get('embed', True):
+        dst = os.path.join(os.path.dirname(out), os.path.basename(audio['src']))
+        if os.path.abspath(dst) != os.path.abspath(rel(audio['src'])):
+            shutil.copy(rel(audio['src']), dst)
+    print(f'{out}: {len(html) / 1e6:.2f} MB{" (artifact body)" if a.artifact else ""}')
+
+
+if __name__ == '__main__':
+    main()

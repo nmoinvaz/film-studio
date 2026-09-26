@@ -1,0 +1,337 @@
+<title>/*@TITLE@*/</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --void: #0e0b0a;
+    --panel: rgba(30, 26, 25, 0.88);
+    --rule: rgba(255, 255, 255, 0.14);
+    --text: #f6f2ee;
+    --muted: #b7aea8;
+    --accent: /*@ACCENT@*/;
+    --focus: #ffc217;
+    --font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  html, body { height: 100%; }
+  body { margin: 0; overflow: hidden; background: var(--void); color: var(--text); font-family: var(--font); }
+  body.idle { cursor: none; }
+  .stage { position: fixed; inset: 0; overflow: hidden; }
+  #screen { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: block; image-rendering: pixelated; }
+  .hud {
+    position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center;
+    padding-inline: 16px; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+    pointer-events: none; transition: opacity .5s ease;
+  }
+  body.idle .hud { opacity: 0; }
+  .hud > * { pointer-events: auto; }
+  .start {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    display: flex; align-items: center; gap: 12px; padding: 16px 28px; border: 0; border-radius: 999px;
+    background: var(--accent); color: #fff; font: 600 clamp(15px, 1.8vw, 19px) var(--font); white-space: nowrap;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, .45); cursor: pointer;
+  }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+  .tri { width: 0; height: 0; border-left: 12px solid currentColor; border-top: 8px solid transparent; border-bottom: 8px solid transparent; }
+  .deck {
+    display: grid; grid-template-columns: auto minmax(130px, auto) 1fr auto auto; align-items: center; gap: 12px 20px;
+    width: 100%; max-width: 1160px; box-sizing: border-box; padding: 12px 14px;
+    background: var(--panel); border: 1px solid var(--rule); border-radius: 14px;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 16px;
+    border: 1px solid var(--rule); border-radius: 999px; background: rgba(255, 255, 255, .07); color: var(--text);
+    font: 600 13px var(--font); white-space: nowrap; cursor: pointer;
+  }
+  .play { min-width: 112px; background: var(--accent); border-color: var(--accent); color: #fff; }
+  .play:disabled { opacity: .7; cursor: progress; }
+  .play .bars { display: none; gap: 3px; }
+  .play .bars i { display: block; width: 4px; height: 14px; background: currentColor; border-radius: 1px; }
+  .play.on .tri { display: none; }
+  .play.on .bars { display: flex; }
+  .now { display: flex; flex-direction: column; gap: 4px; }
+  .section { font-size: 19px; font-weight: 600; line-height: 1; color: var(--accent); }
+  .pos { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .mapwrap { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .map { display: grid; gap: 2px; }
+  .cell { height: 18px; padding: 0; border: 0; border-radius: 3px; background: var(--c); opacity: .3; cursor: pointer; }
+  .cell:hover { opacity: .65; }
+  .cell.on { opacity: 1; box-shadow: 0 -3px 0 var(--text) inset; }
+  .legend { display: grid; gap: 2px; font-size: 11px; font-weight: 500; color: var(--muted); }
+  .legend span { border-top: 2px solid var(--c); padding: 4px 6px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vol { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+  .vol input { width: 96px; accent-color: var(--accent); }
+  .views { display: flex; gap: 8px; }
+  .hint { grid-column: 1 / -1; margin: 0; font-size: 11px; color: var(--muted); }
+  .hint strong { color: var(--text); font-weight: 600; }
+  @media (max-width: 860px) {
+    .deck { grid-template-columns: auto 1fr; }
+    .mapwrap, .vol, .views { grid-column: 1 / -1; }
+    .vol input { flex: 1; }
+  }
+  @media (max-height: 520px) {
+    .deck { grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 8px 12px; padding: 8px 10px; }
+    .mapwrap, .views { grid-column: auto; }
+    .legend, .vol { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .hud { transition: none; } }
+</style>
+<div class="stage"><canvas id="screen" aria-label="/*@ALT@*/"></canvas></div>
+<button class="start" id="start" type="button"><span class="tri"></span>Press play</button>
+<div class="hud">
+  <section class="deck" aria-label="Player">
+    <button class="btn play" id="play" type="button"><span class="tri"></span><span class="bars"><i></i><i></i></span><span id="playTxt">Play</span></button>
+    <div class="now"><div class="section" id="section"></div><div class="pos"><span id="clock">0:00</span> / <span id="total"></span></div></div>
+    <div class="mapwrap"><div class="map" id="map" role="group" aria-label="Jump to a moment"></div><div class="legend" id="legend"></div></div>
+    <label class="vol" for="vol">Vol <input id="vol" type="range" min="0" max="100" value="60"></label>
+    <div class="views"><button class="btn" id="fit" type="button">Fill</button><button class="btn" id="fs" type="button">Full screen</button></div>
+    <p class="hint" id="hint"></p>
+  </section>
+</div>
+<!--@SCRIPTS@-->
+<script>
+'use strict';
+// A generic player: draws the film from the music clock, loops, scales the pixels crisply.
+const CONFIG = /*@CONFIG@*/;
+const AUDIO_B64 = '/*@AUDIO@*/';
+const LOOP = CONFIG.loop, W = CONFIG.art.width, H = CONFIG.art.height;
+const SECTIONS = CONFIG.sections && CONFIG.sections.length ? CONFIG.sections : [{ name: CONFIG.title, from: 0, to: LOOP, color: getComputedStyle(document.documentElement).getPropertyValue('--accent') }];
+const CELLS = CONFIG.cells || Math.min(48, Math.round(LOOP));
+const CELL = LOOP / CELLS;
+const $ = id => document.getElementById(id);
+const mod = (a, n) => ((a % n) + n) % n;
+const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const secAt = t => SECTIONS.find(s => t >= s.from && t < s.to) || SECTIONS[SECTIONS.length - 1];
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+$('total').textContent = fmt(LOOP);
+$('hint').innerHTML = `<strong>${CONFIG.title}</strong>${CONFIG.credit ? ', ' + CONFIG.credit : ''}. Space plays and pauses. F toggles full screen. Tap the strip to jump.`;
+if (!CONFIG.audio) { $('start').hidden = true; }
+
+// ---------- deck ----------
+$('map').style.gridTemplateColumns = `repeat(${CELLS}, minmax(0, 1fr))`;
+$('legend').style.gridTemplateColumns = SECTIONS.map(s => `${Math.max(1, Math.round((s.to - s.from) / CELL))}fr`).join(' ');
+const cells = [];
+for (let i = 0; i < CELLS; i++) {
+  const el = document.createElement('button'), t = i * CELL;
+  el.type = 'button';
+  el.className = 'cell';
+  el.style.setProperty('--c', secAt(t).color);
+  el.setAttribute('aria-label', `Jump to ${fmt(t)}, ${secAt(t).name}`);
+  el.addEventListener('click', () => jump(t));
+  $('map').appendChild(el);
+  cells.push(el);
+}
+for (const s of SECTIONS) {
+  const sp = document.createElement('span');
+  sp.style.setProperty('--c', s.color);
+  sp.textContent = s.name;
+  $('legend').appendChild(sp);
+}
+
+// ---------- clock: the page clock until music plays, then the audio clock leads ----------
+const V = { base: performance.now() / 1000, pos: reduceMotion ? (CONFIG.poster || 0) : 0, running: !reduceMotion, dirty: true };
+const A = { ctx: null, gain: null, buf: null, src: null, decoding: null, playing: false, anchorCtx: 0, anchorPos: 0, vol: 0.6 };
+function songPos() {
+  if (A.playing) {
+    const c = A.ctx, lat = c.outputLatency || c.baseLatency || 0;
+    return mod(c.currentTime - lat - A.anchorCtx + A.anchorPos, LOOP);
+  }
+  if (!V.running) return V.pos;
+  return mod(performance.now() / 1000 - V.base + V.pos, LOOP);
+}
+function holdAt(p) { V.base = performance.now() / 1000; V.pos = mod(p, LOOP); V.dirty = true; }
+
+// ---------- audio: embedded base64, or a file published next to the page ----------
+async function audioBytes() {
+  if (AUDIO_B64) {
+    const bin = atob(AUDIO_B64), out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out.buffer;
+  }
+  const r = await fetch(CONFIG.audio.src);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.arrayBuffer();
+}
+function decode() {
+  if (!A.decoding) A.decoding = audioBytes().then(b => new Promise((res, rej) => A.ctx.decodeAudioData(b, res, rej))).then(buf => { A.buf = buf; });
+  return A.decoding;
+}
+function startSource(at) {
+  const c = A.ctx, s = c.createBufferSource();
+  s.buffer = A.buf;
+  s.loop = true;
+  s.connect(A.gain);
+  const when = c.currentTime + 0.05;
+  s.start(when, mod(at, LOOP));
+  Object.assign(A, { src: s, anchorCtx: when, anchorPos: mod(at, LOOP), playing: true });
+}
+function stopSource() {
+  if (!A.src) return;
+  try { A.src.stop(); } catch (e) { /* already stopped */ }
+  A.src.disconnect();
+  A.src = null;
+  A.playing = false;
+}
+// iOS plays Web Audio on the ringer channel. A playback session (iOS 17+) or a silent looping media
+// element (older iOS) moves it to the media channel, so a phone on silent still plays the film's sound.
+function silentWav() {
+  const n = 2205, sr = 22050, buf = new Uint8Array(44 + n), dv = new DataView(buf.buffer);
+  const tag = (o, s) => { for (let i = 0; i < s.length; i++) buf[o + i] = s.charCodeAt(i); };
+  tag(0, 'RIFF'); dv.setUint32(4, 36 + n, true); tag(8, 'WAVE'); tag(12, 'fmt ');
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, sr, true); dv.setUint32(28, sr, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true);
+  tag(36, 'data'); dv.setUint32(40, n, true);
+  buf.fill(128, 44);
+  let bin = '';
+  for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+  return 'data:audio/wav;base64,' + btoa(bin);
+}
+function unlockAudio() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* not supported */ }
+  if (!A.silent) {
+    const el = document.createElement('audio');
+    el.setAttribute('playsinline', '');
+    el.loop = true;
+    el.src = silentWav();
+    A.silent = el;
+  }
+  try { const p = A.silent.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* refused */ }
+  try { const s = A.ctx.createBufferSource(); s.buffer = A.ctx.createBuffer(1, 1, 22050); s.connect(A.ctx.destination); s.start(0); } catch (e) { /* ignore */ }
+}
+function wake() { if (A.ctx && A.ctx.state !== 'running') { const p = A.ctx.resume(); if (p && p.catch) p.catch(() => {}); } }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && A.playing) wake(); });
+document.addEventListener('pointerdown', () => { if (A.playing) wake(); }, { passive: true });
+async function play() {
+  if (A.playing || !CONFIG.audio) { V.running = true; return; }
+  // everything up to the first await runs inside the tap, which is when mobile browsers allow sound
+  if (!A.ctx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    A.ctx = new Ctx();
+    A.gain = A.ctx.createGain();
+    A.gain.gain.value = A.vol;
+    A.gain.connect(A.ctx.destination);
+  }
+  unlockAudio();
+  wake();
+  $('start').hidden = true;
+  setButton('loading');
+  try { await decode(); } catch (e) {
+    setButton('off');
+    $('hint').textContent = 'The soundtrack could not be loaded or decoded in this browser. The film still plays.';
+    return;
+  }
+  V.running = true;
+  startSource(songPos() + 0.05);
+  setButton('on');
+  poke();
+}
+function pause() {
+  if (!A.playing) { V.running = !V.running; holdAt(songPos()); return; }
+  const p = songPos();
+  stopSource();
+  if (A.silent) A.silent.pause();
+  holdAt(p);
+  V.running = false;
+  setButton('off');
+  poke();
+}
+const toggle = () => (A.playing ? pause() : play());
+function jump(t) { if (A.playing) { stopSource(); startSource(t); } else holdAt(t); V.dirty = true; }
+function setButton(state) {
+  const b = $('play');
+  b.disabled = state === 'loading';
+  b.classList.toggle('on', state === 'on');
+  $('playTxt').textContent = state === 'on' ? 'Pause' : state === 'loading' ? 'Loading' : 'Play';
+  b.setAttribute('aria-label', state === 'on' ? 'Pause' : 'Play');
+}
+
+// ---------- full screen, fit and fill ----------
+const root = document.documentElement;
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+if (!(root.requestFullscreen || root.webkitRequestFullscreen)) $('fs').hidden = true;
+function toggleFullscreen() {
+  if (fsElement()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  try { const p = (root.requestFullscreen || root.webkitRequestFullscreen).call(root); if (p && p.catch) p.catch(() => {}); } catch (e) { /* refused */ }
+}
+function syncFs() { $('fs').textContent = fsElement() ? 'Exit full screen' : 'Full screen'; resize(); }
+document.addEventListener('fullscreenchange', syncFs);
+document.addEventListener('webkitfullscreenchange', syncFs);
+let fill = false;
+const FILL_KEY = 'pixel-player-fill:' + CONFIG.title;
+try { fill = localStorage.getItem(FILL_KEY) === '1'; } catch (e) { /* storage blocked */ }
+const syncFit = () => { $('fit').textContent = fill ? 'Fit' : 'Fill'; };
+syncFit();
+$('start').addEventListener('click', play);
+$('play').addEventListener('click', toggle);
+$('fs').addEventListener('click', toggleFullscreen);
+$('fit').addEventListener('click', () => { fill = !fill; try { localStorage.setItem(FILL_KEY, fill ? '1' : '0'); } catch (e) { /* storage blocked */ } syncFit(); resize(); });
+$('vol').addEventListener('input', e => { A.vol = e.target.value / 100; if (A.gain) A.gain.gain.setTargetAtTime(A.vol, A.ctx.currentTime, 0.02); });
+document.addEventListener('keydown', e => {
+  poke();
+  if (e.repeat) return;
+  const tag = e.target.tagName;
+  if (e.code === 'KeyF' && tag !== 'INPUT') { toggleFullscreen(); return; }
+  if (e.code !== 'Space' || tag === 'BUTTON' || tag === 'INPUT') return;
+  e.preventDefault();
+  toggle();
+});
+let idleTimer = 0;
+function poke() {
+  document.body.classList.remove('idle');
+  clearTimeout(idleTimer);
+  if (A.playing) idleTimer = setTimeout(() => document.body.classList.add('idle'), 2800);
+}
+for (const ev of ['pointermove', 'pointerdown', 'touchstart']) document.addEventListener(ev, poke, { passive: true });
+
+// ---------- render: the film draws at its native size; the screen copy scales by whole pixels ----------
+const cv = $('screen'), cg = cv.getContext('2d');
+const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const art = mk(W, H), ag = art.getContext('2d');
+let film = null;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const fx = window.innerWidth * dpr / W, fy = window.innerHeight * dpr / H;
+  let k = fill ? Math.max(fx, fy) : Math.min(fx, fy);
+  if (!fill && k >= 1 && Math.floor(k) / k > 0.86) k = Math.floor(k);
+  cv.width = Math.max(W, Math.round(W * k));
+  cv.height = Math.max(H, Math.round(H * k));
+  cv.style.width = W * k / dpr + 'px';
+  cv.style.height = H * k / dpr + 'px';
+  V.dirty = true;
+}
+window.addEventListener('resize', resize);
+let filmError = null;
+try {
+  film = window.__FILM__.create({ makeCanvas: mk, Path2D: window.Path2D, width: W, height: H });
+} catch (e) {
+  filmError = String(e && e.message || e);
+  $('hint').textContent = 'The film could not start: ' + filmError;
+}
+resize();
+function drawFrame(p) {
+  film.draw(ag, p);
+  cg.imageSmoothingEnabled = false;
+  cg.drawImage(art, 0, 0, cv.width, cv.height);
+}
+let lastCell = -1, lastSec = -1;
+function tick() {
+  const p = songPos();
+  if (film && (V.running || A.playing || V.dirty)) { drawFrame(p); V.dirty = false; }
+  const c = Math.min(CELLS - 1, Math.floor(p / CELL));
+  if (c !== lastCell) {
+    const s = secAt(p);
+    $('section').textContent = s.name;
+    $('section').style.color = s.color;
+    if (lastCell >= 0) cells[lastCell].classList.remove('on');
+    cells[c].classList.add('on');
+    lastCell = c;
+  }
+  const sec = Math.floor(p);
+  if (sec !== lastSec) { $('clock').textContent = fmt(sec); lastSec = sec; }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+// hooks for `pix check`
+window.PLAYER = { loop: LOOP, audioBytes: CONFIG.audio ? audioBytes : null, filmError };
+window.seek = t => { V.running = false; holdAt(t); if (film) drawFrame(V.pos); return true; };
+window.ready = true;
+</script>

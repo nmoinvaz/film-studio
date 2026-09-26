@@ -241,6 +241,44 @@
     return out;
   }
 
+  // ---------- vector shapes to pixels ----------
+  // Rasterise SVG path data (logos, wordmarks, icons) into a crisp layer. paths: [{ d, fill }] in SVG
+  // units; opts: { scale, x0, y0, width, height, color (overrides every fill), threshold (0-255),
+  // outline (packed colour) }. env needs makeCanvas and Path2D (browser, or @napi-rs/canvas in Node).
+  function fromPaths(env, paths, opts = {}) {
+    const s = opts.scale || 1, w = Math.ceil((opts.width || 100) * s), h = Math.ceil((opts.height || 100) * s);
+    const c = env.makeCanvas(w, h), g = c.getContext('2d');
+    g.setTransform(s, 0, 0, s, -(opts.x0 || 0) * s, -(opts.y0 || 0) * s);
+    const fills = [];
+    for (const p of paths) {
+      const f = opts.color ? '#' + unpack(opts.color).map(v => v.toString(16).padStart(2, '0')).join('') : (p.fill || '#000000');
+      g.fillStyle = f;
+      g.fill(new env.Path2D(p.d));
+      fills.push(pack(f.length === 4 ? '#' + [...f.slice(1)].map(ch => ch + ch).join('') : f));
+    }
+    const img = g.getImageData(0, 0, w, h).data, L = layer(w, h), th = opts.threshold ?? 110;
+    for (let i = 0; i < w * h; i++) {
+      if (img[i * 4 + 3] <= th) continue;
+      // snap the antialiased colour back to the nearest fill, so edges stay one flat colour
+      let best = fills[0], bd = Infinity;
+      for (const f of fills) {
+        const [r, gg, b] = unpack(f), d = (r - img[i * 4]) ** 2 + (gg - img[i * 4 + 1]) ** 2 + (b - img[i * 4 + 2]) ** 2;
+        if (d < bd) { bd = d; best = f; }
+      }
+      L.d[i] = best;
+    }
+    return opts.outline ? outline(L, opts.outline) : L;
+  }
+  // [{ d, fill }] from SVG markup (path elements only; transforms are not applied)
+  function svgPaths(markup) {
+    const out = [];
+    for (const m of markup.matchAll(/<path\b[^>]*>/g)) {
+      const d = m[0].match(/\sd="([^"]+)"/), f = m[0].match(/\sfill="(#[0-9a-fA-F]{3,6})"/);
+      if (d) out.push({ d: d[1], fill: f ? f[1] : null });
+    }
+    return out;
+  }
+
   // ---------- pixel fonts ----------
   // 3x5 and 5x7 bitmaps, row-major, '1' = ink
   const FONT3 = {
@@ -318,6 +356,6 @@
     TAU, clamp, lerp, fract, seg, smooth, easeIn, easeOut, easeInOut, easeOutBack, hash, hash2, vnoise, rng,
     pack, unpack, palette, BAYER4, bayer, ditherIndex,
     layer, put, get, fill, rect, poly, disc, line, ring, blit, blitWrap, blitScaled, outline, tile, gradient,
-    parseSprites, fromRows, spriteSet, FONTS, text, textWidth, screen,
+    parseSprites, fromRows, spriteSet, fromPaths, svgPaths, FONTS, text, textWidth, screen,
   };
 });

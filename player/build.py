@@ -37,16 +37,10 @@ WRAP = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n')
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('config')
-    ap.add_argument('--artifact', action='store_true', help='omit the document wrapper, for publishing as an artifact')
-    ap.add_argument('--out', help='output path (overrides the config)')
-    a = ap.parse_args()
-    base = os.path.dirname(os.path.abspath(a.config))
-    cfg = json.load(open(a.config))
-    rel = lambda p: os.path.join(base, p)
-
+def film_tags(cfg, base):
+    """Inline <script> tags for a film: its text files as string globals, its scripts in order, and a
+    hand-off of the film object to the page (a top-level `const Film` is not a window property)."""
+    rel = lambda p: os.path.normpath(os.path.join(base, p))
     scripts = []
     for name, path in (cfg['film'].get('texts') or {}).items():
         scripts.append(f'const {name} = {json.dumps(open(rel(path)).read())};')
@@ -55,9 +49,26 @@ def main():
         if '</script' in src.lower():
             sys.exit(f'{path} contains "</script", which would end the inline script early')
         scripts.append(src)
-    # a top-level `const Film` is not a window property, so pass it along explicitly
     scripts.append(f"window.__FILM__ = {cfg['film'].get('global', 'Film')};")
-    tags = '\n'.join(f'<script>\n{s}\n</script>' for s in scripts)
+    return '\n'.join(f'<script>\n{s}\n</script>' for s in scripts)
+
+
+def wrap(html):
+    """Add the document wrapper for a standalone page (artifacts supply their own)."""
+    return WRAP + html.replace('</style>\n', '</style>\n</head>\n<body>\n', 1) + '\n</body>\n</html>\n'
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('config')
+    ap.add_argument('--artifact', action='store_true', help='omit the document wrapper, for publishing as an artifact')
+    ap.add_argument('--out', help='output path (overrides the config)')
+    a = ap.parse_args()
+    base = os.path.dirname(os.path.abspath(a.config))
+    cfg = json.load(open(a.config))
+    rel = lambda p: os.path.normpath(os.path.join(base, p))
+
+    tags = film_tags(cfg, base)
 
     audio_b64 = ''
     audio = cfg.get('audio')
@@ -76,7 +87,7 @@ def main():
                 .replace('/*@AUDIO@*/', audio_b64)
                 .replace('<!--@SCRIPTS@-->', tags))
     if not a.artifact:
-        html = WRAP + html.replace('</style>\n', '</style>\n</head>\n<body>\n', 1) + '\n</body>\n</html>\n'
+        html = wrap(html)
 
     out = a.out or (rel(cfg['out']) if cfg.get('out') else os.path.splitext(os.path.abspath(a.config))[0] + '.html')
     os.makedirs(os.path.dirname(out), exist_ok=True)

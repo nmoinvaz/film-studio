@@ -88,6 +88,11 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   every bar reads as rapid flicking. Look down, with the lids lowered, at a book or at busy hands.
 - **Lip-sync:** run `uv run --with librosa --with soundfile py/mouth.py film/song/edit/stems/vocals.wav film/song/mouth.json`
   and pass the result as a text global. Shape the mouth from `open`, `round` and `wide` at frame `(t + 1/30) * fps`.
+- **Sitting:** pose every seated figure with `Seat.sit` or `Seat.floor` from `js/seat.js`. Take the seat's top,
+  front edge and floor from the same object that draws the seat, and never guess a hip height. Guessed hips float
+  above benches or sink into them and push the feet through the floor, and the user notices it in every film.
+  For figures in profile, draw benches and chairs end-on. A long bench seen from the front means the people on
+  it face the camera, so show a row of people on one from behind or from the front. Crop-check every seated pose.
 - **Staging:** draw things on water back to front by depth. Clip figures just under the rim of whatever they sit
   in. Give standing things ground that contrasts with the sky behind, or they float.
 

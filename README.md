@@ -16,6 +16,7 @@ pixel-art/
 │   ├── three-pixel.js   three.js bridge: a pixel pane, shards along the cracks, a pixelate/palette pass
 │   ├── limbs.js         drawn figures: arms solved in 3D, jointed arm outlines, hand points, aiming at mouths
 │   ├── hands.js         drawn figures: slender hands posed relaxed, open, point, fist, hold or pinch
+│   ├── seat.js          drawn figures: seated side-view poses, hips on the seat and feet on the floor
 │   ├── pix.js           CLI: new, dev, sheet, frames, video, cues, check, svg, audition
 │   └── shoot.js         three.js films in headless Chrome: sheet, still, video, probe
 ├── py/
@@ -166,6 +167,13 @@ These are for canvas-drawn films with painted figures rather than pixel sprites.
 - **`limbPath(shoulder, pose)`** outlines the arm as an upper arm and forearm joined by a rounded elbow. **`handAt`** gives the grip point and the hand's angle, so props are drawn in the hand.
 - **`bring`** aims what the hand holds, such as a grape at the fingertips, at a point like a mouth from **`mouthOf`**. **`arcLerp`** moves a hand between poses round the outside of its shoulder, never across the face.
 - **`Hands.create(env, { skin }).hand(g, x, y, scale, angle, flip, pose)`** draws a slender hand as `relaxed`, `open`, `point`, `fist`, `hold` or `pinch`. Flip the hands on one side of the body so they aren't both the same hand.
+
+### seat.js: sitting side-view figures
+Pose every seated figure through this rather than guessing a hip height. A guessed height floats the hips above the seat or sinks them into it, and leaves the feet under the floor.
+- **`Seat.sit(body, { top, edge, floor }, o)`** rests the hips on the seat and solves both legs as two-bone chains, knees forward. The feet land on the floor, or hang if the seat is too high. Put the figure's origin at the seat's front edge on the floor. `o.reach` moves the feet forward or tucks them under, and `o.feet` plants them elsewhere, like on bike pegs.
+- **`Seat.floor(body, y, { knees })`** sits a figure on the floor, a mattress or a truck bed, from legs out (`0`) to knees hugged (`1`).
+- Both return joints, `[thigh angle, knee bend]` pairs for the legs (from straight down, + forward), the hip placement (`seat`, `dx`) and a `lap` point for resting hands. **`Seat.check`** reports in units how far a pose sinks, floats, misses the floor or leaves the knee behind the seat's edge.
+- Draw benches and chairs end-on for figures in profile. A long bench seen from the front means the people on it face the camera.
 
 ## Music
 

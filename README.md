@@ -14,6 +14,8 @@ pixel-art/
 │   ├── particles.js     stateless emitters: trails, bursts, fireworks, dust, sparkles, confetti, smoke, weather
 │   ├── level.js         text tilemaps, follow camera, actor paths and jump arcs, block bumps, carried stacks
 │   ├── three-pixel.js   three.js bridge: a pixel pane, shards along the cracks, a pixelate/palette pass
+│   ├── limbs.js         drawn figures: arms solved in 3D, jointed arm outlines, hand points, aiming at mouths
+│   ├── hands.js         drawn figures: slender hands posed relaxed, open, point, fist, hold or pinch
 │   └── pix.js           CLI: new, dev, sheet, frames, video, cues, check, svg, audition
 ├── py/
 │   ├── synth.py         seamless-loop music: instruments, buses, effects, mastering, encoding, report
@@ -156,6 +158,13 @@ Particles have no state. Each one lives in a numbered spawn slot, and its positi
 - **`pixelTexture`** and **`pane`** show a pixel canvas on a plane that exactly fills the camera.
 - **`shatter(THREE, texture, cracks.cells, { pw, ph, impact })`** gives shards with `place(secondsSinceBreak)`: a fast burst that settles into slow motion.
 - **`pixelPass(THREE, renderer, { palette })`** renders through a final pass with `{ cell, quant, dither }`. Ramp `cell` up and the 3D render melts back into pixel art; ramp it down and a pixel frame resolves into HD.
+
+### limbs.js and hands.js: drawn figures
+These are for canvas-drawn films with painted figures rather than pixel sprites. Load them in `film.json` by relative path, like `../../pixel-art/js/limbs.js`.
+- **`reach(shoulder, [upper, fore], side, target)`** solves an arm in 3D, seen from the front. A hand close to the shoulder comes toward the camera, so the elbow hangs by the waist instead of jutting out sideways.
+- **`limbPath(shoulder, pose)`** outlines the arm as an upper arm and forearm joined by a rounded elbow. **`handAt`** gives the grip point and the hand's angle, so props are drawn in the hand.
+- **`bring`** aims what the hand holds, such as a grape at the fingertips, at a point like a mouth from **`mouthOf`**. **`arcLerp`** moves a hand between poses round the outside of its shoulder, never across the face.
+- **`Hands.create(env, { skin }).hand(g, x, y, scale, angle, flip, pose)`** draws a slender hand as `relaxed`, `open`, `point`, `fist`, `hold` or `pinch`. Flip the hands on one side of the body so they aren't both the same hand.
 
 ## Music
 

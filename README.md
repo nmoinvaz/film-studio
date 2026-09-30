@@ -22,6 +22,10 @@ pixel-art/
 │   ├── sampled.py       real instruments for synth songs: parts rendered through a SoundFont with FluidSynth
 │   ├── audioreport.py   loudness (LUFS), true peak, balance per section, silences, loop clicks
 │   ├── songmap.py       an existing song's tempo, first downbeat, bar levels and sections
+│   ├── songjumps.py     where a song can be cut without it being heard, and the best edits to a length
+│   ├── songcut.py       a song and its stems cut to whole bars, with sample-aligned joins
+│   ├── band.py          per-instrument envelopes, onsets and bar levels from Demucs stems
+│   ├── mouth.py         lip shapes (open, round, wide) at 30 fps from a vocal stem
 │   ├── photo2pixel.py   photo or crop to pixel art, with palette fitting, dithering and outlines
 │   ├── portrait.py      face-aware pixel portraits: skin ramps, feature lines, rim light
 │   ├── palette.py       palettes from a website, CSS or image; hue-shifted ramps; contrast checks
@@ -209,6 +213,20 @@ Parts written as notes are rendered with FluidSynth and placed on a `synth.Song`
 brew install fluid-synth
 curl -L -o soundfonts/GeneralUser-GS.sf2 https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/GeneralUser-GS.sf2
 ```
+
+### Setting a film to an existing song
+A film can follow a real song instead of a score written for it. Map the song, cut it to the film's length where nobody will hear the join, split it into stems, and let each instrument move its own part of the picture.
+
+```sh
+uv run --with scipy --with numpy py/songmap.py song.wav --bpm 108 --out songmap.json --report
+uv run --project ~/Source/ACE-Step-1.5 --with demucs python -m demucs -n htdemucs_6s -o stems song.wav
+uv run --with librosa --with soundfile py/songjumps.py song.wav stems/htdemucs_6s/song --songmap songmap.json --bars 66
+uv run --with scipy --with numpy py/songcut.py song.wav stems/htdemucs_6s/song --bpm 108.329 --offset 2.0273 --chunks 0-38 110-138 --out edit
+uv run --with scipy --with numpy py/band.py edit/stems band.json --bpm 108.329 --bars 66
+uv run --with librosa --with soundfile py/mouth.py edit/stems/vocals.wav mouth.json
+```
+
+`songjumps.py` scores every possible cut by how alike the bars on either side sound. Songs repeat themselves, so the best cut usually jumps from one pass of a passage to a later pass of the same one, and scores above 0.95 are inaudible. Cutting on phrase lines between different sections is what sounds clipped. `band.json` and `mouth.json` go to the film as text globals.
 
 ### audioreport.py
 ```sh

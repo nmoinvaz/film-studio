@@ -17,6 +17,7 @@ pixel-art/
 │   ├── limbs.js         drawn figures: arms solved in 3D, jointed arm outlines, hand points, aiming at mouths
 │   ├── hands.js         drawn figures: slender hands posed relaxed, open, point, fist, hold or pinch
 │   ├── seat.js          drawn figures: seated side-view poses, hips on the seat and feet on the floor
+│   ├── charcoal.js      drawn films: charcoal on toothy paper, smudged tone, pressure strokes, the eraser
 │   ├── pix.js           CLI: new, dev, sheet, frames, video, cues, check, svg, audition
 │   └── shoot.js         three.js films in headless Chrome: sheet, still, video, probe
 ├── py/
@@ -174,6 +175,20 @@ Pose every seated figure through this rather than guessing a hip height. A guess
 - **`Seat.floor(body, y, { knees })`** sits a figure on the floor, a mattress or a truck bed, from legs out (`0`) to knees hugged (`1`).
 - Both return joints, `[thigh angle, knee bend]` pairs for the legs (from straight down, + forward), the hip placement (`seat`, `dx`) and a `lap` point for resting hands. **`Seat.check`** reports in units how far a pose sinks, floats, misses the floor or leaves the knee behind the seat's edge.
 - Draw benches and chairs end-on for figures in profile. A long bench seen from the front means the people on it face the camera.
+
+### charcoal.js: drawing in charcoal
+For films drawn like a charcoal sketch, in the manner of William Kentridge. Every mark goes into a density layer as black with alpha. At the end of a frame, the layer is pressed into a paper texture pixel by pixel, which takes about 10 ms at 1080p. The tooth breaks up the light and middle tones, and the darks stay rich. Drawing is in 960 x 540 logical units, scaled to the canvas.
+- **`Charcoal.create(env)`** makes the paper. Call **`begin(t)`** at the start of each frame to clear the drawing and get its context, and **`finish(ctx)`** at the end to press it into the paper. `finish` takes `fade` to lighten the whole drawing and `dust` for the loose powder halo.
+- **Marks:**
+  - **`tone`** and **`grad`** fill shapes with flat or graded tone. Tone covers what's behind unless you pass `cover: false`.
+  - **`stroke`** draws a line whose width swells and thins with pressure, and **`sweep`** drags the side of the stick.
+  - **`hatch`** shades a shape with loose side strokes, and **`smudge`** rubs in a soft blob.
+  - **`shape`** and **`box`** fill a shape and draw a sketched outline round it. Pass `sharp: true` for straight edges, or the corners become curves.
+- **The eraser:** **`erase`** lifts charcoal off inside a shape, **`rub`** drags a putty rubber through the drawing, and **`glow`** lifts a soft round light. Highlights, lamps, rain and suns are all erased paper.
+- **Ghosts:** **`ghost(g, amount, draw)`** draws something faintly and smudged. Use it for the trace of the last shot at a cut, or for trails behind a running figure. **`residue`** lays in the faint smears of a sheet that has been drawn on and rubbed out many times.
+- **Colour:** **`colour()`** gives a layer laid under the charcoal. Keep colour for one idea, like a sunset or the warmth of home.
+- **`layer(w, h, draw, { cover })`** draws something once onto its own sheet, and **`sprite`** places it each frame. Blur is only for these cached sheets. A canvas `filter` blur costs tens of milliseconds a shape in napi-rs, so live soft edges are feathered strokes instead.
+- **Boil:** set **`boil`** to redraw every line with fresh jitter. Changing it on the song's hi-hats makes the drawing shimmer in time with the rhythm.
 
 ## Music
 

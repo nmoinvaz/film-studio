@@ -58,7 +58,11 @@ ffmpeg -i film/song/edit/song.wav -c:a aac -b:a 256k film/song/song.mp4
 - To have scenery pass a mark exactly on a hit, place it at `mark + camX(t_hit) * parallax`.
 - Keep something happening on the beat. Avoid long stretches of travel with nothing happening.
 - Time an event from when its subject is actually in frame and the camera is holding, measured from the film.
-  Don't estimate it from bar numbers.
+  Don't estimate it from bar numbers. Give the film a `probe(t)` that returns the subject's screen box, speed and
+  hip height, sample it with `node js/shoot.js film/film.json probe --step 0.05`, and place events only where the
+  subject is fully in frame, at least a fifth of the frame tall, standing or running, with no cut for the whole
+  event. A tracking camera moves fast while the subject holds still on screen, so find cuts by the box jumping.
+- Snap event times to the nearest eighth note, and the staggered parts of one event to sixteenths.
 - For the song's credit, put the title and artist in a small `song.json` text global and draw them in thin type.
   napi-rs canvas only loads the first weight of each macOS font collection, so use `"Hiragino Sans"` at weight 200,
   which has real thin weights.
@@ -87,6 +91,21 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
 - **Staging:** draw things on water back to front by depth. Clip figures just under the rim of whatever they sit
   in. Give standing things ground that contrasts with the sky behind, or they float.
 
+## Three.js films
+
+`pix` draws with a 2D canvas and can't render WebGL. Films built on three.js render in headless Chrome:
+
+```sh
+node js/shoot.js film/film.json sheet --times 12,30.5,61 --cols 3 --zoom 0.33 --out /tmp/sheet.png
+node js/shoot.js film/film.json video --size 960x540 --fps 30 --preset veryfast --out /tmp/preview.mp4
+node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film/dist/film.mp4
+```
+
+- A 3.5-minute film takes about 12 minutes at half size and 35 minutes at 1080p60. Keep film grain off, because
+  it doubles the bitrate.
+- `--define KEY=value` sets `self.KEY` in the page, so one render can try a variant without editing the film.
+- `crops.sh` uses `pix`, so for these films make crops with `shoot.js sheet`, or `still` and ffmpeg.
+
 ## 5. Check before every full render
 
 ```sh
@@ -99,6 +118,14 @@ CROP=900:560:510:300 .claude/skills/music-video/crops.sh film/film.json /tmp/pos
   sheet or a short video on the song's beat. Show it to the user, and let them pick.
 - Before refactoring working code, render a sheet, refactor, render it again, and `cmp` the two PNGs.
 - When the user names a timestamp, grab that frame and zoom in before guessing at the cause.
+- When the user asks for "more", "less" or says "too much", render two or three labelled levels side by side, as
+  stills and as a short looping clip, and let them pick. Don't guess a single value.
+- Light characters in night shots with a key light in front of them, or they read as silhouettes.
+- Hold each story beat, like a sign or a reveal, for at least a second and a half.
+- Keep flashes and sparkles subtle. Bright white blocks and strobing lines read as noise.
+- Things that fall off a moving character keep its speed until they land.
+- When the user says it feels less smooth, count repeated frames and single-frame jolts against the previous
+  render before changing anything. If they match, the cause is timing, not the render.
 
 ## 6. Render and deliver
 
@@ -106,12 +133,14 @@ CROP=900:560:510:300 .claude/skills/music-video/crops.sh film/film.json /tmp/pos
 mv film/dist/film.mp4 film/dist/film-before-<change>.mp4
 node js/pix.js video film/film.json --out film/dist/film.mp4 --fps 30 --scale 1
 python3 player/build.py film/film.json && node js/pix.js check film/dist/film.html --times 10,60
-open film/dist/film.mp4
+.claude/skills/music-video/play.sh film/dist/film.mp4
 ```
 
 - `--scale` multiplies the film's own size, so 1920-wide art at `--scale 1` is 1080p and at `2` is 4K. A 2.5-minute
   film takes about 5 minutes at 1080p and 9 minutes at 4K. Run it in the background.
 - `pix check` must report no errors, and audio the same length as the loop.
+- `play.sh` plays the render from the start in its own QuickTime window. It pauses other videos rather than
+  restarting them, so the user doesn't lose their place.
 - Keep the previous render under a descriptive name, and back up a script as `name-vN.js` before a big change.
 - Don't publish a page or artifact with a commercial song in it without asking first, even a private one.
 - For YouTube, the user uploads the file themselves. A commercial track usually gets a Content ID claim, which

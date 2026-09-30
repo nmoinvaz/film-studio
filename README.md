@@ -21,6 +21,7 @@ pixel-art/
 │   ├── acestep_score.py realistic takes with ACE-Step 1.5, picked by listening back and fitted to the loop
 │   ├── sampled.py       real instruments for synth songs: parts rendered through a SoundFont with FluidSynth
 │   ├── audioreport.py   loudness (LUFS), true peak, balance per section, silences, loop clicks
+│   ├── songmap.py       an existing song's tempo, first downbeat, bar levels and sections
 │   ├── photo2pixel.py   photo or crop to pixel art, with palette fitting, dithering and outlines
 │   ├── portrait.py      face-aware pixel portraits: skin ramps, feature lines, rim light
 │   ├── palette.py       palettes from a website, CSS or image; hue-shifted ramps; contrast checks

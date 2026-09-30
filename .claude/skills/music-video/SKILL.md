@@ -130,10 +130,9 @@ CROP=900:560:510:300 .claude/skills/music-video/crops.sh film/film.json /tmp/pos
 ## 6. Render and deliver
 
 ```sh
-mv film/dist/film.mp4 film/dist/film-before-<change>.mp4
 node js/pix.js video film/film.json --out film/dist/film.mp4 --fps 30 --scale 1
 python3 player/build.py film/film.json && node js/pix.js check film/dist/film.html --times 10,60
-.claude/skills/music-video/play.sh film/dist/film.mp4
+.claude/skills/music-video/play.sh film/dist/film-v3.mp4
 ```
 
 - `--scale` multiplies the film's own size, so 1920-wide art at `--scale 1` is 1080p and at `2` is 4K. A 2.5-minute
@@ -141,7 +140,10 @@ python3 player/build.py film/film.json && node js/pix.js check film/dist/film.ht
 - `pix check` must report no errors, and audio the same length as the loop.
 - `play.sh` plays the render from the start in its own QuickTime window. It pauses other videos rather than
   restarting them, so the user doesn't lose their place.
-- Keep the previous render under a descriptive name, and back up a script as `name-vN.js` before a big change.
+- Every render is a numbered draft. `pix video` and `shoot.js video` write the next free `film-vN.mp4` beside
+  the `--out` name and never overwrite one. Play and hand over the path the render prints, and tell the user
+  which version it is and what changed since the last one.
+- Back up a script as `name-vN.js` before a big change.
 - Don't publish a page or artifact with a commercial song in it without asking first, even a private one.
 - For YouTube, the user uploads the file themselves. A commercial track usually gets a Content ID claim, which
   sends the ad money to the rights holder. Some labels block or mute the video instead.

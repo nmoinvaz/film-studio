@@ -13,6 +13,7 @@
 //
 // sheet, frames, cues and video load the film's scripts in a sandbox, exactly as the player page does,
 // and draw with @napi-rs/canvas. check opens a built page in headless Chrome (set CHROME to its path).
+// video writes the next draft, film-v1.mp4, film-v2.mp4 and so on, and never overwrites one.
 // dev, new and audition call the Python tools with $PYTHON (default python3).
 'use strict';
 const fs = require('fs');
@@ -33,6 +34,16 @@ function args(argv) {
     } else out._.push(a);
   }
   return out;
+}
+
+// The next free draft of a render, film-v3.mp4 after film-v1.mp4 and film-v2.mp4, so no draft is overwritten.
+// A name that already ends in -vN is used as given.
+function draft(file) {
+  const { dir, name, ext } = path.parse(file);
+  if (/-v\d+$/.test(name)) return file;
+  const files = fs.existsSync(dir || '.') ? fs.readdirSync(dir || '.') : [];
+  const vs = files.filter(f => f.startsWith(`${name}-v`) && f.endsWith(ext)).map(f => parseInt(f.slice(name.length + 2), 10));
+  return path.join(dir, `${name}-v${Math.max(0, ...vs.filter(Number.isFinite)) + 1}${ext}`);
 }
 
 function loadFilm(configPath) {
@@ -331,7 +342,7 @@ async function video(o) {
   if (spawnSync('ffmpeg', ['-version']).error) throw new Error('pix video needs ffmpeg on the PATH (for example: brew install ffmpeg)');
   const { cfg, film, W, H, createCanvas } = loadFilm(o._[1]);
   const base = path.dirname(path.resolve(o._[1]));
-  const fps = Number(o.fps || 30), S = Number(o.scale || 4), loops = Number(o.loops || 1), out = o.out || 'film.mp4';
+  const fps = Number(o.fps || 30), S = Number(o.scale || 4), loops = Number(o.loops || 1), out = draft(o.out || 'film.mp4');
   const audio = cfg.audio && !o.silent ? path.join(base, cfg.audio.src) : null;
   const argv = ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(fps), '-i', '-'];
   if (audio) argv.push('-stream_loop', String(loops - 1), '-i', audio);

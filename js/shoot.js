@@ -8,7 +8,8 @@
 //
 // Every command takes --size 960x540 to render smaller, and --define KEY=value,KEY2=value to set self.KEY in the
 // page before the film loads, so one render can try a variant without editing the film. probe writes the film's
-// own probe(t) for every step, for timing events to when their subject is in frame.
+// own probe(t) for every step, for timing events to when their subject is in frame. video writes the next
+// draft, film-v1.mp4, film-v2.mp4 and so on, and never overwrites one.
 //
 // The page loads the film's scripts and texts exactly as the player does, then draws each requested time.
 // Set CHROME to Chrome's path if it isn't in /Applications.
@@ -32,6 +33,16 @@ function args(argv) {
     } else out._.push(a);
   }
   return out;
+}
+
+// The next free draft of a render, film-v3.mp4 after film-v1.mp4 and film-v2.mp4, so no draft is overwritten.
+// A name that already ends in -vN is used as given.
+function draft(file) {
+  const { dir, name, ext } = path.parse(file);
+  if (/-v\d+$/.test(name)) return file;
+  const files = fs.existsSync(dir || '.') ? fs.readdirSync(dir || '.') : [];
+  const vs = files.filter(f => f.startsWith(`${name}-v`) && f.endsWith(ext)).map(f => parseInt(f.slice(name.length + 2), 10));
+  return path.join(dir, `${name}-v${Math.max(0, ...vs.filter(Number.isFinite)) + 1}${ext}`);
 }
 
 async function open(configPath, defines) {
@@ -129,7 +140,7 @@ async function probeCmd(o) {
 async function video(o) {
   const F = await open(o._[0], o.define ? String(o.define).split(',') : []);
   const fps = Number(o.fps || 30), from = Number(o.from || 0), to = Number(o.to || F.cfg.loop);
-  const file = o.out || path.join(F.base, 'dist', 'film.mp4');
+  const file = draft(o.out || path.join(F.base, 'dist', 'film.mp4'));
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const audio = !o.silent && F.cfg.audio ? path.join(F.base, F.cfg.audio.src) : null;
   const ff = ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', o.jpeg ? 'mjpeg' : 'png', '-i', '-'];

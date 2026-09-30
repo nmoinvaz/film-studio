@@ -22,8 +22,17 @@ uv run --project ~/Source/ACE-Step-1.5 --with demucs python -m demucs -n htdemuc
 
 - Check that the beat grid holds. Compare the drum stem's strongest hit near a few downbeats (early, middle, late)
   with `offset + k * bar`. Within 20 ms everywhere means the song is on a steady grid and can be cut by bars.
+- If Demucs won't run through the ACE-Step project, `uvx --with numpy --with soundfile --with torchcodec demucs`
+  runs it on its own.
+- A steady grid can be confirmed more tightly by fitting a line to the kick onsets. A median miss of a few
+  milliseconds means the bar grid can be trusted from start to end.
 - For lyrics, transcribe the vocal stem with `mlx_whisper` (`mlx-community/whisper-large-v3-turbo`, word
   timestamps). If it returns only "Thank you.", the vocal has no words, so lip-sync to the sound instead (section 4).
+- For a song in another language, cut the vocal stem into its sung passages. Transcribe each one with a `language`
+  hint for every likely language, and keep the reading whose words make sense. Whisper's translate task invents
+  text on chants, so translate from the transcription yourself, and tell the user how sure you are of each line.
+- Words shown on screen must say what the lyric says. When the story adds a line the song doesn't have, write it in
+  the same language with its own translation beneath it. Never present added words as a translation of the lyric.
 
 ## 2. Cut the song to the film's length
 
@@ -57,6 +66,17 @@ ffmpeg -i film/song/edit/song.wav -c:a aac -b:a 256k film/song/song.mp4
   onsets, at least a set number of beats apart, so the picture isn't busy.
 - To have scenery pass a mark exactly on a hit, place it at `mark + camX(t_hit) * parallax`.
 - Keep something happening on the beat. Avoid long stretches of travel with nothing happening.
+- Don't zoom or pulse the whole frame on the kick, and don't bend the big lines of the picture to the music. The
+  user finds both hard on the eyes. Sync through small, natural things that each follow their own instrument:
+  - the drawing's boil on the hi-hat onsets
+  - wind in grass, crops and trees on the bass envelope
+  - gusts of rain on the hats
+  - a guiding light that flares with the vocal
+  - lamps that breathe with the bass
+
+  Let everything go still in the breakdowns.
+- Land footsteps on the beat. Choose the walk's phase so a foot plants on each beat, and walk at one or two steps a
+  beat. Any other rate drifts off the music. Background crowds can keep their own pace.
 - Time an event from when its subject is actually in frame and the camera is holding, measured from the film.
   Don't estimate it from bar numbers. Give the film a `probe(t)` that returns the subject's screen box, speed and
   hip height, sample it with `node js/shoot.js film/film.json probe --step 0.05`, and place events only where the
@@ -66,6 +86,32 @@ ffmpeg -i film/song/edit/song.wav -c:a aac -b:a 256k film/song/song.mp4
 - For the song's credit, put the title and artist in a small `song.json` text global and draw them in thin type.
   napi-rs canvas only loads the first weight of each macOS font collection, so use `"Hiragino Sans"` at weight 200,
   which has real thin weights.
+
+## Telling a story without words
+
+- Stage each beat with one universal image that finishes on screen, so it reads at a glance:
+  - a clock and a shouting boss for late
+  - a box pushed into his arms for fired
+  - a padlock snapping shut for evicted
+  - a shutter slammed on a restaurant window for hungry
+  - empty pockets turned out for broke
+
+  A beat that hangs on a misunderstanding, like a man arrested in place of the thief who robbed him, reads as
+  confusion.
+- Finish actions. A character who runs for a bus is seen inside it. A lost bag stays lost for the rest of the film.
+- Close the plot holes the user will ask about before they ask. For example, how a man too broke for rent pays the
+  fare home (his father sends it to his phone), or what a line of text means.
+- Show a hard life as time passing, not one bad day. Use a time-lapse of days and nights, calendar pages, or a
+  character wearing down, with hair and a beard growing out, patched clothes and a slump.
+- Carry the emotion in close-ups at the turning points, with a face big in the frame. Save tears for where they're
+  earned, like an embrace. Tears at a first sighting, or while looking at a star, are too much.
+- Hold text fully on screen for two to three seconds, and longer for several lines. Finish writing it early in
+  its shot, not as the shot ends.
+- Use present-day details. People carry photos on their phones, not prints. Draw on the song's and the story's
+  culture for motifs, like a kanga with a saying printed on it or money sent home by phone.
+- Ask before showing meat or anything killed to eat. The user's families are vegan.
+- Mix crowds. When people alternate by index, the slice that's on screen can come out all one group, so alternate
+  them by their order along the street instead. Fading a background figure must lighten its clothes, not its skin.
 
 ## 4. Characters that act
 
@@ -96,6 +142,19 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
 - **Staging:** draw things on water back to front by depth. Clip figures just under the rim of whatever they sit
   in. Give standing things ground that contrasts with the sky behind, or they float.
 
+## Drawn films
+
+- `js/charcoal.js` draws like charcoal on toothy paper, with smudged tone, pressure strokes and an eraser for the
+  highlights. The worked example is `~/Source/pixel-films/roots`. Hand-drawn films look right at 12 drawings a
+  second. Quantize time with `Math.floor(t * 12) / 12` and render with `--fps 12`. A 4-minute film takes about
+  10 minutes at 1080p.
+- A canvas `filter` blur costs tens of milliseconds a shape in napi-rs. Blur only sheets drawn once, and feather
+  soft edges drawn each frame.
+- `t % n` is negative before time 0. Wrap it with `((t % n) + n) % n`, because a negative radius crashes
+  `createRadialGradient` and stops the whole render.
+- A figure solved only in the picture plane can't put a hand to its ear. Place the elbow by hand, in front of the
+  chest and foreshortened.
+
 ## Three.js films
 
 `pix` draws with a 2D canvas and can't render WebGL. Films built on three.js render in headless Chrome:
@@ -123,6 +182,9 @@ CROP=900:560:510:300 .claude/skills/music-video/crops.sh film/film.json /tmp/pos
   sheet or a short video on the song's beat. Show it to the user, and let them pick.
 - Before refactoring working code, render a sheet, refactor, render it again, and `cmp` the two PNGs.
 - When the user names a timestamp, grab that frame and zoom in before guessing at the cause.
+- Crop every effect too, not only the characters. A row of small feather marks behind a truck read as a stray
+  antenna, and papers thrown across a shot covered the face they were meant to frame.
+- Crop the middle of every transition, like a swipe between photos or the dissolve at a cut, as well as its ends.
 - When the user asks for "more", "less" or says "too much", render two or three labelled levels side by side, as
   stills and as a short looping clip, and let them pick. Don't guess a single value.
 - Light characters in night shots with a key light in front of them, or they read as silhouettes.

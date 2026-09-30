@@ -165,8 +165,11 @@ node js/shoot.js film/film.json video --size 960x540 --fps 30 --preset veryfast 
 node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film/dist/film.mp4
 ```
 
-- A 3.5-minute film takes about 12 minutes at half size and 35 minutes at 1080p60. Keep film grain off, because
-  it doubles the bitrate.
+- `video` renders in chunks by default. It cuts the film into 30 s pieces (`--chunk`) and renders two at once
+  (`--jobs`), each in its own fresh Chrome, then joins them and adds the soundtrack in one pass. One long Chrome
+  session slowed to about 3 frames a second and crashed partway through a 4-minute film. Chunks run at about 7
+  frames a second each at 1080p30, and a chunk that fails is rendered again. `--single` renders in one session.
+- Keep film grain off, because it doubles the bitrate.
 - `--define KEY=value` sets `self.KEY` in the page, so one render can try a variant without editing the film.
 - `crops.sh` uses `pix`, so for these films make crops with `shoot.js sheet`, or `still` and ffmpeg.
 

@@ -341,7 +341,7 @@ Each key is one character, and `.` is always transparent. Draw sprites by hand i
 | `pix video film.json --scale 4 --loops 2` | An MP4 at whole-pixel scale with the soundtrack, through ffmpeg |
 | `player/build.py film.json` | The player page; `--artifact` for a Claude artifact |
 | `pix check page.html --phone` | A pass/fail report, desktop screenshots, and phone shots with `--phone` |
-| `js/shoot.js film.json video --fps 60` | The same for three.js films, which `pix` can't draw: also `sheet`, `still` and `probe` |
+| `js/shoot.js film.json video --fps 60` | The same for three.js films, which `pix` can't draw, rendered in 30 s chunks two at a time: also `sheet`, `still` and `probe` |
 
 `pix check` reports whether the film started, blank frames, the loop seam, the time per frame, the audio length against the loop, and page errors. It exits non-zero on problems.
 

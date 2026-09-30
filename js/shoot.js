@@ -4,12 +4,18 @@
 //   shoot <film.json> sheet --times 3,20,40 [--cols 3] [--zoom 0.5] [--out sheet.png]
 //   shoot <film.json> still --t 12.5 [--out still.png]
 //   shoot <film.json> video [--from 0] [--to <loop>] [--fps 30] [--crf 14] [--preset slow] [--out film.mp4] [--silent]
+//                           [--chunk 30] [--jobs 2] [--single]
 //   shoot <film.json> probe [--from 0] [--to <loop>] [--step 0.05] [--out probe.json]
 //
 // Every command takes --size 960x540 to render smaller, and --define KEY=value,KEY2=value to set self.KEY in the
 // page before the film loads, so one render can try a variant without editing the film. probe writes the film's
 // own probe(t) for every step, for timing events to when their subject is in frame. video writes the next
 // draft, film-v1.mp4, film-v2.mp4 and so on, and never overwrites one.
+//
+// video renders in chunks: the range is cut into --chunk seconds, each rendered by its own shoot process with a
+// fresh Chrome, --jobs at a time, then joined and given the soundtrack in one pass, so there are no seams in the
+// sound. One long Chrome session slows down and can crash partway through a film; short ones don't, and a chunk
+// that fails is rendered again. --single renders the whole range in one session instead.
 //
 // The page loads the film's scripts and texts exactly as the player does, then draws each requested time.
 // Set CHROME to Chrome's path if it isn't in /Applications.
@@ -108,8 +114,7 @@ async function sheet(o) {
   const file = o.out || path.join(F.base, 'sheet.png');
   fs.writeFileSync(file, out.toBuffer('image/png'));
   console.log(file);
-  await F.browser.close();
-  fs.rmSync(F.pagePath, { force: true });
+  await shut(F);
 }
 
 async function still(o) {
@@ -117,8 +122,7 @@ async function still(o) {
   const file = o.out || path.join(F.base, 'still.png');
   fs.writeFileSync(file, await F.shoot(Number(o.t || 0)));
   console.log(file);
-  await F.browser.close();
-  fs.rmSync(F.pagePath, { force: true });
+  await shut(F);
 }
 
 // probe: the film's probe(t) for every step from --from to --to, written as JSON
@@ -133,14 +137,21 @@ async function probeCmd(o) {
   const file = o.out || path.join(F.base, 'probe.json');
   fs.writeFileSync(file, JSON.stringify(out));
   console.log(file, out.length);
-  await F.browser.close();
+  await shut(F);
+}
+
+// Closes Chrome, and kills it if it hasn't gone in a few seconds; a close can hang once the page has done its work.
+async function shut(F) {
+  await Promise.race([F.browser.close().catch(() => {}), new Promise(r => setTimeout(r, 5000))]);
+  try { F.browser.process()?.kill('SIGKILL'); } catch {}
   fs.rmSync(F.pagePath, { force: true });
 }
 
-async function video(o) {
+// Renders the range in one Chrome session. A chunk's output (--part) is written exactly where it's asked for.
+async function videoRange(o) {
   const F = await open(o._[0], o.define ? String(o.define).split(',') : []);
   const fps = Number(o.fps || 30), from = Number(o.from || 0), to = Number(o.to || F.cfg.loop);
-  const file = draft(o.out || path.join(F.base, 'dist', 'film.mp4'));
+  const file = o.part ? o.out : draft(o.out || path.join(F.base, 'dist', 'film.mp4'));
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const audio = !o.silent && F.cfg.audio ? path.join(F.base, F.cfg.audio.src) : null;
   const ff = ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', o.jpeg ? 'mjpeg' : 'png', '-i', '-'];
@@ -157,15 +168,83 @@ async function video(o) {
     }
   }
   proc.stdin.end();
-  await new Promise(r => proc.on('close', r));
+  const code = await new Promise(r => proc.on('close', r));
   process.stderr.write('\n');
+  await shut(F);
+  if (code !== 0) throw new Error(`ffmpeg exited with ${code}`);
   console.log(file);
-  await F.browser.close();
-  fs.rmSync(F.pagePath, { force: true });
+}
+
+// Renders the range in chunks, each in its own shoot process, then joins them and adds the soundtrack.
+async function video(o) {
+  if (o.single || o.part) return videoRange(o);
+  const configPath = o._[0], cfg = JSON.parse(fs.readFileSync(configPath, 'utf8')), base = path.dirname(path.resolve(configPath));
+  const fps = Number(o.fps || 30), from = Number(o.from || 0), to = Number(o.to || cfg.loop);
+  const jobs = Math.max(1, Number(o.jobs || 2)), per = Math.max(1, Math.round(Number(o.chunk || 30) * fps));
+  const file = draft(o.out || path.join(base, 'dist', 'film.mp4'));
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  // chunks are whole frames, so they join without a frame lost or doubled
+  const n = Math.round((to - from) * fps), parts = [];
+  for (let a = 0; a < n; a += per) parts.push([a, Math.min(n, a + per)]);
+  const dir = fs.mkdtempSync(path.join(path.dirname(file), '.parts-')), partFile = i => path.join(dir, `part-${String(i).padStart(3, '0')}.mp4`);
+  // each chunk gets every option this render was given, except its range, output and the chunking itself
+  const passOn = Object.entries(o).filter(([k]) => !['_', 'from', 'to', 'out', 'chunk', 'jobs', 'single', 'silent'].includes(k))
+    .flatMap(([k, v]) => (v === true ? [`--${k}`] : [`--${k}`, String(v)]));
+  const done = parts.map(() => 0), start = Date.now();
+  const report = () => {
+    const f = done.reduce((s, v) => s + v, 0), el = (Date.now() - start) / 1000;
+    process.stderr.write(`\r${f}/${n} frames, ${el.toFixed(0)} s, ${(f ? el / f * (n - f) : 0).toFixed(0)} s left   `);
+  };
+  function renderPart(i) {
+    const [a, b] = parts[i], out = partFile(i);
+    const argv = [__filename, configPath, 'video', '--part', '--silent', '--from', String(from + a / fps), '--to', String(from + b / fps), '--out', out, ...passOn];
+    return new Promise((resolve, reject) => {
+      const p = spawn(process.execPath, argv, { stdio: ['ignore', 'pipe', 'pipe'] });
+      let log = '';
+      p.stdout.on('data', d => { log += d; });
+      p.stderr.on('data', d => {
+        log += d;
+        const m = [...String(d).matchAll(/(\d+)\/\d+ frames/g)].pop();
+        if (m) { done[i] = Number(m[1]); report(); }
+      });
+      p.on('close', code => {
+        if (code === 0 && fs.existsSync(out)) { done[i] = b - a; report(); resolve(out); return; }
+        // a chunk that died leaves its page behind
+        fs.rmSync(path.join(base, `.shoot-${p.pid}.html`), { force: true });
+        reject(new Error(`chunk ${i} exited with ${code}\n${log.slice(-2000)}`));
+      });
+    });
+  }
+  let next = 0;
+  async function worker() {
+    while (next < parts.length) {
+      const i = next++;
+      for (let tries = 1; ; tries++) {
+        try { await renderPart(i); break; } catch (e) {
+          if (tries >= 3) throw e;
+          done[i] = 0;
+          process.stderr.write(`\nchunk ${i} failed, rendering it again\n`);
+        }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(jobs, parts.length) }, worker));
+  process.stderr.write('\n');
+  const list = path.join(dir, 'list.txt');
+  // ffmpeg reads the list's paths relative to the list, which sits beside the chunks
+  fs.writeFileSync(list, parts.map((_, i) => `file '${path.basename(partFile(i))}'`).join('\n') + '\n');
+  const audio = !o.silent && cfg.audio ? path.join(base, cfg.audio.src) : null;
+  const ff = ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list];
+  if (audio) ff.push('-ss', String(from), '-t', String(to - from), '-i', audio, '-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '256k', '-shortest');
+  ff.push('-c:v', 'copy', '-movflags', '+faststart', file);
+  const code = await new Promise(r => spawn('ffmpeg', ff, { stdio: ['ignore', 'inherit', 'inherit'] }).on('close', r));
+  if (code !== 0) throw new Error(`ffmpeg couldn't join the chunks in ${dir}`);
+  fs.rmSync(dir, { recursive: true, force: true });
+  console.log(file);
 }
 
 const o = args(process.argv.slice(2));
 SIZE = o.size ? String(o.size).split('x').map(Number) : null;
 const cmd = o._.splice(1, 1)[0];
 ({ sheet, still, video, probe: probeCmd }[cmd] || (() => { console.error('usage: shoot.js film.json sheet|still|video|probe ...'); process.exit(2); }))(o)
-  .catch(e => { console.error(e); process.exit(1); });
+  .then(() => process.exit(0), e => { console.error(e); process.exit(1); });

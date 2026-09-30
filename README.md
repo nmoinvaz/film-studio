@@ -235,7 +235,7 @@ uv run --with scipy --with numpy py/band.py edit/stems band.json --bpm 108.329 -
 uv run --with librosa --with soundfile py/mouth.py edit/stems/vocals.wav mouth.json
 ```
 
-`songjumps.py` scores every possible cut by how alike the bars on either side sound. Songs repeat themselves, so the best cut usually jumps from one pass of a passage to a later pass of the same one, and scores above 0.95 are inaudible. Cutting on phrase lines between different sections is what sounds clipped. `band.json` and `mouth.json` go to the film as text globals.
+`songjumps.py` scores every possible cut by how alike the bars on either side sound. Songs repeat themselves, so the best cut usually jumps from one pass of a passage to a later pass of the same one, and scores above 0.95 are inaudible. Cutting on phrase lines between different sections is what sounds clipped. `band.json` and `mouth.json` go to the film as text globals. The Claude Code skill in `.claude/skills/music-video` walks through the whole process.
 
 ### audioreport.py
 ```sh

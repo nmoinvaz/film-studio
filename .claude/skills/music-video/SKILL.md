@@ -1,0 +1,118 @@
+---
+name: music-video
+description: Set a film made with this toolkit to an existing song, and export it. Use when making or revising a music video from a song file, syncing scenery or gestures to a song's instruments, cutting a song to the film's length, lip-syncing a character to vocals, posing drawn characters' arms and hands, or exporting the MP4 with its soundtrack.
+---
+
+# Music video
+
+A film is `Film.create(env)` returning `draw(ctx, t)`, a pure function of time, set up by `film.json` and rendered
+with `js/pix.js`. This skill sets one to a real song. The worked example is `~/Source/pixel-films/klimt-garden`
+(The Gold Gondola, set to Intraspettro's Les Hommes). Read its `film.js` for how the pieces fit together.
+
+All commands run from `~/Source/pixel-art`, with paths to the film's own folder.
+
+## 1. Map the song
+
+```sh
+ffmpeg -i song.mp3 -ar 44100 -c:a pcm_s16le film/song/song.wav
+uv run --with librosa --with soundfile python -c "import librosa; y, sr = librosa.load('film/song/song.wav'); print(librosa.beat.beat_track(y=y, sr=sr)[0])"
+uv run --with scipy --with numpy py/songmap.py film/song/song.wav --bpm <that tempo> --out film/song/songmap.json --report
+uv run --project ~/Source/ACE-Step-1.5 --with demucs python -m demucs -n htdemucs_6s -o film/song/stems film/song/song.wav
+```
+
+- Check that the beat grid holds. Compare the drum stem's strongest hit near a few downbeats (early, middle, late)
+  with `offset + k * bar`. Within 20 ms everywhere means the song is on a steady grid and can be cut by bars.
+- For lyrics, transcribe the vocal stem with `mlx_whisper` (`mlx-community/whisper-large-v3-turbo`, word
+  timestamps). If it returns only "Thank you.", the vocal has no words, so lip-sync to the sound instead (section 4).
+
+## 2. Cut the song to the film's length
+
+```sh
+uv run --with librosa --with soundfile py/songjumps.py film/song/song.wav film/song/stems/htdemucs_6s/song --songmap film/song/songmap.json --bars 66
+uv run --with scipy --with numpy py/songcut.py film/song/song.wav film/song/stems/htdemucs_6s/song --bpm 108.329 --offset 2.0273 --chunks 0-38 110-138 --out film/song/edit
+```
+
+- Never cut on phrase lines between different sections. It sounds clipped even when every cut lands on a
+  downbeat. `songjumps.py` scores every jump by how alike the bars either side sound. Prefer one cut scoring
+  0.95 or more over several weaker ones. Songs repeat, so the best cut usually jumps from one pass of a passage to
+  a later pass of the same one.
+- `songcut.py` cuts the song and every stem the same way, aligns each join to the sample, and starts the edit on
+  a downbeat, so film time 0 is bar 0.
+- Check a join by comparing the audio after it with what the uncut song plays at that point. A correlation of
+  0.95 or more, with the same level, is inaudible.
+- If the user wants something the best cut drops, like a breakdown, show them the trade-off with its score.
+- Put a cut where the picture changes anyway, like a bridge or a new scene.
+
+## 3. Sync the picture to the instruments
+
+```sh
+uv run --with scipy --with numpy py/band.py film/song/edit/stems film/song/band.json --bpm 108.329 --bars 66
+ffmpeg -i film/song/edit/song.wav -c:a aac -b:a 256k film/song/song.mp4
+```
+
+- Give the film `band.json` as a text global (`"texts": { "BAND_JSON": "song/band.json" }`). Take `bpm` and `bars`
+  from it, and set `"loop"` in `film.json` to exactly `bars * 240 / bpm`. Point `"audio"` at the AAC `.mp4`.
+- Each part has `env` (0 to 99 at 30 fps), `onsets` (seconds) and `bars` (level per bar), for kick, hats, drums,
+  bass, guitar, piano, other and vocals. Give each instrument its own kind of thing to move. Keep the strongest
+  onsets, at least a set number of beats apart, so the picture isn't busy.
+- To have scenery pass a mark exactly on a hit, place it at `mark + camX(t_hit) * parallax`.
+- Keep something happening on the beat. Avoid long stretches of travel with nothing happening.
+- Time an event from when its subject is actually in frame and the camera is holding, measured from the film.
+  Don't estimate it from bar numbers.
+- For the song's credit, put the title and artist in a small `song.json` text global and draw them in thin type.
+  napi-rs canvas only loads the first weight of each macOS font collection, so use `"Hiragino Sans"` at weight 200,
+  which has real thin weights.
+
+## 4. Characters that act
+
+These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprites use `spritekit.py` instead.
+
+- **Arms:** solve arms with `reach` from `limbs.js`, which works in 3D. A solver that only works in the picture
+  plane folds the elbow out sideways whenever a hand is near the body, which reads as crooked. Draw arms with
+  `limbPath`, an upper arm and forearm joined by a rounded elbow, not one curve.
+- **Draw order:** draw the body without arms, then the head and hair, then the arms. A hand raised to the mouth
+  or hat then passes in front. Tilt heads about the base of the neck, not the eyes.
+- **Props:** work out each hand's point after every arm is posed (`handAt`), and draw props there. Drawn at the
+  target instead, props float when an arm is mid-blend or can't reach.
+- **Food and drink:** aim what's held at the mouth with `bring` and `mouthOf`. Aiming the wrist lands food on
+  the cheek. Open the receiver's mouth as it arrives.
+- **Hands:** pick a hand pose for each action (`open` to dance or wave, `point`, `pinch` a grape or flower,
+  `hold` a cup or book, `fist` on an oar, `relaxed` otherwise). Flip the hands on one side of the body.
+- **Moves:** blend between poses with eased windows, and move a hand between poses round the outside of its
+  shoulder (`arcLerp`), never across the face. Chain dance moves so the arms don't drop between them.
+- **Eyes:** ease the gaze to a new spot every few bars, and make glances eased windows. A gaze that switches
+  every bar reads as rapid flicking. Look down, with the lids lowered, at a book or at busy hands.
+- **Lip-sync:** run `uv run --with librosa --with soundfile py/mouth.py film/song/edit/stems/vocals.wav film/song/mouth.json`
+  and pass the result as a text global. Shape the mouth from `open`, `round` and `wide` at frame `(t + 1/30) * fps`.
+- **Staging:** draw things on water back to front by depth. Clip figures just under the rim of whatever they sit
+  in. Give standing things ground that contrasts with the sky behind, or they float.
+
+## 5. Check before every full render
+
+```sh
+CROP=900:560:510:300 .claude/skills/music-video/crops.sh film/film.json /tmp/poses.png 3 11.3 19.5 24.3 34.9 55.5
+```
+
+- Crop every task, reaction and dance move, plus a few frames either side of each switch between them. Look at
+  elbows, hand shapes, props in hands and food at mouths. Fix what's wrong, then render.
+- Before changing how a character looks or moves (new moves, hands, outfits), make a study, like a side-by-side
+  sheet or a short video on the song's beat. Show it to the user, and let them pick.
+- Before refactoring working code, render a sheet, refactor, render it again, and `cmp` the two PNGs.
+- When the user names a timestamp, grab that frame and zoom in before guessing at the cause.
+
+## 6. Render and deliver
+
+```sh
+mv film/dist/film.mp4 film/dist/film-before-<change>.mp4
+node js/pix.js video film/film.json --out film/dist/film.mp4 --fps 30 --scale 1
+python3 player/build.py film/film.json && node js/pix.js check film/dist/film.html --times 10,60
+open film/dist/film.mp4
+```
+
+- `--scale` multiplies the film's own size, so 1920-wide art at `--scale 1` is 1080p and at `2` is 4K. A 2.5-minute
+  film takes about 5 minutes at 1080p and 9 minutes at 4K. Run it in the background.
+- `pix check` must report no errors, and audio the same length as the loop.
+- Keep the previous render under a descriptive name, and back up a script as `name-vN.js` before a big change.
+- Don't publish a page or artifact with a commercial song in it without asking first, even a private one.
+- For YouTube, the user uploads the file themselves. A commercial track usually gets a Content ID claim, which
+  sends the ad money to the rights holder. Some labels block or mute the video instead.

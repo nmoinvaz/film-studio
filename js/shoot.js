@@ -8,7 +8,7 @@
 //   shoot <film.json> probe [--from 0] [--to <loop>] [--step 0.05] [--out probe.json]
 //
 // Every command takes --size 960x540 to render smaller, and --define KEY=value,KEY2=value to set self.KEY in the
-// page before the film loads, so one render can try a variant without editing the film. probe writes the film's
+// page before the film loads, so one render can try a variant without editing the film. A value can hold commas. probe writes the film's
 // own probe(t) for every step, for timing events to when their subject is in frame. video writes the next
 // draft, film-v1.mp4, film-v2.mp4 and so on, and never overwrites one.
 //
@@ -41,6 +41,13 @@ function args(argv) {
   return out;
 }
 
+// --define KEY=value,KEY2=value as [key, value] pairs. It splits only at commas that start another KEY=, so a value
+// can hold commas (a list, JSON), and a value keeps everything after its first =.
+function defines(o) {
+  if (!o.define) return [];
+  return String(o.define).split(/,(?=[A-Za-z_$][\w$]*=)/).map(d => { const i = d.indexOf('='); return [d.slice(0, i), d.slice(i + 1)]; });
+}
+
 // The next free draft of a render, film-v3.mp4 after film-v1.mp4 and film-v2.mp4, so no draft is overwritten.
 // A name that already ends in -vN is used as given.
 function draft(file) {
@@ -51,7 +58,7 @@ function draft(file) {
   return path.join(dir, `${name}-v${Math.max(0, ...vs.filter(Number.isFinite)) + 1}${ext}`);
 }
 
-async function open(configPath, defines) {
+async function open(configPath, defs) {
   const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8')), base = path.dirname(path.resolve(configPath));
   if (SIZE) [cfg.art.width, cfg.art.height] = SIZE;
   const W = cfg.art.width, H = cfg.art.height;
@@ -59,7 +66,7 @@ async function open(configPath, defines) {
   const scripts = cfg.film.scripts.map(f => `<script src="${new URL('file://' + path.join(base, f)).href}"></script>`).join('\n');
   const html = `<!doctype html><html><body style="margin:0;background:#000">
 <script>${texts.replace(/<\/script/g, '<\\/script')}
-${(defines || []).map(d => { const [k, v] = d.split('='); return `self.${k} = ${JSON.stringify(v)};`; }).join('\n')}</script>
+${(defs || []).map(([k, v]) => `self.${k} = ${JSON.stringify(v)};`).join('\n')}</script>
 ${scripts}
 <script>
   const cv = document.createElement('canvas'); cv.width = ${W}; cv.height = ${H}; document.body.appendChild(cv);
@@ -93,7 +100,7 @@ ${scripts}
 }
 
 async function sheet(o) {
-  const F = await open(o._[0], o.define ? String(o.define).split(',') : []);
+  const F = await open(o._[0], defines(o));
   const ts = String(o.times || '1').split(',').map(Number), zoom = Number(o.zoom || 0.5);
   const cols = Number(o.cols || Math.min(3, ts.length)), rows = Math.ceil(ts.length / cols), pad = 6;
   const w = Math.round(F.W * zoom), h = Math.round(F.H * zoom);
@@ -118,7 +125,7 @@ async function sheet(o) {
 }
 
 async function still(o) {
-  const F = await open(o._[0], o.define ? String(o.define).split(',') : []);
+  const F = await open(o._[0], defines(o));
   const file = o.out || path.join(F.base, 'still.png');
   fs.writeFileSync(file, await F.shoot(Number(o.t || 0)));
   console.log(file);
@@ -127,7 +134,7 @@ async function still(o) {
 
 // probe: the film's probe(t) for every step from --from to --to, written as JSON
 async function probeCmd(o) {
-  const F = await open(o._[0], o.define ? String(o.define).split(',') : []);
+  const F = await open(o._[0], defines(o));
   const from = Number(o.from || 0), to = Number(o.to || F.cfg.loop), step = Number(o.step || 0.05), out = [];
   for (let t0 = from; t0 < to; t0 += step * 200) {
     const ts = [];
@@ -149,7 +156,7 @@ async function shut(F) {
 
 // Renders the range in one Chrome session. A chunk's output (--part) is written exactly where it's asked for.
 async function videoRange(o) {
-  const F = await open(o._[0], o.define ? String(o.define).split(',') : []);
+  const F = await open(o._[0], defines(o));
   const fps = Number(o.fps || 30), from = Number(o.from || 0), to = Number(o.to || F.cfg.loop);
   const file = o.part ? o.out : draft(o.out || path.join(F.base, 'dist', 'film.mp4'));
   fs.mkdirSync(path.dirname(file), { recursive: true });

@@ -9,7 +9,7 @@ A film is `Film.create(env)` returning `draw(ctx, t)`, a pure function of time, 
 with `js/pix.js`. This skill sets one to a real song. The worked example is `~/Source/pixel-films/klimt-garden`
 (The Gold Gondola, set to Intraspettro's Les Hommes). Read its `film.js` for how the pieces fit together.
 
-All commands run from `~/Source/pixel-art`, with paths to the film's own folder.
+All commands run from `~/Source/movie-studio`, with paths to the film's own folder.
 
 ## 1. Map the song
 

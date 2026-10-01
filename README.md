@@ -1,11 +1,11 @@
-# pixel-art
+# movie-studio
 
 Tools for making looping pixel-art films with their own music. You write a film as a small script that draws any moment on demand. You write the score in Python on the same bar-and-beat grid. The tools preview it, audition soundtracks against it, check the loop, export video and build a player page you can open locally or publish as a Claude artifact.
 
 ## Layout
 
 ```
-pixel-art/
+movie-studio/
 ├── js/
 │   ├── pixelkit.js      raster core: palettes, dithering, shapes, blits, sprites, fonts, SVG paths, screen
 │   ├── scenery.js       procedural backdrops: stars, streak clouds, ridges, skylines, dunes, retro sun, tiles
@@ -164,7 +164,7 @@ Particles have no state. Each one lives in a numbered spawn slot, and its positi
 - **`pixelPass(THREE, renderer, { palette })`** renders through a final pass with `{ cell, quant, dither }`. Ramp `cell` up and the 3D render melts back into pixel art; ramp it down and a pixel frame resolves into HD.
 
 ### limbs.js and hands.js: drawn figures
-These are for canvas-drawn films with painted figures rather than pixel sprites. Load them in `film.json` by relative path, like `../../pixel-art/js/limbs.js`.
+These are for canvas-drawn films with painted figures rather than pixel sprites. Load them in `film.json` by relative path, like `../../movie-studio/js/limbs.js`.
 - **`reach(shoulder, [upper, fore], side, target)`** solves an arm in 3D, seen from the front. A hand close to the shoulder comes toward the camera, so the elbow hangs by the waist instead of jutting out sideways.
 - **`limbPath(shoulder, pose)`** outlines the arm as an upper arm and forearm joined by a rounded elbow. **`handAt`** gives the grip point and the hand's angle, so props are drawn in the hand.
 - **`bring`** aims what the hand holds, such as a grape at the fingertips, at a point like a mouth from **`mouthOf`**. **`arcLerp`** moves a hand between poses round the outside of its shoulder, never across the face.

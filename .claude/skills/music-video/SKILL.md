@@ -99,6 +99,11 @@ ffmpeg -i film/song/edit/song.wav -c:a aac -b:a 256k film/song/song.mp4
   A beat that hangs on a misunderstanding, like a man arrested in place of the thief who robbed him, reads as
   confusion.
 - Finish actions. A character who runs for a bus is seen inside it. A lost bag stays lost for the rest of the film.
+  Things attached to a character stay attached across a cut. Seaweed wrapped round him as he went under still
+  trails from him when he bursts out of the water, and only then lets him go.
+- Move between places through something in each scene, never by cutting away. Leave each scene through one thing
+  in it (a mirror ball, a trumpet's bell, a statue's eye) and arrive through a different thing in the next (a
+  speaker, a stage's backdrop, the sun), so every transition reads as travel.
 - Close the plot holes the user will ask about before they ask. For example, how a man too broke for rent pays the
   fare home (his father sends it to his phone), or what a line of text means.
 - Show a hard life as time passing, not one bad day. Use a time-lapse of days and nights, calendar pages, or a
@@ -213,6 +218,14 @@ CROP=900:560:510:300 .claude/skills/music-video/crops.sh film/film.json /tmp/pos
 - Crop the middle of every transition, like a swipe between photos or the dissolve at a cut, as well as its ends.
 - When the user asks for "more", "less" or says "too much", render two or three labelled levels side by side, as
   stills and as a short looping clip, and let them pick. Don't guess a single value.
+- Show options at the size the film shows them, and over the film's own background. A gap between two arms that
+  read clearly in a big study looked like one arm at film size, and the user rejected two values chosen from studies
+  before picking one from a sheet at film size.
+- Draw a study's labels after any post pass (beads, a palette, a grain). A pass that re-draws the picture
+  scrambles labels drawn before it, and labels drawn over a figure hide what is being judged, so put them clear of
+  it.
+- Push in by laying the shot out again closer, not by scaling up the finished picture. Scaling a 1080p frame up
+  smeared its beads into streaks, and the user couldn't read the aging face it was pushing in on.
 - Light characters in night shots with a key light in front of them, or they read as silhouettes.
 - Hold each story beat, like a sign or a reveal, for at least a second and a half.
 - Keep flashes and sparkles subtle. Bright white blocks and strobing lines read as noise.
@@ -236,7 +249,9 @@ python3 player/build.py film/film.json && node js/pix.js check film/dist/film.ht
 - Every render is a numbered draft. `pix video` and `shoot.js video` write the next free `film-vN.mp4` beside
   the `--out` name and never overwrite one. Play and hand over the path the render prints, and tell the user
   which version it is and what changed since the last one.
-- Back up a script as `name-vN.js` before a big change.
+- Before changing a film after a draft, copy all its source files to `versions/vN/`, named for the draft they made.
+  When the user asks to undo something ("change the land back"), diff against the draft they liked and restore
+  exactly that, rather than rewriting it from memory.
 - Don't publish a page or artifact with a commercial song in it without asking first, even a private one.
 - For YouTube, the user uploads the file themselves. A commercial track usually gets a Content ID claim, which
   sends the ad money to the rights holder. Some labels block or mute the video instead.

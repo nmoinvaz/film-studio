@@ -160,6 +160,11 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   reaching down and the landing taken in the knees. A figure moved along an arc while standing reads as floating, and
   the user asked for the knees to bend before the pop. Sketch the motion with `keys()` as faint onion skins along the
   arc.
+- **Dancing:** dance every move through `js/dance.js`. Pick one of its fifty moves with `Dance.pose(id, beats)`, or
+  write a new one as keys of body elements in degrees with `Dance.move`, and draw it with `Dance.draw` so travel,
+  facing and side bends land where they should. Partners come from `Dance.couple` with their holds, drawn body first
+  and near arm after (`pass`). Pick the move's own view: kicks and walks read in profile, arms out to the side read
+  from the front, and a forward knee bend is lost from the front. `docs/dance-moves.md` has every move count by count.
 - **Staging:** draw things on water back to front by depth. Clip figures just under the rim of whatever they sit
   in. Give standing things ground that contrasts with the sky behind, or they float.
 

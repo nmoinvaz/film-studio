@@ -20,6 +20,7 @@ movie-studio/
 │   ├── ground.js        drawn figures: kneeling, crouching and lying poses on the floor, and blends between them
 │   ├── flight.js        figures flying into and out of portals and tunnels, and the camera diving after them
 │   ├── jump.js          figures jumping as an animator draws it: anticipation, pop, tuck, reach and landing
+│   ├── dance.js         fifty dance moves as keyed body elements on the beat, solo or with a partner in hold
 │   ├── charcoal.js      drawn films: charcoal on toothy paper, smudged tone, pressure strokes, the eraser
 │   ├── beads.js         drawn films: strung in glass seed beads, like Maasai beadwork, with a scene light and relief
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
@@ -200,6 +201,20 @@ Move every figure that flies into or out of a portal or tunnel through this. A f
 Move every figure that jumps through this. A jump that just moves a standing figure along an arc reads as floating; an animator sinks the figure into its knees first, pops it off with the legs straight, tucks it in the air, reaches the feet down and takes the landing in the knees. Geometry and poses only, in People's terms, and the film draws the figure.
 - **`Jump.plan({ from, to, start, pop, land, end, height, scale, yaw })`** plans a jump: the crouch runs `start` to `pop`, the flight `pop` to `land` and the landing and recovery `land` to `end`, in any one unit of time. `height` is how far the arc rises above the line from `from` to `to`, `scale` grows or shrinks the figure along the way (as when it jumps toward us out of a picture), and `yaw` gives the facing as it crouches, as it pops and as it lands.
 - **`at(t)`** gives the figure's place, size, facing and pose at `t`, its `phase` ('crouch', 'air' or 'land') and a `flare` for a skirt. **`arc(u)`** is the flight path, for a red pencil line along it. **`keys()`** gives the deepest crouch, the top of the flight and the landing, for faint onion-skin drawings left along the arc.
+
+### dance.js: dancing
+Dance every move through this. A move is a cycle of counts with key poses on counts or eighths. Each key names only the body elements that change, in degrees and figure units, and holds the rest from the key before. Poses come out in People's terms, and the film draws them with Body3D. [docs/dance-moves.md](docs/dance-moves.md) breaks all fifty moves down count by count and limb by limb.
+- **`Dance.pose(id, beats, o)`** gives the pose at a time in beats from the move's count 1. `o` takes `amp` (the size of the move), `age` (slows and stoops), `mirror`, `skirt` (keeps kicks lower), `body` and, in a partner move, `role` and `gap`.
+- **`Dance.couple(id, beats, o)`** gives the lead and follow of a partner move, with their holds. In a closed hold she steps back as he steps forward, and in an open hold she mirrors him. Draw both bodies before either's near arm (Body3D's `pass`) so the hands rest on the other.
+- **`Dance.draw(B3, g, look, pose, x, y, s, base)`** places and draws a dancer. `base` is the facing before the move turns it: 0 right, PI left, PI/2 toward us. It carries the travel, the yaw and a side bend, which rolls the whole figure about its feet. **`Dance.place`** gives the same numbers without drawing.
+- **Writing a move:** `Dance.move({ id, name, style, view, beats, keys: { 1: {...}, 1.5: {...} } })` checks and registers it, so a misnamed element or a count past the cycle fails at once. A key can name these elements:
+  - torso and head: `lean`, `side`, `twist`, `nod`, `turn`
+  - hips and feet: `sway` and `weight`
+  - travel: `yaw`, `dx`, `dz` and `hop`
+  - legs and arms: `legL` and `legR` as `[thigh, knee, out, point]`, and `armL` and `armR` as `[swing, bend, raise, roll]`, a `rel` hand, or a `to` point
+  
+  `ease` says how a key is reached: `'hit'` lands late and fast on the count, and `'smooth'`, `'linear'` or `'spline'` (for circles) flow. `Dance.ARMS` and `Dance.LEGS` hold shapes to start from, such as hands on the hips, the YMCA letters and a kick.
+- Arms raised out to the side, legs swung out, rolled forearms and pointed feet need a Body3D that turns limbs out of the profile plane (`pose.armOut`, `armRoll`, `legOut`, `feet`). Arms with no raise or roll stay People's own and draw anywhere.
 
 ### charcoal.js: drawing in charcoal
 For films drawn like a charcoal sketch, in the manner of William Kentridge. Every mark goes into a density layer as black with alpha. At the end of a frame, the layer is pressed into a paper texture pixel by pixel, which takes about 10 ms at 1080p. The tooth breaks up the light and middle tones, and the darks stay rich. Drawing is in 960 x 540 logical units, scaled to the canvas.

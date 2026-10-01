@@ -20,6 +20,7 @@ movie-studio/
 │   ├── ground.js        drawn figures: kneeling, crouching and lying poses on the floor, and blends between them
 │   ├── flight.js        figures flying into and out of portals and tunnels, and the camera diving after them
 │   ├── charcoal.js      drawn films: charcoal on toothy paper, smudged tone, pressure strokes, the eraser
+│   ├── beads.js         drawn films: strung in glass seed beads, like Maasai beadwork, with a scene light and relief
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
 │   ├── pix.js           CLI: new, dev, sheet, frames, video, cues, check, svg, audition
 │   └── shoot.js         three.js films in headless Chrome: sheet, still, video, probe
@@ -207,6 +208,20 @@ For films drawn like a charcoal sketch, in the manner of William Kentridge. Ever
 - **Colour:** **`colour()`** gives a layer laid under the charcoal. Keep colour for one idea, like a sunset or the warmth of home.
 - **`layer(w, h, draw, { cover })`** draws something once onto its own sheet, and **`sprite`** places it each frame. Blur is only for these cached sheets. A canvas `filter` blur costs tens of milliseconds a shape in napi-rs, so live soft edges are feathered strokes instead.
 - **Boil:** set **`boil`** to redraw every line with fresh jitter. Changing it on the song's hi-hats makes the drawing shimmer in time with the rhythm.
+
+### beads.js: films strung in beads
+For films that look strung in glass seed beads, like Maasai beadwork. Draw each frame flat in bead colours, and **`frame()`** strings it as beads: each bead takes the colour under its centre, snapped to the palette. Needs `gl.js`, so these films render with `shoot.js`. About 120 ms a 1080p frame.
+- **`Beads.create(env, { width, height, bead, detail, patterns })`** sets the bead size (6 px at 1920 wide reads as detailed beadwork and keeps faces clear) and the detail (`1` edges every shape in rows of beads and patterns set pieces). `patterns` gives the fill for set pieces by role.
+- **`frame(g, t, scene, options)`** calls `scene(f, mask)` to draw the flat frame into `f` and anything that should stand up off the panel into `mask`, then strings the frame. Its options:
+  - `zones` strings up to four circles in collar rings, like a beaded collar, round a sun or a portal.
+  - `luxe: 1` makes the beads glass, hand-strung, with glowing cores, crisp highlights, metal gold and silver, and thread between.
+  - `relief` raises what's on the mask, with feathered shadows.
+  - `plight` and `pcol` add a light in the scene. `amb` dims the ordinary light, and `vig` darkens the corners.
+  - `sweep` and `sweepPos` send a sheen across on the beat.
+  - `zoom` and `zc` push into the beads. Push in this way, never by scaling up a strung frame, which smears the beads.
+- **The palette:** **`Beads.C`** holds the twenty bead colours, and **`nearest`** snaps any colour to one. **`Beads.GLSL`** gives shaders the colours and two ring orders, `beadRing` (a sunset) and `collar`.
+- **Fills:** **`edges(g, path, colours)`** outlines a shape in rows of beads, and **`rows(...)`** lays a pattern on the bead grid.
+- **`paint`** fills a figure's parts in beads, with skin strung in browns, stone in white and silver, and a crescent of shadow on each form. **`maskPaint`** draws a figure solid onto the relief mask.
 
 ### gl.js: shaders in a 2D-canvas film
 **`Gl.create(env, w, h)`** makes a WebGL2 canvas for full-screen fragment shaders: skies, water, tunnels and post passes that a 2D canvas can't draw. **`program(source)`** compiles a shader that starts with **`Gl.LIB`** (the uniforms `res` and `t`, the output `o`, noise, fbm, a cosine palette, hue rotation and sRGB conversions). **`draw(program, uniforms)`** renders it and returns the canvas to `drawImage` into the film. A uniform given a canvas binds it as a texture. Films that use it render with `shoot.js`.

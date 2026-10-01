@@ -170,6 +170,9 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   `createRadialGradient` and stops the whole render.
 - A figure solved only in the picture plane can't put a hand to its ear. Place the elbow by hand, in front of the
   chest and foreshortened.
+- `js/beads.js` strings each frame in glass seed beads, like Maasai beadwork. The worked example is
+  `~/Source/pixel-films/roots-wormhole`. It needs `js/gl.js`, so render with `shoot.js`. Draw text and study labels
+  after `frame()`, or the beads scramble them. Push in with `zoom` and `zc`, never by scaling the strung frame.
 
 ## Three.js and WebGL films
 

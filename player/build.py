@@ -21,6 +21,7 @@ Config (paths are relative to the config file):
       "sections": [{ "name": "Intro", "from": 0, "to": 4, "color": "#ff944d" }],
       "cells": 16,                             how many jump targets the timeline strip has
       "poster": 8,                             the still shown when the viewer prefers reduced motion
+      "smooth": true,                          scale the picture smoothly (line art) instead of by whole pixels
       "accent": "#ff6600",
       "out": "dist/skyline.html"               default: <config name>.html beside the config
     }
@@ -74,7 +75,7 @@ def main():
     audio = cfg.get('audio')
     if audio and audio.get('embed', True):
         audio_b64 = base64.b64encode(open(rel(audio['src']), 'rb').read()).decode()
-    page_cfg = {k: cfg[k] for k in ('title', 'credit', 'art', 'loop', 'film', 'sections', 'cells', 'poster') if k in cfg}
+    page_cfg = {k: cfg[k] for k in ('title', 'credit', 'art', 'loop', 'film', 'sections', 'cells', 'poster', 'smooth') if k in cfg}
     page_cfg['film'] = {'global': cfg['film'].get('global', 'Film')}
     if audio:
         page_cfg['audio'] = {'src': os.path.basename(audio['src'])}

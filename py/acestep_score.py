@@ -22,7 +22,7 @@ options.json (paths relative to it):
                    "want": ["electric guitar", "fretless bass"] }]
     }
 
-A style may override guide, mode, strength, think, negative, seed, lyrics and avoid.
+A style may override bpm, bars, key, guide, mode, strength, think, negative, seed, lyrics and avoid.
 
 Each take is described by the model's own music understanding and scored by the style's `want` words. Any
 `avoid` word vetoes it. The best take is kept as <id>.wav, with every take and its description in <id>.json.
@@ -177,30 +177,32 @@ def main():
     a.options = a.options[0]
     base = os.path.dirname(os.path.abspath(a.options))
     cfg = json.load(open(a.options))
-    bpm, bars = cfg['bpm'], cfg['bars']
-    bar = 60 / bpm * 4
-    loop = bar * bars
-    total = loop + 2 * PAD_BARS * bar
     out_dir = os.path.join(base, cfg.get('out', 'options'))
     os.makedirs(out_dir, exist_ok=True)
     styles = [s for s in cfg['styles'] if not a.only or s['id'] in a.only]
     padded = {}
-    def guide_for(s):
+
+    def guide_for(s, bar, loop):
         g = s.get('guide', cfg.get('guide'))
-        if g and g not in padded:
-            padded[g] = padded_guide(os.path.join(base, g), bar, loop)
-        return padded.get(g)
+        if g and (g, loop) not in padded:
+            padded[g, loop] = padded_guide(os.path.join(base, g), bar, loop)
+        return padded.get((g, loop))
 
     from acestep.constants import TASK_INSTRUCTIONS
     from acestep.inference import GenerationParams, GenerationConfig, generate_music
     dit, llm = load_models(True)
     takes, avoid = cfg.get('takes', 3), cfg.get('avoid', [])
     for s in styles:
+        # tempo and length may differ per style, e.g. sections of a score that speeds up
+        bpm, bars = s.get('bpm', cfg['bpm']), s.get('bars', cfg['bars'])
+        bar = 60 / bpm * 4
+        loop = bar * bars
+        total = loop + 2 * PAD_BARS * bar
         mode = s.get('mode', cfg.get('mode', 'cover'))
         common = dict(caption=s['caption'], lyrics=s.get('lyrics', LYRICS), instrumental=True, bpm=bpm,
-                      keyscale=cfg.get('key', ''), timesignature='4', duration=total, seed=s.get('seed', 1))
+                      keyscale=s.get('key', cfg.get('key', '')), timesignature='4', duration=total, seed=s.get('seed', 1))
         if mode == 'cover':
-            params = GenerationParams(task_type='cover', src_audio=guide_for(s), thinking=False, instruction=TASK_INSTRUCTIONS['cover'],
+            params = GenerationParams(task_type='cover', src_audio=guide_for(s, bar, loop), thinking=False, instruction=TASK_INSTRUCTIONS['cover'],
                                       audio_cover_strength=s.get('strength', cfg.get('strength', 0.4)), **common)
         else:
             think = s.get('think', cfg.get('think', True))

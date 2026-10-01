@@ -6,6 +6,16 @@
 //   shoot <film.json> video [--from 0] [--to <loop>] [--fps 30] [--crf 14] [--preset slow] [--out film.mp4] [--silent]
 //                           [--chunk 30] [--jobs 2] [--single]
 //   shoot <film.json> probe [--from 0] [--to <loop>] [--step 0.05] [--out probe.json]
+//   shoot <film.json> crops --times 3,20,40 --crop 760:380:420:320 [--cols 2] [--zoom 1] [--out crops.png]
+//   shoot <film.json> check [--from 0] [--to <loop>] [--fps 30] [--size 480x270]
+//
+// Any time can be given in bars of the song with a b on the end (--times 45.5b,46b, --from 37b), from the song map
+// among the film's texts (a JSON text with an offset and a bar length or bpm). Sheets and crops label each frame with
+// its time and its bar.
+//
+// crops renders each time at full size and tiles the same region of each (W:H:X:Y), for checking hands, faces and
+// poses at the size the film shows them. check draws every frame without reading any back, small, and lists each
+// frame that throws with its time and bar, so a crash is found in seconds rather than partway through a render.
 //
 // Every command takes --size 960x540 to render smaller, and --define KEY=value,KEY2=value to set self.KEY in the
 // page before the film loads, so one render can try a variant without editing the film. A value can hold commas. probe writes the film's
@@ -58,6 +68,26 @@ function draft(file) {
   return path.join(dir, `${name}-v${Math.max(0, ...vs.filter(Number.isFinite)) + 1}${ext}`);
 }
 
+// The film's song map: the first of its texts that is JSON with an offset and a bar length (or bpm), or null.
+function songMap(cfg, base) {
+  for (const f of Object.values(cfg.film.texts || {})) {
+    try {
+      const j = JSON.parse(fs.readFileSync(path.join(base, f), 'utf8'));
+      if (typeof j.offset === 'number' && (j.bar || j.bpm)) return { offset: j.offset, bar: j.bar || 240 / j.bpm };
+    } catch {}
+  }
+  return null;
+}
+// a time in seconds, or in bars with a b on the end
+function seconds(v, map) {
+  const s = String(v).trim();
+  if (!s.endsWith('b')) return Number(s);
+  if (!map) throw new Error(`${s} is in bars, but the film has no song map among its texts`);
+  return map.offset + Number(s.slice(0, -1)) * map.bar;
+}
+// a frame's label: its time, and its bar when there is a song map
+const stamp = (t, map) => `${t.toFixed(2)}s${map ? `  bar ${((t - map.offset) / map.bar).toFixed(2)}` : ''}`;
+
 async function open(configPath, defs) {
   const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8')), base = path.dirname(path.resolve(configPath));
   if (SIZE) [cfg.art.width, cfg.art.height] = SIZE;
@@ -96,12 +126,13 @@ ${scripts}
     if (errors.length) throw new Error(errors.join('\n'));
     return Buffer.from(url.split(',')[1], 'base64');
   };
-  return { cfg, base, W, H, shoot, browser, page, pagePath };
+  const map = songMap(cfg, base);
+  return { cfg, base, W, H, shoot, browser, page, pagePath, map, time: v => seconds(v, map) };
 }
 
 async function sheet(o) {
   const F = await open(o._[0], defines(o));
-  const ts = String(o.times || '1').split(',').map(Number), zoom = Number(o.zoom || 0.5);
+  const ts = String(o.times || '1').split(',').map(F.time), zoom = Number(o.zoom || 0.5);
   const cols = Number(o.cols || Math.min(3, ts.length)), rows = Math.ceil(ts.length / cols), pad = 6;
   const w = Math.round(F.W * zoom), h = Math.round(F.H * zoom);
   const out = createCanvas(cols * (w + pad) - pad, rows * (h + pad) - pad), g = out.getContext('2d');
@@ -111,11 +142,7 @@ async function sheet(o) {
     const a = Date.now(), img = await loadImage(await F.shoot(ts[i]));
     const x = (i % cols) * (w + pad), y = Math.floor(i / cols) * (h + pad);
     g.drawImage(img, x, y, w, h);
-    g.fillStyle = 'rgba(0,0,0,.65)';
-    g.fillRect(x, y, 84, 22);
-    g.fillStyle = '#fff';
-    g.font = '15px sans-serif';
-    g.fillText(`${ts[i].toFixed(2)}s`, x + 6, y + 16);
+    label(g, stamp(ts[i], F.map), x, y);
     if (o.verbose) console.error(`${ts[i]}: ${Date.now() - a} ms`);
   }
   const file = o.out || path.join(F.base, 'sheet.png');
@@ -124,10 +151,74 @@ async function sheet(o) {
   await shut(F);
 }
 
+function label(g, text, x, y) {
+  g.font = '15px sans-serif';
+  g.fillStyle = 'rgba(0,0,0,.65)';
+  g.fillRect(x, y, g.measureText(text).width + 12, 22);
+  g.fillStyle = '#fff';
+  g.fillText(text, x + 6, y + 16);
+}
+
+// crops: the same region of each frame, at full size, tiled
+async function crops(o) {
+  const F = await open(o._[0], defines(o));
+  const ts = String(o.times || '1').split(',').map(F.time);
+  const [cw, ch, cx, cy] = String(o.crop || `${F.W}:${F.H}:0:0`).split(':').map(Number), zoom = Number(o.zoom || 1);
+  const cols = Number(o.cols || Math.min(2, ts.length)), rows = Math.ceil(ts.length / cols), pad = 6;
+  const w = Math.round(cw * zoom), h = Math.round(ch * zoom);
+  const out = createCanvas(cols * (w + pad) - pad, rows * (h + pad) - pad), g = out.getContext('2d');
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, out.width, out.height);
+  for (let i = 0; i < ts.length; i++) {
+    const img = await loadImage(await F.shoot(ts[i]));
+    const x = (i % cols) * (w + pad), y = Math.floor(i / cols) * (h + pad);
+    g.drawImage(img, cx, cy, cw, ch, x, y, w, h);
+    label(g, stamp(ts[i], F.map), x, y);
+  }
+  const file = o.out || path.join(F.base, 'crops.png');
+  fs.writeFileSync(file, out.toBuffer('image/png'));
+  console.log(file);
+  await shut(F);
+}
+
+// check: draws every frame from --from to --to, small and without encoding, in fresh Chrome sessions of a few
+// thousand frames, and lists every frame that throws. Exits non-zero if any did.
+async function check(o) {
+  if (!o.size) SIZE = [480, 270];
+  const cfg = JSON.parse(fs.readFileSync(o._[0], 'utf8')), map = songMap(cfg, path.dirname(path.resolve(o._[0])));
+  const fps = Number(o.fps || 30), from = seconds(o.from || 0, map), to = seconds(o.to || cfg.loop, map);
+  const n = Math.round((to - from) * fps), per = 2400, bad = [], start = Date.now();
+  for (let a = 0; a < n; a += per) {
+    const F = await open(o._[0], defines(o));
+    await F.page.evaluate(() => {
+      window.tryDraw = ts => ts.map(t => { try { film.draw(ctx, t); return null; } catch (e) { return String((e && e.stack) || e).split('\n').filter(l => !l.includes('pptr:')).slice(0, 2).join(' | '); } });
+    });
+    for (let i = a; i < Math.min(n, a + per); i += 60) {
+      const ts = [];
+      for (let j = i; j < Math.min(n, a + per, i + 60); j++) ts.push(from + j / fps);
+      const res = await F.page.evaluate(ts => window.tryDraw(ts), ts);
+      res.forEach((e, j) => { if (e) bad.push([ts[j], e]); });
+      const el = (Date.now() - start) / 1000, done = Math.min(n, i + 60);
+      process.stderr.write(`\r${done}/${n} frames, ${el.toFixed(0)} s, ${(el / done * (n - done)).toFixed(0)} s left, ${bad.length} failed   `);
+    }
+    await shut(F);
+  }
+  process.stderr.write('\n');
+  if (!bad.length) { console.log(`all ${n} frames drew`); return; }
+  // one line per run of failing frames with the same error
+  const runs = [];
+  for (const [t, e] of bad) {
+    const last = runs[runs.length - 1];
+    if (last && last.e === e && t - last.b <= 1.5 / fps) last.b = t; else runs.push({ a: t, b: t, e });
+  }
+  for (const r of runs) console.log(`${stamp(r.a, map)}${r.b > r.a ? ` to ${r.b.toFixed(2)}s` : ''}: ${r.e}`);
+  throw new Error(`${bad.length} of ${n} frames threw`);
+}
+
 async function still(o) {
   const F = await open(o._[0], defines(o));
   const file = o.out || path.join(F.base, 'still.png');
-  fs.writeFileSync(file, await F.shoot(Number(o.t || 0)));
+  fs.writeFileSync(file, await F.shoot(F.time(o.t || 0)));
   console.log(file);
   await shut(F);
 }
@@ -135,7 +226,7 @@ async function still(o) {
 // probe: the film's probe(t) for every step from --from to --to, written as JSON
 async function probeCmd(o) {
   const F = await open(o._[0], defines(o));
-  const from = Number(o.from || 0), to = Number(o.to || F.cfg.loop), step = Number(o.step || 0.05), out = [];
+  const from = F.time(o.from || 0), to = F.time(o.to || F.cfg.loop), step = Number(o.step || 0.05), out = [];
   for (let t0 = from; t0 < to; t0 += step * 200) {
     const ts = [];
     for (let t = t0; t < Math.min(to, t0 + step * 200); t += step) ts.push(+t.toFixed(4));
@@ -157,7 +248,7 @@ async function shut(F) {
 // Renders the range in one Chrome session. A chunk's output (--part) is written exactly where it's asked for.
 async function videoRange(o) {
   const F = await open(o._[0], defines(o));
-  const fps = Number(o.fps || 30), from = Number(o.from || 0), to = Number(o.to || F.cfg.loop);
+  const fps = Number(o.fps || 30), from = F.time(o.from || 0), to = F.time(o.to || F.cfg.loop);
   const file = o.part ? o.out : draft(o.out || path.join(F.base, 'dist', 'film.mp4'));
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const audio = !o.silent && F.cfg.audio ? path.join(F.base, F.cfg.audio.src) : null;
@@ -186,7 +277,7 @@ async function videoRange(o) {
 async function video(o) {
   if (o.single || o.part) return videoRange(o);
   const configPath = o._[0], cfg = JSON.parse(fs.readFileSync(configPath, 'utf8')), base = path.dirname(path.resolve(configPath));
-  const fps = Number(o.fps || 30), from = Number(o.from || 0), to = Number(o.to || cfg.loop);
+  const map = songMap(cfg, base), fps = Number(o.fps || 30), from = seconds(o.from || 0, map), to = seconds(o.to || cfg.loop, map);
   const jobs = Math.max(1, Number(o.jobs || 2)), per = Math.max(1, Math.round(Number(o.chunk || 30) * fps));
   const file = draft(o.out || path.join(base, 'dist', 'film.mp4'));
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -253,5 +344,5 @@ async function video(o) {
 const o = args(process.argv.slice(2));
 SIZE = o.size ? String(o.size).split('x').map(Number) : null;
 const cmd = o._.splice(1, 1)[0];
-({ sheet, still, video, probe: probeCmd }[cmd] || (() => { console.error('usage: shoot.js film.json sheet|still|video|probe ...'); process.exit(2); }))(o)
+({ sheet, still, crops, check, video, probe: probeCmd }[cmd] || (() => { console.error('usage: shoot.js film.json sheet|still|crops|check|video|probe ...'); process.exit(2); }))(o)
   .then(() => process.exit(0), e => { console.error(e); process.exit(1); });

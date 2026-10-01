@@ -166,23 +166,35 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
 - A figure solved only in the picture plane can't put a hand to its ear. Place the elbow by hand, in front of the
   chest and foreshortened.
 
-## Three.js films
+## Three.js and WebGL films
 
-`pix` draws with a 2D canvas and can't render WebGL. Films built on three.js render in headless Chrome:
+`pix` draws with a 2D canvas and can't render WebGL. Films built on three.js or WebGL shaders render in headless
+Chrome:
 
 ```sh
 node js/shoot.js film/film.json sheet --times 12,30.5,61 --cols 3 --zoom 0.33 --out /tmp/sheet.png
+node js/shoot.js film/film.json crops --times 45.5b,46b,46.5b --crop 760:380:420:320 --out /tmp/crops.png
+node js/shoot.js film/film.json check
 node js/shoot.js film/film.json video --size 960x540 --fps 30 --preset veryfast --out /tmp/preview.mp4
 node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film/dist/film.mp4
 ```
+
+- Give times in bars with a `b` on the end (`45.5b`). `shoot.js` reads them from the song map among the film's
+  texts, and sheets and crops label every frame with its time and bar. Converting bars to seconds by hand is slow
+  and error-prone.
+- Run `check` before every full render. It draws every frame without reading any back, about 15 seconds for a
+  4-minute film, and lists each frame that throws with its time and bar. Two renders crashed partway through on a
+  single bad frame (a negative radius, an empty portal), each costing most of a render.
 
 - `video` renders in chunks by default. It cuts the film into 30 s pieces (`--chunk`) and renders two at once
   (`--jobs`), each in its own fresh Chrome, then joins them and adds the soundtrack in one pass. One long Chrome
   session slowed to about 3 frames a second and crashed partway through a 4-minute film. Chunks run at about 7
   frames a second each at 1080p30, and a chunk that fails is rendered again. `--single` renders in one session.
 - Keep film grain off, because it doubles the bitrate.
-- `--define KEY=value` sets `self.KEY` in the page, so one render can try a variant without editing the film.
-- `crops.sh` uses `pix`, so for these films make crops with `shoot.js sheet`, or `still` and ffmpeg.
+- `--define KEY=value` sets `self.KEY` in the page, so one render can try a variant without editing the film. A
+  value can hold commas, so a list or JSON works.
+- `crops.sh` uses `pix`, so for these films use `shoot.js crops`. It renders each time at full size and tiles the
+  same region of each.
 
 ## 5. Check before every full render
 

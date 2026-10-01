@@ -13,6 +13,7 @@ shares one palette, which keeps stray background colours off the face.
     portrait.py face.jpg face.png --crop 420,180,520,640 --width 40
     portrait.py face.jpg face.png --crop 420,180,520,640 --width 40 --regions face_regions.png --tones 4 \\
         --outline "#140d0b" --rim "#ffd9a0" --background "#ffffff" --preview 10
+    portrait.py street.jpg me.png --width 56 --regions me_regions.png --drop "#ff00ff"   (cut out a busy background)
 """
 import argparse
 
@@ -54,6 +55,7 @@ def main():
     ap.add_argument('--contrast', type=float, default=1.2)
     ap.add_argument('--saturation', type=float, default=1.15)
     ap.add_argument('--background', help='hex colour of a flat backdrop to drop (made transparent)')
+    ap.add_argument('--drop', help='hex colour painted in --regions for areas to cut away (made transparent)')
     ap.add_argument('--tolerance', type=float, default=45)
     ap.add_argument('--outline', default='#140d0b')
     ap.add_argument('--line', help='colour for feature lines (default: a deep shade of each region\'s own colour)')
@@ -88,7 +90,10 @@ def main():
     # regions: painted by hand, or skin versus everything else
     if a.regions:
         reg = Image.open(a.regions).convert('RGB').crop((x0, y0, x0 + w0, y0 + h0)).resize((W, H), Image.Resampling.NEAREST)
-        _, lab = np.unique(np.asarray(reg).reshape(-1, 3), axis=0, return_inverse=True)
+        rgb = np.asarray(reg)
+        if a.drop:
+            alpha &= ~(np.abs(rgb.astype(float) - hex_rgb(a.drop)).sum(-1) < 30)
+        _, lab = np.unique(rgb.reshape(-1, 3), axis=0, return_inverse=True)
         lab = lab.reshape(H, W)
         sizes = {r: a.tones for r in np.unique(lab)}
     else:

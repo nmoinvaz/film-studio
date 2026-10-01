@@ -143,6 +143,11 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   `js/ground.js`, and move between them with `Ground.blend`, which keeps every knee, foot and hand on the floor. A
   blend between two poses measured from different places made a figure pop as he lay down, and eyeballed kneels sank
   the feet into the floor. Crop-check the start, middle and end of every move to or from the floor.
+- **Flying into portals:** move every figure that flies into or out of a portal with `js/flight.js`. Give the
+  tunnel one held flying pose at one held spot, and have every way in (`Flight.takeoff`) end there. Ride on into the
+  heart (`Flight.away`) and dive the camera after him (`Flight.dive`), then start the next shot pulling back out of
+  its portal (`Flight.emerge`). A figure shrunk into a portal's centre vanished there and reappeared at the tunnel's
+  edge in the next shot, and a dive that eased in rushed through its last moments.
 - **Staging:** draw things on water back to front by depth. Clip figures just under the rim of whatever they sit
   in. Give standing things ground that contrasts with the sky behind, or they float.
 

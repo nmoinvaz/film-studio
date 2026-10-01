@@ -18,6 +18,7 @@ movie-studio/
 │   ├── hands.js         drawn figures: slender hands posed relaxed, open, point, fist, hold or pinch
 │   ├── seat.js          drawn figures: seated side-view poses, hips on the seat and feet on the floor
 │   ├── ground.js        drawn figures: kneeling, crouching and lying poses on the floor, and blends between them
+│   ├── flight.js        figures flying into and out of portals and tunnels, and the camera diving after them
 │   ├── charcoal.js      drawn films: charcoal on toothy paper, smudged tone, pressure strokes, the eraser
 │   ├── pix.js           CLI: new, dev, sheet, frames, video, cues, check, svg, audition
 │   └── shoot.js         three.js films in headless Chrome: sheet, still, video, probe
@@ -183,6 +184,13 @@ Pose every figure that kneels, crouches or lies through this, and blend between 
 - **`Ground.blend(body, A, B, u)`** gives a pose between two others. It moves the hip and turns the lean, legs and feet in the one frame, then sets the pose down on the floor, so kneeling down and lying down never pop. A foot that turns over waits until the knees are nearly down. Ease `u` yourself.
 - A pose has the hip, `lean`, `legs` (`[thigh angle, knee bend]` pairs), `feet` (0 flat, + toes up, -pi the top of the foot down), `hands` (targets, planted or resting on the thighs) and its joints. **`Ground.check`** reports in units how far a pose sinks into the floor or hovers above it.
 - `body` takes the figure's bone lengths (`thigh`, `shin`, `torso`, `up`, `fore`) and optionally its thicknesses (`knee`, `ankle`, `belly`, `elbow`, `hand`).
+
+### flight.js: flying into and out of portals
+Move every figure that flies into or out of a portal or tunnel through this. A figure that shrinks into a portal's centre vanishes there and reappears at the tunnel's edge in the next shot. Here every way in brings the figure to one held flying pose at one held spot, so every ride starts where the last shot left it. Geometry only: it gives positions, scales, radii and zooms, and the film draws them.
+- **Leaving:** **`Flight.swell(thing, centre, u, { W, H })`** opens a portal on a thing (`{ x, y, r }`, like a mirror or an eye) and swells and slides it to the tunnel's centre until it fills the frame. **`Flight.takeoff(from, spot, u)`** flies the figure from where it is (`{ x, y, k }`) to the held spot in an arc. It takes most of its change of size early, so a figure starting big in a close-up is soon all in frame. Blend into the flying pose by the returned `pose`.
+- **Riding:** **`Flight.away(spot, centre, u)`** flies on from the held spot into the tunnel's heart, smaller and smaller. **`Flight.dive(u, deep)`** is the camera's zoom into that heart, growing by the same factor every moment so it never rushes at the end.
+- **Arriving:** **`Flight.emerge(u, deep)`** pulls the camera back out of the heart of the next portal. **`Flight.shrink(thing, u, { W, H })`** closes the portal from filling the frame down onto a thing in the new place. **`Flight.land(portal, to, u, { hop, small })`** pops the figure out toward us, growing as it comes, and lands it.
+- **Poses:** **`Flight.armAngles(shoulder, elbow, wrist)`** turns a solved arm into `[shoulder angle, elbow bend]`, so a pose with hand targets blends into a flying pose without popping. **`Flight.blend(A, B, u)`** blends two poses, numbers and nested arrays element by element. **`Flight.phase(t, a, z, kind)`** is how far `t` is through `a..z`, eased unless `'linear'`.
 
 ### charcoal.js: drawing in charcoal
 For films drawn like a charcoal sketch, in the manner of William Kentridge. Every mark goes into a density layer as black with alpha. At the end of a frame, the layer is pressed into a paper texture pixel by pixel, which takes about 10 ms at 1080p. The tooth breaks up the light and middle tones, and the darks stay rich. Drawing is in 960 x 540 logical units, scaled to the canvas.

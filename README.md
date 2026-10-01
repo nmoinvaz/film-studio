@@ -20,6 +20,7 @@ movie-studio/
 │   ├── ground.js        drawn figures: kneeling, crouching and lying poses on the floor, and blends between them
 │   ├── flight.js        figures flying into and out of portals and tunnels, and the camera diving after them
 │   ├── charcoal.js      drawn films: charcoal on toothy paper, smudged tone, pressure strokes, the eraser
+│   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
 │   ├── pix.js           CLI: new, dev, sheet, frames, video, cues, check, svg, audition
 │   └── shoot.js         three.js films in headless Chrome: sheet, still, video, probe
 ├── py/
@@ -206,6 +207,9 @@ For films drawn like a charcoal sketch, in the manner of William Kentridge. Ever
 - **Colour:** **`colour()`** gives a layer laid under the charcoal. Keep colour for one idea, like a sunset or the warmth of home.
 - **`layer(w, h, draw, { cover })`** draws something once onto its own sheet, and **`sprite`** places it each frame. Blur is only for these cached sheets. A canvas `filter` blur costs tens of milliseconds a shape in napi-rs, so live soft edges are feathered strokes instead.
 - **Boil:** set **`boil`** to redraw every line with fresh jitter. Changing it on the song's hi-hats makes the drawing shimmer in time with the rhythm.
+
+### gl.js: shaders in a 2D-canvas film
+**`Gl.create(env, w, h)`** makes a WebGL2 canvas for full-screen fragment shaders: skies, water, tunnels and post passes that a 2D canvas can't draw. **`program(source)`** compiles a shader that starts with **`Gl.LIB`** (the uniforms `res` and `t`, the output `o`, noise, fbm, a cosine palette, hue rotation and sRGB conversions). **`draw(program, uniforms)`** renders it and returns the canvas to `drawImage` into the film. A uniform given a canvas binds it as a texture. Films that use it render with `shoot.js`.
 
 ## Music
 

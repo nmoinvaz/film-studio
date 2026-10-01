@@ -438,7 +438,8 @@
       return dg;
     }
     // press the charcoal into the paper and write the frame; o.dust adds a soft halo of loose powder,
-    // o.fade (0..1) lightens the whole drawing towards bare paper
+    // o.fade (0..1) lightens the whole drawing towards bare paper, and o.paper is a canvas the size of the
+    // frame to draw on instead of the plain sheet, like a printed ledger page, with the sheet's mottling kept
     let img = null;
     function finish(out, o = {}) {
       if (o.dust !== 0) {
@@ -456,10 +457,12 @@
       }
       const d = dg.getImageData(0, 0, PW, PH).data;
       const col = colourUsed ? cg.getImageData(0, 0, PW, PH).data : null;
+      const pp = o.paper ? o.paper.getContext('2d').getImageData(0, 0, PW, PH).data : null;
       if (!img) img = out.createImageData(PW, PH);
       const q = img.data, fade = 1 - (o.fade || 0), IR = INK[0], IG = INK[1], IB = INK[2];
       for (let i = 0, p = 0, b = 0; i < tooth.length; i++, p += 4, b += 3) {
         let r = base[b], gg = base[b + 1], bb = base[b + 2];
+        if (pp) { const m = gg - PAPER[1]; r = pp[p] + m; gg = pp[p + 1] + m; bb = pp[p + 2] + m; }
         if (col && col[p + 3]) {
           const ca = col[p + 3] / 255 * (1 - 0.35 * tooth[i]);
           r = r * (1 - ca) + col[p] * ca; gg = gg * (1 - ca) + col[p + 1] * ca; bb = bb * (1 - ca) + col[p + 2] * ca;

@@ -203,7 +203,7 @@ Move every figure that jumps through this. A jump that just moves a standing fig
 
 ### charcoal.js: drawing in charcoal
 For films drawn like a charcoal sketch, in the manner of William Kentridge. Every mark goes into a density layer as black with alpha. At the end of a frame, the layer is pressed into a paper texture pixel by pixel, which takes about 10 ms at 1080p. The tooth breaks up the light and middle tones, and the darks stay rich. Drawing is in 960 x 540 logical units, scaled to the canvas.
-- **`Charcoal.create(env)`** makes the paper. Call **`begin(t)`** at the start of each frame to clear the drawing and get its context, and **`finish(ctx)`** at the end to press it into the paper. `finish` takes `fade` to lighten the whole drawing and `dust` for the loose powder halo.
+- **`Charcoal.create(env)`** makes the paper. Call **`begin(t)`** at the start of each frame to clear the drawing and get its context, and **`finish(ctx)`** at the end to press it into the paper. `finish` takes `fade` to lighten the whole drawing, `dust` for the loose powder halo, and `paper`, a canvas the size of the frame to press the charcoal into instead of the plain sheet, such as a ledger or sketchbook page drawn each frame.
 - **Marks:**
   - **`tone`** and **`grad`** fill shapes with flat or graded tone. Tone covers what's behind unless you pass `cover: false`.
   - **`stroke`** draws a line whose width swells and thins with pressure, and **`sweep`** drags the side of the stick.

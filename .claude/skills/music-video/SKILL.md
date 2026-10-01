@@ -147,7 +147,9 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   tunnel one held flying pose at one held spot, and have every way in (`Flight.takeoff`) end there. Ride on into the
   heart (`Flight.away`) and dive the camera after him (`Flight.dive`), then start the next shot pulling back out of
   its portal (`Flight.emerge`). A figure shrunk into a portal's centre vanished there and reappeared at the tunnel's
-  edge in the next shot, and a dive that eased in rushed through its last moments.
+  edge in the next shot, and a dive that eased in rushed through its last moments. Fly him like Superman
+  (`Flight.REACH`): arms straight out at shoulder height and the head lifted above them. Arms overhead hid his face
+  through several rounds of review, and the user wanted his head angled up even with his arms swept back.
 - **Staging:** draw things on water back to front by depth. Clip figures just under the rim of whatever they sit
   in. Give standing things ground that contrasts with the sky behind, or they float.
 

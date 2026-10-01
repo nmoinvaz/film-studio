@@ -22,6 +22,12 @@
 // Positions and radii are in pixels, k is the figure's scale, and u runs 0..1 (pass it eased or not, as each
 // function says). Arms in poses here are [shoulder angle, elbow bend] pairs, from straight down, + forward, as in
 // seat.js; Flight.armAngles turns a solved arm into one, so a pose with hand targets blends without popping.
+//
+// The flying pose, for a side-view figure turned head first (its body rolled about pi/2): Flight.REACH has the arms
+// straight out at shoulder height with the head lifted above them, looking ahead, so the arms run under the chin and
+// the face shows. Arms raised overhead instead cross the head in profile and hide the face, whatever the head does.
+// Flight.RIDE has the arms swept back along the body, the head still angled up to see ahead. Flight.stroke says how
+// far through the sweep back and forward again a ride is. Tilt is the head's nod: + down, - up (lifted).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.Flight = factory();
@@ -101,5 +107,22 @@
     return out;
   }
 
-  return { phase, cover, swell, shrink, takeoff, away, land, dive, emerge, zoomAt, armAngles, blend, ease };
+  // ---------- the flying pose ----------
+  // reaching ahead like Superman: the far arm a little below the near one so the two read as two arms (0.08 rad apart
+  // looked like one arm, 0.48 too far apart), the head lifted well up; riding: arms back, the head partway down
+  const REACH = { arms: [[2.74, 0], [2.92, 0]], tilt: -1.3 };
+  const RIDE = { arms: [[-0.32, 0.08], [-0.2, 0.05]], tilt: -0.75 };
+  // how far a ride from a to z (in bars or seconds) is swept back: sweeping back just after it starts, holding, and
+  // reaching ahead again before the figure flies on into the heart (o.out, how long before z that flight starts)
+  function stroke(t, a, z, o = {}) {
+    const out = o.out ?? 1.25;
+    return phase(t, a + 0.05, a + 0.35) * (1 - phase(t, z - out - 0.1, z - out + 0.15));
+  }
+  // the flying pose's arms and tilt, swept back by `back` 0..1; merge them into the figure's own dive pose
+  function flying(back) {
+    const e = ease(back);
+    return { arms: REACH.arms.map((r, i) => [lerp(r[0], RIDE.arms[i][0], e), lerp(r[1], RIDE.arms[i][1], e)]), tilt: lerp(REACH.tilt, RIDE.tilt, e) };
+  }
+
+  return { phase, cover, swell, shrink, takeoff, away, land, dive, emerge, zoomAt, armAngles, blend, ease, REACH, RIDE, stroke, flying };
 });

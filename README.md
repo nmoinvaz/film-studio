@@ -19,6 +19,7 @@ movie-studio/
 │   ├── seat.js          drawn figures: seated side-view poses, hips on the seat and feet on the floor
 │   ├── ground.js        drawn figures: kneeling, crouching and lying poses on the floor, and blends between them
 │   ├── flight.js        figures flying into and out of portals and tunnels, and the camera diving after them
+│   ├── jump.js          figures jumping as an animator draws it: anticipation, pop, tuck, reach and landing
 │   ├── charcoal.js      drawn films: charcoal on toothy paper, smudged tone, pressure strokes, the eraser
 │   ├── beads.js         drawn films: strung in glass seed beads, like Maasai beadwork, with a scene light and relief
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
@@ -194,6 +195,11 @@ Move every figure that flies into or out of a portal or tunnel through this. A f
 - **Arriving:** **`Flight.emerge(u, deep)`** pulls the camera back out of the heart of the next portal. **`Flight.shrink(thing, u, { W, H })`** closes the portal from filling the frame down onto a thing in the new place. **`Flight.land(portal, to, u, { hop, small })`** pops the figure out toward us, growing as it comes, and lands it.
 - **The flying pose**, for a figure turned head first: **`Flight.REACH`** has the arms straight out at shoulder height with the head lifted above them, looking ahead, so the face shows over the arms. Raised overhead, the arms cross the head in profile and hide the face. **`Flight.RIDE`** has the arms swept back along the body with the head still angled up to see ahead. **`Flight.stroke(t, a, z)`** gives how far through the sweep back and forward again a ride is, and **`Flight.flying(back)`** gives the arms and head tilt for it.
 - **Poses:** **`Flight.armAngles(shoulder, elbow, wrist)`** turns a solved arm into `[shoulder angle, elbow bend]`, so a pose with hand targets blends into a flying pose without popping. **`Flight.blend(A, B, u)`** blends two poses, numbers and nested arrays element by element. **`Flight.phase(t, a, z, kind)`** is how far `t` is through `a..z`, eased unless `'linear'`.
+
+### jump.js: jumping
+Move every figure that jumps through this. A jump that just moves a standing figure along an arc reads as floating; an animator sinks the figure into its knees first, pops it off with the legs straight, tucks it in the air, reaches the feet down and takes the landing in the knees. Geometry and poses only, in People's terms, and the film draws the figure.
+- **`Jump.plan({ from, to, start, pop, land, end, height, scale, yaw })`** plans a jump: the crouch runs `start` to `pop`, the flight `pop` to `land` and the landing and recovery `land` to `end`, in any one unit of time. `height` is how far the arc rises above the line from `from` to `to`, `scale` grows or shrinks the figure along the way (as when it jumps toward us out of a picture), and `yaw` gives the facing as it crouches, as it pops and as it lands.
+- **`at(t)`** gives the figure's place, size, facing and pose at `t`, its `phase` ('crouch', 'air' or 'land') and a `flare` for a skirt. **`arc(u)`** is the flight path, for a red pencil line along it. **`keys()`** gives the deepest crouch, the top of the flight and the landing, for faint onion-skin drawings left along the arc.
 
 ### charcoal.js: drawing in charcoal
 For films drawn like a charcoal sketch, in the manner of William Kentridge. Every mark goes into a density layer as black with alpha. At the end of a frame, the layer is pressed into a paper texture pixel by pixel, which takes about 10 ms at 1080p. The tooth breaks up the light and middle tones, and the darks stay rich. Drawing is in 960 x 540 logical units, scaled to the canvas.

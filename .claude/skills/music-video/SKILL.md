@@ -155,6 +155,11 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   edge in the next shot, and a dive that eased in rushed through its last moments. Fly him like Superman
   (`Flight.REACH`): arms straight out at shoulder height and the head lifted above them. Arms overhead hid his face
   through several rounds of review, and the user wanted his head angled up even with his arms swept back.
+- **Jumping:** move every jump through `js/jump.js`. Plan it with `Jump.plan` and take the place, size, facing and pose
+  from `at(t)`: down into the knees with the arms back, a pop with the legs straight and the arms up, a tuck, the feet
+  reaching down and the landing taken in the knees. A figure moved along an arc while standing reads as floating, and
+  the user asked for the knees to bend before the pop. Sketch the motion with `keys()` as faint onion skins along the
+  arc.
 - **Staging:** draw things on water back to front by depth. Clip figures just under the rim of whatever they sit
   in. Give standing things ground that contrasts with the sky behind, or they float.
 

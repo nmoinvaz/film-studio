@@ -17,6 +17,7 @@ pixel-art/
 │   ├── limbs.js         drawn figures: arms solved in 3D, jointed arm outlines, hand points, aiming at mouths
 │   ├── hands.js         drawn figures: slender hands posed relaxed, open, point, fist, hold or pinch
 │   ├── seat.js          drawn figures: seated side-view poses, hips on the seat and feet on the floor
+│   ├── ground.js        drawn figures: kneeling, crouching and lying poses on the floor, and blends between them
 │   ├── charcoal.js      drawn films: charcoal on toothy paper, smudged tone, pressure strokes, the eraser
 │   ├── pix.js           CLI: new, dev, sheet, frames, video, cues, check, svg, audition
 │   └── shoot.js         three.js films in headless Chrome: sheet, still, video, probe
@@ -175,6 +176,13 @@ Pose every seated figure through this rather than guessing a hip height. A guess
 - **`Seat.floor(body, y, { knees })`** sits a figure on the floor, a mattress or a truck bed, from legs out (`0`) to knees hugged (`1`).
 - Both return joints, `[thigh angle, knee bend]` pairs for the legs (from straight down, + forward), the hip placement (`seat`, `dx`) and a `lap` point for resting hands. **`Seat.check`** reports in units how far a pose sinks, floats, misses the floor or leaves the knee behind the seat's edge.
 - Draw benches and chairs end-on for figures in profile. A long bench seen from the front means the people on it face the camera.
+
+### ground.js: kneeling, crouching and lying side-view figures
+Pose every figure that kneels, crouches or lies through this, and blend between those poses with it. Eyeballed poses sink knees and feet into the floor or leave them hovering, and blending two poses measured from different places makes the figure jump. It uses `seat.js`'s units and leg angles.
+- **`Ground.stand(body)`**, **`Ground.crouch(body, { depth, heels })`**, **`Ground.kneel(body, { x, over, sit, toes, one })`** and **`Ground.lie(body, { x, prop, lip })`** each return a pose whose lowest point rests on the floor. `kneel` goes from upright (`over: 0`) to bent right over with the hands planted (`1`), and sits back on the heels with `sit`. `toes` is `'flat'` or `'tucked'`, and `one` kneels on one knee with the front foot flat. `lie` lies face down, propped on the elbows with `prop`, the forearms hanging over a ledge at `lip`.
+- **`Ground.blend(body, A, B, u)`** gives a pose between two others. It moves the hip and turns the lean, legs and feet in the one frame, then sets the pose down on the floor, so kneeling down and lying down never pop. A foot that turns over waits until the knees are nearly down. Ease `u` yourself.
+- A pose has the hip, `lean`, `legs` (`[thigh angle, knee bend]` pairs), `feet` (0 flat, + toes up, -pi the top of the foot down), `hands` (targets, planted or resting on the thighs) and its joints. **`Ground.check`** reports in units how far a pose sinks into the floor or hovers above it.
+- `body` takes the figure's bone lengths (`thigh`, `shin`, `torso`, `up`, `fore`) and optionally its thicknesses (`knee`, `ankle`, `belly`, `elbow`, `hand`).
 
 ### charcoal.js: drawing in charcoal
 For films drawn like a charcoal sketch, in the manner of William Kentridge. Every mark goes into a density layer as black with alpha. At the end of a frame, the layer is pressed into a paper texture pixel by pixel, which takes about 10 ms at 1080p. The tooth breaks up the light and middle tones, and the darks stay rich. Drawing is in 960 x 540 logical units, scaled to the canvas.

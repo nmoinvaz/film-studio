@@ -139,6 +139,10 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   above benches or sink into them and push the feet through the floor, and the user notices it in every film.
   For figures in profile, draw benches and chairs end-on. A long bench seen from the front means the people on
   it face the camera, so show a row of people on one from behind or from the front. Crop-check every seated pose.
+- **Kneeling, crouching, lying:** pose these with `Ground.kneel`, `Ground.crouch`, `Ground.lie` and `Ground.stand` from
+  `js/ground.js`, and move between them with `Ground.blend`, which keeps every knee, foot and hand on the floor. A
+  blend between two poses measured from different places made a figure pop as he lay down, and eyeballed kneels sank
+  the feet into the floor. Crop-check the start, middle and end of every move to or from the floor.
 - **Staging:** draw things on water back to front by depth. Clip figures just under the rim of whatever they sit
   in. Give standing things ground that contrasts with the sky behind, or they float.
 

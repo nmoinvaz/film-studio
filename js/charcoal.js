@@ -464,7 +464,7 @@
         let r = base[b], gg = base[b + 1], bb = base[b + 2];
         if (pp) { const m = gg - PAPER[1]; r = pp[p] + m; gg = pp[p + 1] + m; bb = pp[p + 2] + m; }
         if (col && col[p + 3]) {
-          const ca = col[p + 3] / 255 * (1 - 0.35 * tooth[i]);
+          const ca = col[p + 3] / 255 * (1 - 0.35 * tooth[i]) * fade;
           r = r * (1 - ca) + col[p] * ca; gg = gg * (1 - ca) + col[p + 1] * ca; bb = bb * (1 - ca) + col[p + 2] * ca;
         }
         const a = d[p + 3] / 255 * fade;

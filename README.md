@@ -25,6 +25,9 @@ film-studio/
 │   ├── beads.js         drawn films: strung in glass seed beads, like Maasai beadwork, with a scene light and relief
 │   ├── paint.js         three.js films painted in oil: brushstrokes anchored to surfaces over a Kuwahara underpainting
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
+│   ├── restyle.js       one flat scene rendered in many styles: post shaders, figure paints, backdrops, dressing
+│   ├── restyle/         the styles by family: print, design, comics, painting, modern, masters, drawing, ancient,
+│   │                    craft, textile, screens, digital, scans
 │   ├── pix.js           CLI: new, dev, sheet, frames, video, cues, check, svg, audition
 │   └── shoot.js         three.js films in headless Chrome: sheet, still, video, probe
 ├── py/
@@ -253,6 +256,18 @@ For three.js films that look painted in oil, with a warm key on a dark ground, s
 
 ### gl.js: shaders in a 2D-canvas film
 **`Gl.create(env, w, h)`** makes a WebGL2 canvas for full-screen fragment shaders: skies, water, tunnels and post passes that a 2D canvas can't draw. **`program(source)`** compiles a shader that starts with **`Gl.LIB`** (the uniforms `res` and `t`, the output `o`, noise, fbm, a cosine palette, hue rotation and sRGB conversions). **`draw(program, uniforms)`** renders it and returns the canvas to `drawImage` into the film. A uniform given a canvas binds it as a texture. Films that use it render with `shoot.js`.
+
+### restyle.js: one scene in many styles
+For films that cut one subject through many media, like a ukiyo-e print, a risograph, stained glass or a VHS tape. The film draws each frame flat in plain colours, and a style renders it in its medium. Needs `gl.js`, so these films render with `shoot.js`. Load `restyle.js`, then the families in `js/restyle/` the film uses.
+- **`Restyle.create(env)`** makes the renderer. **`frame(g, t, name, scene, set)`** calls `scene(f, m)` to draw the flat frame into `f` and the masks into `m`, then draws it in the style `name`. `m.subject` is the figure and anything that should stay crisp, `m.heat` is what's warm and `m.light` is what gives light. Only their alpha counts.
+- **`set`** describes the scene for every part of a style: `horizon`, `floor`, `sun` (`[x, y, r]`), `focus`, `title`, `caption`, `date` and `seed`. `set[name]` overrides options for one style only.
+- A style has up to four parts, and a film uses as many as it likes:
+  - **post**, a shader over the flat frame for the medium's surface. It starts with `Gl.LIB` and **`Restyle.LIB`**, which has the frame and masks by pixel (`S`, `subject`, `warm`, `glowing`), `edges`, `grad`, `blur`, `inside` (depth into a flat patch), `paper`, `halftone`, `lineScreen`, `cells` (Voronoi), `nearest` (the style's palette), `bayer`, `grain` and `vignette`.
+  - **paint**, from **`paint(name)`**, fills and outlines figure parts for modules that hand each part to a paint, as Folk does. **`mask`** is the paint for the masks.
+  - **backdrop**, from **`backdrop(name, f, t, set, m)`**, draws the style's own world flat under the subject, like a great wave, a brick floor or a cave wall.
+  - **box**, **under** and **dress** place the finished frame and draw round and over it, like a newspaper's columns, a window's chrome or an embroidery hoop.
+- **`Restyle.cuts(names, { start, end, first, last, snap, offset })`** times a montage that speeds up. The first style holds `first` seconds and each after it a little less, down to `last`, with every cut snapped to `snap` so the cuts land on the beat. **`Restyle.at(cuts, t)`** gives the style showing at `t`.
+- **`Restyle.add(def)`** registers a style, and **`Restyle.names(family)`** lists them. The study in `~/Source/pixel-films/restyle-study` renders one seated figure in every style: `shoot.js study.json sheet --define STYLE=ukiyoe|riso`.
 
 ## Music
 

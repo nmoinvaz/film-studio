@@ -485,6 +485,12 @@
       if (r < 0.83) return vec3(0.95, 0.89, 0.63);
       return vec3(0.55, 0.62, 0.85);
     }
+    // skin's broken colour by value: ochre and warm white in the light, red and rose at the turn, olive and teal in shadow
+    vec3 skinAccent(float lum, float r) {
+      if (lum > 0.55) return r < 0.5 ? vec3(0.93, 0.76, 0.44) : vec3(0.98, 0.9, 0.74);
+      if (lum > 0.3) return r < 0.55 ? vec3(0.9, 0.4, 0.28) : vec3(0.86, 0.5, 0.46);
+      return r < 0.5 ? vec3(0.5, 0.55, 0.32) : vec3(0.3, 0.52, 0.52);
+    }
     void main() {
       vRnd = aRnd; vQ = position.xy; vH = 0.0;
       vec2 uv = aUv + (vec2(h21(aRnd.xy + seed), h21(aRnd.zw + seed * 1.7)) - 0.5) * cell;
@@ -493,7 +499,9 @@
       if ((maskBlue < 0.5 && mask > 0.5) || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
       if (hasLoose > 0.5 && texture2D(tLoose, uv).r < 0.03) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
       float away = clamp(smoothstep(0.11 * focusR, focusR, length((uv - focusUv) * aspect)), 0.0, 1.0);
-      if (useH > 0.5) vH = texture2D(tH, uv).r;
+      // how strongly the object under the stroke is painted in planes
+      float pl = 0.0;
+      if (useH > 0.5) { vec4 hh = texture2D(tH, uv); vH = hh.r; pl = hh.b; }
       vec3 tg = texture2D(tTensor, uv).xyz;
       float detail = sqrt(max(tg.x + tg.y, 0.0)) * 12.0;
       float A; vec2 t = flowOf(texture2D(tTensor, uv).xyz, A);
@@ -506,26 +514,31 @@
         float hy = texture2D(tH, uv + vec2(0.0, e.y)).r - texture2D(tH, uv - vec2(0.0, e.y)).r;
         vec2 gh = vec2(hx, hy) * 0.5 / (e.x * 0.5 * res.x / kpxF);
         float slope = length(gh);
-        if (slope > 0.08 && slope < 6.0) sd = normalize(mix(sd, normalize(vec2(-gh.y, gh.x)), smoothstep(0.08, 0.4, slope)));
+        // on a form painted in planes even a gentle plane sets its strokes' way, so each plane is laid in one direction
+        if (pl > 0.0) { float s0 = mix(0.08, 0.03, pl); if (slope > s0 && slope < 6.0) sd = normalize(mix(sd, normalize(vec2(-gh.y, gh.x)), smoothstep(s0, mix(0.4, 0.1, pl), slope))); }
+        else if (slope > 0.08 && slope < 6.0) sd = normalize(mix(sd, normalize(vec2(-gh.y, gh.x)), smoothstep(0.08, 0.4, slope)));
       }
       if (dot(sd, t) < 0.0) sd = -sd;
       // in layered painting only a clear edge turns a stroke off the sweep
       t = normalize(mix(sd, t, layered > 0.5 ? smoothstep(0.25, 0.6, A) * smoothstep(0.2, 0.6, detail) : smoothstep(0.08, 0.35, A)));
       float spin = (h21(aRnd.yx + seed * 3.1) - 0.5) * 2.0 * angle * (layered > 0.5 && level < 0.5 ? 0.4 : 1.0);
+      if (pl > 0.0) spin *= 1.0 - 0.5 * pl;
       t = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * t;
       // how loose the paint is here: tight on the background's far planes, broad and broken on cloth
       float loose = hasLoose > 0.5 ? texture2D(tLoose, uv).r : 0.5;
       // coarse to fine: broad strokes only on loose masses; small ones only where there is detail or near the focus
       if (layered > 0.5) {
         bool keep = level < 0.5 ? loose > 0.3 && detail < 1.2
-                  : level < 1.5 ? loose > 0.15 && (detail > 0.3 || loose < 0.6 || fract(aRnd.z * 7.31 + aRnd.w) < 0.05)
-                  : detail > 0.7 || (away < 0.25 && loose < 0.6) || loose < 0.3;
+                  : level < 1.5 ? loose > 0.15 && (detail > 0.3 || (loose < 0.6 && (pl < 0.5 || fract(aRnd.z * 3.17 + aRnd.y) < 0.4)) || fract(aRnd.z * 7.31 + aRnd.w) < 0.05)
+                  : detail > 0.7 || (away < 0.25 && loose < 0.6 && pl < 0.5) || loose < 0.3;
         if (!keep) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
       }
       // 0.5 is neutral: tighter and calmer below it, broader and more broken above
       float lk = loose < 0.5 ? mix(0.65, 1.0, loose * 2.0) : mix(1.0, 2.1, loose * 2.0 - 1.0);
       float spread = mix(0.5, 1.4, clamp(loose * 2.0 - 1.0, 0.0, 1.0));
+      // a form painted in planes keeps broad strokes even at the focus, laid as flat dabs
       float wid = size * 12.0 * (layered > 0.5 ? sizeK * mix(0.8, 1.2, loose) : lk) * mix(shrink, 1.0, away) * (1.0 - spread * 0.5 + spread * aRnd.w) * res.y / 1080.0;
+      if (pl > 0.0) wid *= mix(mix(shrink, 1.0, 0.8 * pl), 1.0, away) / mix(shrink, 1.0, away);
       if (layered > 0.5 && level < 0.5) wid *= exp((fract(aRnd.w * 13.7 + aRnd.y) - 0.45) * 2.0 * smoothstep(0.5, 0.8, loose));
       wid = max(wid, minPx);
       vWid = wid * 1080.0 / res.y;
@@ -538,6 +551,8 @@
       vec3 pp = vec3(uv * mix(40.0, 11.0, clamp(loose * 2.0 - 1.0, 0.0, 1.0)), 1.0);
       float pv = mix(fract(aRnd.w * 31.7), vnoise(pp + 3.7), 0.7), ph = mix(fract(aRnd.x * 17.3), vnoise(pp + 11.3), 0.7);
       float calm = (0.35 + 0.65 * away) * mix(0.6, 1.3, loose) * (layered > 0.5 && level < 0.5 ? 0.55 : 1.0);
+      // and its strokes vary in value and hue at the focus as much as anywhere
+      if (pl > 0.0) calm = mix(calm, max(calm, 0.6), pl);
       float skinK = maskBlue > 0.5 ? mk.b : 0.0;
       c *= 1.0 + (pv - 0.5) * 2.6 * jitterV * calm * (1.0 + 0.6 * skinK);
       float y = dot(c, vec3(0.299, 0.587, 0.114)), i = dot(c, vec3(0.596, -0.274, -0.322)), q = dot(c, vec3(0.211, -0.523, 0.312));
@@ -546,7 +561,12 @@
       c = vec3(y + 0.956 * iq.x + 0.621 * iq.y, y - 0.272 * iq.x - 0.647 * iq.y, y - 1.106 * iq.x + 1.703 * iq.y);
       // loose paint (cloth) breaks into slabs of accent colour far more often than calm paint
       float slabs = loose > 0.5 ? mix(1.0, 3.0, loose * 2.0 - 1.0) : 1.0;
-      if (fract(aRnd.z * 13.37 + aRnd.x) < fleck * calm * slabs) {
+      float fr = fract(aRnd.z * 13.37 + aRnd.x);
+      if (pl > 0.0 && skinK > 0.5 && fr < 0.12 * pl) {
+        // skin painted in planes breaks into strokes of its own colours, each at the value of what it sits on
+        vec3 ac = skinAccent(lum, fract(aRnd.y * 5.31));
+        c = mix(c, ac * (lum / max(dot(ac, vec3(0.299, 0.587, 0.114)), 0.04)), 0.35);
+      } else if (fr < fleck * calm * slabs) {
         vec3 ac = accent(fract(aRnd.y * 5.31));
         ac = mix(vec3(0.2, 0.27, 0.42), ac, smoothstep(0.05, 0.4, lum));
         // accents keep the value of what they sit on and only lean toward their colour, so they read as broken colour,
@@ -567,29 +587,48 @@
   const HEIGHT_FRAG = `
     uniform sampler2D tData; uniform sampler2D tPrims; uniform float count; uniform vec2 res; uniform vec2 camC; uniform float kpx;
     varying vec2 vUv;
-    vec4 prim(float i, float j) { return texture2D(tPrims, vec2((i * 3.0 + j + 0.5) / ${PRIM_MAX * 3}.0, 0.5)); }
+    vec4 prim(float i, float j) { return texture2D(tPrims, vec2((i * 4.0 + j + 0.5) / ${PRIM_MAX * 4}.0, 0.5)); }
     void main() {
       float id = floor(texture2D(tData, vUv).r * 255.0 + 0.5);
       vec2 p = camC + (vec2(vUv.x, 1.0 - vUv.y) * res - res * 0.5) / kpx;
-      float h = -1e5, base = -1e5;
+      float h = -1e5, base = -1e5, pl = 0.0, hf = 1e5, kf = 1.0, grp = -1.0, ins = -1e5;
       if (id > 0.5 && id < 254.5) {
         for (int i = 0; i < ${PRIM_MAX}; i++) {
           if (float(i) >= count) break;
-          vec4 a = prim(float(i), 0.0), b = prim(float(i), 1.0), c = prim(float(i), 2.0);
+          vec4 a = prim(float(i), 0.0), b = prim(float(i), 1.0), c = prim(float(i), 2.0), e = prim(float(i), 3.0);
           if (abs(b.w - id) > 0.5) continue;
+          // an object is painted in planes as strongly as the strongest of its solids asks
+          pl = max(pl, c.y);
           vec2 ab = a.zw - a.xy; float t = clamp(dot(p - a.xy, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
           float r = mix(b.x, b.y, t), d = length(p - (a.xy + ab * t));
           // a flat solid (radius 0) sets a level; a round one rises as a dome over its radius and carries on down at
           // the slope it reached at its edge, so solids blend into one another without rings or cliffs
           if (r < 1e-4) { base = max(base, b.z); continue; }
+          float k = c.x;
+          // A group of facets is planes cut into one solid, as a sculptor blocks in a head: where they overlap the
+          // lowest wins, so neighbouring planes meet in a crease softened over k. Past its footprint a facet rises
+          // away so it leaves the rest of the solid to the others. Each group, listed one after another, falls away
+          // past all its footprints and joins the object's other solids as a round one does.
+          if (e.x > 0.5) {
+            if (abs(e.y - grp) > 0.5 && hf < 1e4) {
+              float hg = hf - 4.0 * max(-ins, 0.0), q = max(kf - abs(h - hg), 0.0) / kf;
+              h = max(h, hg) + q * q * kf * 0.25; hf = 1e5; ins = -1e5;
+            }
+            grp = e.y; ins = max(ins, r - d);
+            float fi = b.z + dot(p - a.xy, c.zw) + 2.0 * max(d - r, 0.0), qf = max(k - abs(hf - fi), 0.0) / k;
+            hf = min(hf, fi) - qf * qf * k * 0.25; kf = k;
+            continue;
+          }
           float u = d / r, hi = u < 1.0 ? b.z + r * (1.0 - u * u) : b.z - 2.0 * (d - r);
-          float k = c.x, q = max(k - abs(h - hi), 0.0) / k;
+          float q = max(k - abs(h - hi), 0.0) / k;
           h = max(h, hi) + q * q * k * 0.25;
         }
       }
+      // the faceted solid joins the object's round ones
+      if (hf < 1e4) { float hg = hf - 4.0 * max(-ins, 0.0), q = max(kf - abs(h - hg), 0.0) / kf; h = max(h, hg) + q * q * kf * 0.25; }
       if (base > -1e4) h = max(h, base);
       if (h < -1e4) h = 0.0;
-      gl_FragColor = vec4(h, id, 0.0, 1.0);
+      gl_FragColor = vec4(h, id, pl, 1.0);
     }`;
   const LIGHT_FRAG = `
     uniform sampler2D tAlb; uniform sampler2D tData; uniform sampler2D tH; uniform vec2 res; uniform vec2 camC; uniform float kpx; uniform vec2 px;
@@ -599,6 +638,23 @@
     varying vec2 vUv;
     vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
     float hAt(vec2 uv) { return texture2D(tH, uv).r; }
+    #ifdef PLANES
+    uniform float steps; uniform float stepSoft; uniform float skinRamp; uniform float skinLift;
+    ${NOISE}
+    // light on an object painted in planes steps into a few flat values, their edges soft or hard by stepSoft
+    float stair(float x) { float s = clamp(x, 0.0, 1.0) * steps, f = floor(s); return clamp((f + smoothstep(0.5 - stepSoft, 0.5 + stepSoft, s - f)) / steps, 0.0, 1.0); }
+    // Skin as a painter keys it: its values spread wide about the middle, the colour strongest in the middle values,
+    // leaning red into the shadow and yellow into the light, and paling to a warm white at the top. Each colour keeps
+    // its own hue, so lips and ears stay redder than the cheek.
+    vec3 skinKey(vec3 c) {
+      float y = dot(c, vec3(0.299, 0.587, 0.114)), i = dot(c, vec3(0.596, -0.274, -0.322)), q = dot(c, vec3(0.211, -0.523, 0.312));
+      float y2 = clamp(y < 0.6 ? 0.78 * y : 0.468 + 1.8 * (y - 0.6), 0.04, 0.97);
+      float k = (1.0 + 0.3 * exp(-pow((y2 - 0.5) / 0.22, 2.0)) - 0.45 * smoothstep(0.72, 1.0, y2)) * mix(0.55, 1.0, smoothstep(0.04, 0.25, y2));
+      float h = (0.45 - y2) * 0.3;
+      vec2 iq = mat2(cos(h), sin(h), -sin(h), cos(h)) * vec2(i, q) * k;
+      return clamp(vec3(y2 + 0.956 * iq.x + 0.621 * iq.y, y2 - 0.272 * iq.x - 0.647 * iq.y, y2 - 1.106 * iq.x + 1.703 * iq.y), 0.0, 1.0);
+    }
+    #endif
     void main() {
       vec3 alb = texture2D(tAlb, vUv).rgb; vec4 d = texture2D(tData, vUv);
       float id = floor(d.r * 255.0 + 0.5);
@@ -618,6 +674,12 @@
       // the lamp: wrapped diffuse light falling off with distance, and its shadow cast across the heights
       vec3 L = lampPos - P; float dist = length(L); vec3 l = L / dist;
       float diff = clamp((dot(n, l) + 0.25) / 1.25, 0.0, 1.0);
+      #ifdef PLANES
+      // An object painted in planes takes its light in steps, their edges wobbling a little as a brush's would, and its
+      // lit planes are pushed up into a light family, as a painter separates the light from the rest.
+      float pl = texture2D(tH, vUv).b, diff0 = diff, wob = 0.0;
+      if (pl > 0.0) { wob = (vnoise(vec3(P.xy * 0.45, 1.3)) - 0.5) * 0.14; diff = mix(diff, stair(diff + wob), pl); diff *= 1.0 + skinLift * pl * d.b * smoothstep(0.7, 0.95, diff); }
+      #endif
       float att = 1.0 / (1.0 + pow(dist / lampRange, 2.0));
       vec2 lsp = (lampPos.xy - camC) * kpx + res * 0.5, toL = lsp - sp; float span = length(toL);
       float shadow = 1.0;
@@ -648,21 +710,54 @@
       vec3 col = a * lampCol * diff * att * mix(0.25, 1.0, shadow);
       // skin lets the light through: a red glow along the edge where it turns into shadow
       float nl = dot(n, l), band = smoothstep(-0.35, 0.1, nl) * (1.0 - smoothstep(0.1, 0.55, nl));
+      #ifdef PLANES
+      // painted in planes, the glow narrows to a seam of red where the light's first step meets the shadow
+      if (pl > 0.0) { float tq = 0.5 / steps, x = diff0 + wob; band = mix(band, smoothstep(tq - 0.09, tq, x) * (1.0 - smoothstep(tq + 0.03, tq + 0.15, x)), pl); }
+      #endif
       col += a * lampCol * att * mix(0.4, 1.0, shadow) * vec3(0.95, 0.32, 0.16) * band * d.b * warmEdge;
+      #ifdef PLANES
+      vec3 lampPart = col;
+      #endif
       // the moon from the window, a cool rim, and the room's dim light from above and below
       col += a * moonCol * max(dot(n, normalize(moonDir)), 0.0);
       // more lamps, lit the same way but casting no shadows
       for (int i = 0; i < 3; i++) {
         vec3 Lx = xPos[i] - P; float dx = length(Lx); vec3 lx = Lx / max(dx, 1e-3);
         float ax = 1.0 / (1.0 + pow(dx / max(xRange[i], 1e-3), 2.0));
+        #ifdef PLANES
+        float dl = clamp((dot(n, lx) + 0.25) / 1.25, 0.0, 1.0);
+        col += a * xCol[i] * mix(dl, stair(dl + wob), pl) * ax;
+        #else
         col += a * xCol[i] * clamp((dot(n, lx) + 0.25) / 1.25, 0.0, 1.0) * ax;
+        #endif
       }
       // a soft fill from the camera's side, wrapped broadly round the forms
+      #ifdef PLANES
+      float fw = clamp((dot(n, normalize(fillDir)) + 0.6) / 1.6, 0.0, 1.0);
+      col += a * fillCol * mix(fw, stair(fw + wob), pl);
+      #else
       col += a * fillCol * clamp((dot(n, normalize(fillDir)) + 0.6) / 1.6, 0.0, 1.0);
+      #endif
       col += a * mix(ambDown, ambUp, n.y * -0.5 + 0.5);
       // shine: skin and metal catch the lamp
       float lit = diff * att * mix(0.25, 1.0, shadow);
+      #ifdef PLANES
+      col *= mix(vec3(1.0), vec3(0.96, 0.84, 0.86), (1.0 - smoothstep(0.0, 0.5, lit)) * d.b * 0.7 * (1.0 - pl));
+      if (pl > 0.0) {
+        // Skin painted in planes breaks its colour by value: yellow ochre in the light, red at the turn, a warm red-brown
+        // half-shadow broken by patches of olive or teal, and the shadow sunk toward the dark ground. The warm turn and the ochre
+        // light come only as strongly as the lamp is the light there.
+        float v = diff * mix(0.25, 1.0, shadow), sk = d.b * pl;
+        float share = clamp(dot(lampPart, vec3(0.3, 0.59, 0.11)) / max(dot(col, vec3(0.3, 0.59, 0.11)), 1e-5), 0.0, 1.0);
+        float pz = vnoise(vec3(n.xy * 2.2 + P.xy * 0.07, 7.0));
+        vec3 cool = mix(vec3(1.06, 0.88, 0.82), mix(vec3(0.86, 0.97, 0.8), vec3(0.8, 0.94, 0.97), smoothstep(0.8, 0.9, pz)), smoothstep(0.68, 0.76, pz));
+        vec3 tint = mix(cool, mix(vec3(1.0), vec3(1.14, 0.86, 0.72), share), smoothstep(0.18, 0.42, v));
+        tint = mix(tint, mix(vec3(1.0), vec3(1.06, 0.99, 0.8), share), smoothstep(0.75, 0.95, v));
+        col *= mix(vec3(1.0), tint * mix(0.8, 1.0, smoothstep(0.04, 0.3, v)), sk);
+      }
+      #else
       col *= mix(vec3(1.0), vec3(0.96, 0.84, 0.86), (1.0 - smoothstep(0.0, 0.5, lit)) * d.b * 0.7);
+      #endif
       float coreS = 1.0 - smoothstep(0.0, 0.45, lit), halfL = smoothstep(0.15, 0.45, lit) * (1.0 - smoothstep(0.45, 0.8, lit));
       vec3 coolT = mix(vec3(0.7, 0.9, 0.78), vec3(0.62, 0.86, 0.92), fract(sin(dot(floor(P.xy / 9.0), vec2(12.9, 78.2))) * 43758.5));
       col *= mix(vec3(1.0), coolT, coreS * (1.0 - d.b) * coolShadow);
@@ -670,10 +765,20 @@
       float rim = 1.0 - clamp(n.z, 0.0, 1.0);
       col *= 1.0 - loseEdges * rim * rim * (1.0 - smoothstep(0.0, 0.35, lit));
       vec3 hv = normalize(l + vec3(0.0, 0.0, 1.0));
+      #ifdef PLANES
+      // skin painted in planes has no shine, and is keyed as a painter keys it
+      col += lampCol * att * shadow * d.g * pow(max(dot(n, hv), 0.0), 28.0) * 0.6 * (1.0 - pl);
+      col *= exposure;
+      col = col / (1.0 + col * 0.35);
+      vec3 outC = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
+      if (pl > 0.0) outC = mix(outC, skinKey(outC), d.b * pl * skinRamp);
+      gl_FragColor = vec4(outC, 1.0);
+      #else
       col += lampCol * att * shadow * d.g * pow(max(dot(n, hv), 0.0), 28.0) * 0.6;
       col *= exposure;
       col = col / (1.0 + col * 0.35);
       gl_FragColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+      #endif
     }`;
 
   // Paint a 2D canvas: P = Paint.flat(THREE, renderer, W, H); P.render(canvas, mask, { ...LOOKS.oil, focus: [x, y] in
@@ -736,7 +841,7 @@
     const pass = (m, target) => { q.material = m; renderer.setRenderTarget(target); renderer.render(qScene, cam); };
     // the lit pass: heights from the solids, then light
     const hRT = rt({ type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    const primData = new Float32Array(PRIM_MAX * 3 * 4), primTex = new THREE.DataTexture(primData, PRIM_MAX * 3, 1, THREE.RGBAFormat, THREE.FloatType);
+    const primData = new Float32Array(PRIM_MAX * 4 * 4), primTex = new THREE.DataTexture(primData, PRIM_MAX * 4, 1, THREE.RGBAFormat, THREE.FloatType);
     primTex.minFilter = primTex.magFilter = THREE.NearestFilter;
     const dataTex = new THREE.CanvasTexture(document.createElement('canvas')); dataTex.minFilter = dataTex.magFilter = THREE.NearestFilter; dataTex.colorSpace = THREE.NoColorSpace;
     const looseTex = new THREE.CanvasTexture(document.createElement('canvas')); looseTex.colorSpace = THREE.NoColorSpace;
@@ -749,7 +854,19 @@
       ambUp: { value: new THREE.Vector3(0.05, 0.06, 0.09) }, ambDown: { value: new THREE.Vector3(0.05, 0.035, 0.025) },
       shadowLen: { value: 40 }, exposure: { value: 1 }, debug: { value: 0 }, fillDir: { value: new THREE.Vector3(0.2, -0.3, 1) }, fillCol: { value: new THREE.Vector3(0, 0, 0) }, warmEdge: { value: 0 }, shadowFade: { value: 1e4 }, loseEdges: { value: 0 }, coolShadow: { value: 0 },
       xPos: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, xCol: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, xRange: { value: [1, 1, 1] },
+      steps: { value: 3 }, stepSoft: { value: 0.14 }, skinRamp: { value: 1 }, skinLift: { value: 0.4 },
     });
+    // a facet's plane through three points [x, y, z], as its slope in x and y and its height at the point `at`
+    function facet(pts, at) {
+      const [[x0, y0, z0], [x1, y1, z1], [x2, y2, z2]] = pts;
+      const dx1 = x1 - x0, dy1 = y1 - y0, dz1 = z1 - z0, dx2 = x2 - x0, dy2 = y2 - y0, dz2 = z2 - z0, det = dx1 * dy2 - dx2 * dy1;
+      if (Math.abs(det) < 1e-9) return { gx: 0, gy: 0, z: z0 };
+      const gx = (dz1 * dy2 - dz2 * dy1) / det, gy = (dx1 * dz2 - dx2 * dz1) / det;
+      return { gx, gy, z: z0 + gx * (at[0] - x0) + gy * (at[1] - y0) };
+    }
+    // the same light compiled with the planes treatment, used only for frames with a solid painted in planes, so frames
+    // without one light exactly as they always have
+    M.lightP = mat(LIGHT_FRAG, M.light.uniforms); M.lightP.defines = { PLANES: '' };
     // light a drawing into ldr: albedo and data canvases, solids [{ a: [x, y], b: [x, y], r0, r1, z, id, k }] (k, in
     // centimetres, how broadly an object's solids blend into one another), and lights
     function light(albedo, data, prims, L) {
@@ -757,10 +874,11 @@
       dataTex.image = data; dataTex.needsUpdate = true;
       const n = Math.min(PRIM_MAX, prims.length);
       for (let i = 0; i < n; i++) {
-        const p = prims[i], o = i * 12;
+        const p = prims[i], o = i * 16, f = p.plane && facet(p.plane, p.a);
         primData[o] = p.a[0]; primData[o + 1] = p.a[1]; primData[o + 2] = p.b[0]; primData[o + 3] = p.b[1];
-        primData[o + 4] = p.r0; primData[o + 5] = p.r1 ?? p.r0; primData[o + 6] = p.z; primData[o + 7] = p.id;
-        primData[o + 8] = p.k || 1.6;
+        primData[o + 4] = p.r0; primData[o + 5] = p.r1 ?? p.r0; primData[o + 6] = f ? f.z : p.z; primData[o + 7] = p.id;
+        primData[o + 8] = p.k || 1.6; primData[o + 9] = p.planes || 0; primData[o + 10] = f ? f.gx : 0; primData[o + 11] = f ? f.gy : 0;
+        primData[o + 12] = f ? 1 : 0; primData[o + 13] = p.group || 0;
       }
       primTex.needsUpdate = true;
       camC.value.set(L.cam[0], L.cam[1]); kpx.value = L.k;
@@ -774,7 +892,10 @@
       U.warmEdge.value = L.warmEdge ?? 0; U.shadowFade.value = L.shadowFade ?? 1e4; U.loseEdges.value = L.loseEdges ?? 0; U.coolShadow.value = L.coolShadow ?? 0;
       for (let i = 0; i < 3; i++) { const x = (L.lamps || [])[i]; U.xPos.value[i].set(...(x ? x.pos : [0, 0, 0])); U.xCol.value[i].set(...(x ? x.color : [0, 0, 0])); U.xRange.value[i] = x ? x.range : 1; }
       U.shadowLen.value = L.shadowLen ?? 40; U.exposure.value = L.exposure ?? 1; U.debug.value = L.debug || 0;
-      pass(M.light, ldr);
+      U.steps.value = L.steps ?? 3; U.stepSoft.value = L.stepSoft ?? 0.14; U.skinRamp.value = L.skinRamp ?? 1; U.skinLift.value = L.skinLift ?? 0.4;
+      let planes = false;
+      for (let i = 0; i < n; i++) if (prims[i].planes > 0) { planes = true; break; }
+      pass(planes ? M.lightP : M.light, ldr);
     }
 
     function render(canvas, mask, look) {

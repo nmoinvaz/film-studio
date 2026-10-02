@@ -23,6 +23,7 @@ film-studio/
 │   ├── handle.js        drawn figures: picking up, carrying, putting down, pushing and pulling, the prop in the hands
 │   ├── gesture.js       drawn figures: two dozen gestures laid over any pose, the hands landing on the body
 │   ├── throw.js         drawn figures: throwing, catching and kicking, one ball timed between two figures
+│   ├── pair.js          drawn figures: handshakes, hugs, high fives, lifting a child, walking hand in hand
 │   ├── flight.js        figures flying into and out of portals and tunnels, and the camera diving after them
 │   ├── jump.js          figures jumping as an animator draws it: anticipation, pop, tuck, reach and landing
 │   ├── dance.js         fifty dance moves as keyed body elements on the beat, solo or with a partner in hold
@@ -209,6 +210,15 @@ Pose every figure that kneels, crouches or lies through this, and blend between 
 - **`Ground.blend(body, A, B, u)`** gives a pose between two others. It moves the hip and turns the lean, legs and feet in the one frame, then sets the pose down on the floor, so kneeling down and lying down never pop. A foot that turns over waits until the knees are nearly down. Ease `u` yourself.
 - A pose has the hip, `lean`, `legs` (`[thigh angle, knee bend]` pairs), `feet` (0 flat, + toes up, -pi the top of the foot down), `hands` (targets, planted or resting on the thighs) and its joints. **`Ground.check`** reports in units how far a pose sinks into the floor or hovers above it.
 - `body` takes the figure's bone lengths (`thigh`, `shin`, `torso`, `up`, `fore`) and optionally its thicknesses (`knee`, `ankle`, `belly`, `elbow`, `hand`).
+
+### pair.js: two people together
+Plan every greeting and embrace between two figures through this. Two-person contact is where poses break most, because the hands have to meet exactly, so every contact here is solved from both bodies. A short and a tall figure still meet hand to hand, a hug's hands land on the other's back at the right height, and an adult crouches to a child when it has to.
+- **`Pair.plan(kind, { a, b, start, meet, release, end, ... })`** plans an interaction between A and B (People's body names, or bone tables), in any one unit of time. `start` to `meet` steps in and reaches, `meet` to `release` is the contact, and `release` to `end` lets go. The kinds are `handshake` (`pumps`), `highfive`, `fistbump`, `hug` (`sway`, and `over` for whose arms go over the shoulders), `lift` (a hug that lifts B off the ground), `kiss` (on the cheek), `shoulder` (a hand on B's shoulder, `pats`), `bow` (`depth`, `lag`), `carry` (an adult lifting a child to the hip or overhead, `hold`) and `walk` (hand in hand, the joined hands swinging between them).
+- **`at(t)`** gives both figures, `a` and `b`, each with its pose, where it stands and faces (`x`, `z`, `yaw`), its hand shapes and planted feet, and the shared `contact` point and `phase`. **`keys()`** gives the telling moments for onion skins.
+- **Drawing order matters as much as the poses.** **`Pair.draw(B3, g, { a, b }, S, x, y, s, base)`** draws both through Body3D in order, with the `pass` each needs, and **`Pair.place`** gives that order without drawing. A hug draws both far arms first so they hide behind the bodies, as the slow-dance embrace does, since four interlocking arms read as a tangle at 1080p. A hand that rests on the other is drawn after the other's body.
+- The pair has its own frame, with the origin on the floor midway between them and X running from A toward B. **`Pair.screen`** puts a pair-frame point on the screen, and **`Pair.toPair`** and **`Pair.toOwn`** move points between a figure's frame and the pair's.
+- **`Pair.check(plan)`** reports in units the worst miss over the whole plan: the two hands at contact, a hug's hands from the other's back, a kiss from the cheek, and planted feet that slide, sink or hover.
+- Body3D can't turn the head, so heads pass side by side in a hug and a kiss by standing the two a little apart in depth. The kiss's head turn comes back as `pose.turn` for films that can draw it.
 
 ### flight.js: flying into and out of portals
 Move every figure that flies into or out of a portal or tunnel through this. A figure that shrinks into a portal's centre vanishes there and reappears at the tunnel's edge in the next shot. Here every way in brings the figure to one held flying pose at one held spot, so every ride starts where the last shot left it. Geometry only: it gives positions, scales, radii and zooms, and the film draws them.

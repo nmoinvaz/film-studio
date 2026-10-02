@@ -616,7 +616,7 @@ void main() {
   // ordered dither, among the lines of a sale. The type is set once into a texture in the receipt's own frame, and
   // the shader lays the receipt down, prints the picture into it, fades the print in patches and leaves a pale
   // line down it where one element of the head has died.
-  const RCPT = { w: 1100, h: 1400, pic: [40, 380, 1020, 574], dot: 3.2, ang: -0.055 };
+  const RCPT = { w: 1100, h: 1400, pic: [40, 380, 1020, 574], dot: 3.2, ang: -0.03, z: 0.93 };
   const RECEIPT_POST = PLIB + `
 uniform sampler2D sheet;
 uniform vec2 sc, ssz;
@@ -643,13 +643,15 @@ void main() {
   if (u.x >= 0. && u.y >= 0. && u.x <= 1. && u.y <= 1.) {
     // the picture: one dot of the head per cell, on or off by an ordered dither of the scene's brightness there
     vec2 cell = floor((l - pic.xy) / dotw), c = (cell + .5) * dotw / pic.zw * res;
-    float b = luma(blur(c, dotw / pic.z * res.x * .7));
-    b = clamp((b - .1) * 1.35, 0., 1.);
+    float sc = dotw / pic.z * res.x;
+    float b = luma(blur(c, sc * .7));
+    // the printer sharpens before it dithers, so outlines print as a dark line of dots
+    b = clamp((b - .1) * 1.35 - .7 * max(edges(c, sc), subjectEdge(c, sc)), 0., 1.);
     ink = max(ink, step(b, bayer(cell)));
   }
   // the print fades in patches, and a dead element prints nothing down one line
   float fade = .62 + .38 * smoothstep(.2, .75, fbm(l * .0012 / k + 4.));
-  float dead = step(.994, hash(vec2(floor(l.x / dotw), 3.)));
+  float dead = step(abs(floor(l.x / dotw) - floor(ssz.x / dotw * .61)), .5);
   ink *= fade * (1. - .9 * dead);
   vec3 paperc = PAPER * (.97 + .03 * paper(l, 1.));
   // the receipt curls a little, darker toward its edges
@@ -669,10 +671,10 @@ void main() {
   // the receipt in its own frame, set once: alpha is the paper and red is the ink of the type and barcode
   let SHEET = null, SHEET_KEY = '';
   function receiptSheet(ctx, o) {
-    const { S, env } = ctx, key = [S, o.store, o.street, JSON.stringify(o.items), String(o.date), o.title, o.seed].join('|');
+    const S = ctx.S * RCPT.z, { env } = ctx, key = [S, o.store, o.street, JSON.stringify(o.items), String(o.date), o.title, o.seed].join('|');
     if (SHEET && SHEET_KEY === key) return SHEET;
     const TW = RCPT.w * S, TH = RCPT.h * S, c = env.makeCanvas(Math.round(TW), Math.round(TH)), g = c.getContext('2d');
-    g.fillStyle = '#000'; g.fill(torn(g, ctx, 0, 30 * S, TW, TH - 30 * S, o.seed || 1));
+    const edge = torn(g, { ...ctx, S }, 0, 30 * S, TW, TH - 30 * S, o.seed || 1);
     g.fillStyle = '#f00'; g.textBaseline = 'alphabetic';
     const L = 40 * S, R = TW - 40 * S, mono = (sz, bold) => `${bold ? 'bold ' : ''}${Math.round(sz * S)}px Menlo, "Courier New", monospace`;
     const line = (txt, y, a = 'left', size = 30, bold = false) => {
@@ -692,7 +694,7 @@ void main() {
     const r = ctx.rng(7);
     for (let x = L + 120 * S; x < R - 120 * S;) { const w = (1 + Math.floor(r() * 3)) * 2.4 * S; if (r() < 0.6) g.fillRect(x, (y1 + 190) * S, w, 70 * S); x += w + 2.4 * S; }
     g.globalCompositeOperation = 'destination-over';
-    g.fillStyle = '#000'; g.fill(torn(g, ctx, 0, 30 * S, TW, TH - 30 * S, o.seed || 1));
+    g.fillStyle = '#000'; g.fill(edge);
     SHEET = c; SHEET_KEY = key;
     return c;
   }
@@ -701,10 +703,11 @@ void main() {
     defaults: { store: 'STILLWATER GROCERY', street: '14 HARBOUR RD',
       items: [['OAT MILK 1L', '2.49'], ['RYE BREAD', '3.10'], ['APPLES 1.2KG', '2.88'], ['GREEN TEA', '4.25']] },
     post: RECEIPT_POST,
-    uniforms: (o, t, ctx) => ({
-      sheet: receiptSheet(ctx, o), sc: [ctx.W / 2, ctx.H / 2], ssz: [RCPT.w * ctx.S, RCPT.h * ctx.S], ang: RCPT.ang,
-      pic: RCPT.pic.map(v => v * ctx.S), dotw: RCPT.dot * ctx.S,
-    }),
+    uniforms(o, t, ctx) {
+      const S = ctx.S * RCPT.z;
+      return { sheet: receiptSheet(ctx, o), sc: [ctx.W / 2, ctx.H / 2 + 12 * S], ssz: [RCPT.w * S, RCPT.h * S], ang: RCPT.ang,
+        pic: RCPT.pic.map(v => v * S), dotw: RCPT.dot * S };
+    },
     paint: { ink: '#202024', line: 2 },
   });
 

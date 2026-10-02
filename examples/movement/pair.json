@@ -1,0 +1,20 @@
+{
+  "title": "Pair study",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 400,
+  "film": {
+    "global": "PairStudy",
+    "scripts": [
+      "../../js/charcoal.js",
+      "../../js/people.js",
+      "../../js/body3d.js",
+      "../../js/pair.js",
+      "pair-study.js"
+    ]
+  },
+  "out": "dist/pair.html"
+}

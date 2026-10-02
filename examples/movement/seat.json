@@ -1,0 +1,20 @@
+{
+  "title": "Seat study: sitting down and standing up",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 400,
+  "film": {
+    "global": "SeatStudy",
+    "scripts": [
+      "../../js/charcoal.js",
+      "../../js/people.js",
+      "../../js/body3d.js",
+      "../../js/seat.js",
+      "seat-study.js"
+    ]
+  },
+  "out": "dist/seat.html"
+}

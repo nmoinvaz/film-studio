@@ -28,6 +28,11 @@ jobs:
         run: for f in examples/*/*.sprites; do python py/spritekit.py check "$f"; done
       - name: Movement modules pass their own checks
         run: node js/movecheck.js
+      - name: Movement studies render
+        run: |
+          for m in walk stand seat handle throw gesture pair; do
+            node js/pix.js sheet examples/movement/$m.json --times 0.5 --zoom 0.25 --out sheet-movement-$m.png
+          done
       - name: Music tools
         run: |
           python py/styles.py funk --bars 4 --melody auto --out /tmp/funk.wav --report

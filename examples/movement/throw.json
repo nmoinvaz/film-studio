@@ -1,0 +1,20 @@
+{
+  "title": "Throw study",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 12,
+  "film": {
+    "global": "ThrowStudy",
+    "scripts": [
+      "../../js/charcoal.js",
+      "../../js/people.js",
+      "../../js/body3d.js",
+      "../../js/throw.js",
+      "throw-study.js"
+    ]
+  },
+  "out": "dist/throw.html"
+}

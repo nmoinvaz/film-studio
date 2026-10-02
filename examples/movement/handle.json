@@ -1,0 +1,20 @@
+{
+  "title": "Handle study: picking up, carrying, putting down, pushing and pulling",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 18,
+  "film": {
+    "global": "HandleStudy",
+    "scripts": [
+      "../../js/charcoal.js",
+      "../../js/people.js",
+      "../../js/body3d.js",
+      "../../js/handle.js",
+      "handle-study.js"
+    ]
+  },
+  "out": "dist/handle.html"
+}

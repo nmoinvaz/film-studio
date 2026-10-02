@@ -61,7 +61,8 @@ film-studio/
 │   └── audition.py      one page to compare soundtracks against the silent film
 ├── examples/
 │   ├── skyline/         a 16-second dusk loop with a cue-synced score
-│   └── platformer/      a 12-second level: tilemap, jumps, bonks, particles, cracks, chiptune score
+│   ├── platformer/      a 12-second level: tilemap, jumps, bonks, particles, cracks, chiptune score
+│   └── movement/        a study film for each movement module, every move in profile, three-quarter and front
 └── .github/workflows/ci.yml   renders, scores, builds and checks the examples on every push
 ```
 
@@ -189,7 +190,19 @@ These are for canvas-drawn films with painted figures rather than pixel sprites.
 - **`Hands.create(env, { skin }).hand(g, x, y, scale, angle, flip, pose)`** draws a slender hand as `relaxed`, `open`, `point`, `fist`, `hold` or `pinch`. Flip the hands on one side of the body so they aren't both the same hand.
 
 ### people.js and body3d.js: the figures the movement modules pose
-The movement modules below give poses in these figures' terms, and these draw them in charcoal. Load `charcoal.js`, `people.js` and `body3d.js` in that order, before the modules.
+The movement modules below give poses in these figures' terms, and these draw them in charcoal. Load `charcoal.js`, `people.js` and `body3d.js` in that order, before the modules. `examples/movement` shows every module drawn this way. A man who walks in, stops and waves is this much:
+```js
+const ch = Charcoal.create(env), P = People.create(ch), B3 = Body3D.create(ch, P), HE = { body: 'man', hat: 'bowler' };
+const route = Walk.route({ body: 'man', start: 0, plan: [{ gait: 'walk', dist: 400 }, { stop: true }] });
+const wave = Gesture.plan('wave', { start: 5, reps: 3, look: HE });
+function draw(ctx, t) {
+  const g = ch.begin(t);
+  g.setTransform(ch.S, 0, 0, ch.S, 0, 0);
+  const pose = wave.at(t, route.at(t)), at = Walk.place(pose, 200, 460, 1.5, 0, B3.elev);
+  B3.draw(g, HE, pose, at.x, at.y, 1.5, at.yaw);
+  ch.finish(ctx);
+}
+```
 - **`People.create(ch)`** makes jointed figures in profile, facing right with the feet at (0, 0), about 175 units tall. A pose has `lean`, `tilt`, `face`, `bob`, `legs` as `[thigh angle, knee bend]` pairs from straight down (+ forward), and `arms`, far then near, each `[shoulder angle, elbow bend]` or a hand target `{ to: [x, y], bend }`. **`solve(body, pose)`** gives the joints, and **`stand`**, **`walk(p)`**, **`run(p)`** and **`sit`** are simple poses. `BODY` holds the bone lengths of `man`, `woman`, `old`, `big` and `child`, and `LOOKS` a cast of example looks.
 - **`Body3D.create(ch, P)`** lifts People's skeleton into 3D and draws it the way an artist roughs a figure in, with a ball for the head, an egg for the ribcage and a box for the pelvis, and the clothes drawn firm over the guides. **`draw(g, look, pose, x, y, s, yaw, o)`** draws a figure at any facing, `yaw` 0 for right, PI for left and PI/2 toward us, seen from a little above (`elev`).
 - A look is `{ body, suit, trousers, dress, skin, hair ('short', 'bob' or 'long'), hairT, hat ('bowler' or 'cap'), glasses, shorts, rolled, cane, age }`.
@@ -265,6 +278,13 @@ Plan every greeting and embrace between two figures through this. Two-person con
 
 ### movecheck.js: checking the movement modules
 **`node js/movecheck.js`** runs every movement module's own check over its presets: every gait and route, mood, sitting move, pick-up, throw, gesture and pair. A planted foot that slides, sinks or hovers, or a hand, ball or touch that misses, by more than half a unit fails, and it exits 1, so CI catches a pose that breaks. Name modules to run only those, and pass `--table` for every case's worst numbers.
+
+### examples/movement: seeing the moves
+Each movement module has a study film here that draws its moves on a man, a woman or a child in profile, at three-quarters and from the front, with red ticks where planted feet and hands should stay. The time picks the board, as each study's header explains, so one sheet command shows any move. Keep `--zoom` at 0.5 or below, since the default of 2 makes 3840-pixel frames.
+```sh
+node js/pix.js sheet examples/movement/walk.json --times 0.5,600.5 --zoom 0.5 --out walk.png     # walk keys, a route
+node js/pix.js sheet examples/movement/throw.json --times 0.6,1.1,1.9 --zoom 0.5 --out pass.png  # wind-up, release, catch
+```
 
 ### flight.js: flying into and out of portals
 Move every figure that flies into or out of a portal or tunnel through this. A figure that shrinks into a portal's centre vanishes there and reappears at the tunnel's edge in the next shot. Here every way in brings the figure to one held flying pose at one held spot, so every ride starts where the last shot left it. Geometry only: it gives positions, scales, radii and zooms, and the film draws them.
@@ -515,7 +535,7 @@ Each key is one character, and `.` is always transparent. Draw sprites by hand i
 
 `.github/workflows/ci.yml` runs on every push, on Ubuntu:
 
-1. Syntax checks, sprite checks, and `movecheck` over every movement module.
+1. Syntax checks, sprite checks, `movecheck` over every movement module, and a frame of each movement study.
 2. It renders a style, runs the audio report, and scores, builds and page-checks both examples.
 3. It exports a video and scaffolds a fresh film.
 

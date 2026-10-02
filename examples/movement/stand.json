@@ -1,0 +1,20 @@
+{
+  "title": "Stand study",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 20,
+  "film": {
+    "global": "StandStudy",
+    "scripts": [
+      "../../js/charcoal.js",
+      "../../js/people.js",
+      "../../js/body3d.js",
+      "../../js/stand.js",
+      "stand-study.js"
+    ]
+  },
+  "out": "dist/stand.html"
+}

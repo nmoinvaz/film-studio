@@ -1,0 +1,20 @@
+{
+  "title": "Gesture study",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 260,
+  "film": {
+    "global": "GestureStudy",
+    "scripts": [
+      "../../js/charcoal.js",
+      "../../js/people.js",
+      "../../js/body3d.js",
+      "../../js/gesture.js",
+      "gesture-study.js"
+    ]
+  },
+  "out": "dist/gesture.html"
+}

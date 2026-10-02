@@ -1,0 +1,20 @@
+{
+  "title": "Walk study",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 400,
+  "film": {
+    "global": "WalkStudy",
+    "scripts": [
+      "../../js/charcoal.js",
+      "../../js/people.js",
+      "../../js/body3d.js",
+      "../../js/walk.js",
+      "walk-study.js"
+    ]
+  },
+  "out": "dist/walk.html"
+}

@@ -20,6 +20,7 @@ film-studio/
 │   ├── stand.js         drawn figures: standing that breathes and shifts its weight, moods, turns on the spot, leans
 │   ├── seat.js          drawn figures: seated side-view poses, sitting down and standing up, on seats and the floor
 │   ├── ground.js        drawn figures: kneeling, crouching and lying poses on the floor, and blends between them
+│   ├── handle.js        drawn figures: picking up, carrying, putting down, pushing and pulling, the prop in the hands
 │   ├── flight.js        figures flying into and out of portals and tunnels, and the camera diving after them
 │   ├── jump.js          figures jumping as an animator draws it: anticipation, pop, tuck, reach and landing
 │   ├── dance.js         fifty dance moves as keyed body elements on the beat, solo or with a partner in hold

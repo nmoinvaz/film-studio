@@ -26,6 +26,8 @@ jobs:
           python -m py_compile py/*.py player/*.py examples/*/score.py
       - name: Sprites
         run: for f in examples/*/*.sprites; do python py/spritekit.py check "$f"; done
+      - name: Movement modules pass their own checks
+        run: node js/movecheck.js
       - name: Music tools
         run: |
           python py/styles.py funk --bars 4 --melody auto --out /tmp/funk.wav --report

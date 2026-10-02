@@ -35,6 +35,7 @@ film-studio/
 │   ├── restyle/         the styles by family: print, design, comics, painting, modern, masters, drawing, ancient,
 │   │                    craft, textile, screens, digital, scans
 │   ├── pix.js           CLI: new, dev, sheet, frames, video, cues, check, svg, audition
+│   ├── movecheck.js     CLI: runs every movement module's own checks and fails on a missed contact
 │   └── shoot.js         three.js films in headless Chrome: sheet, still, video, probe
 ├── py/
 │   ├── synth.py         seamless-loop music: instruments, buses, effects, mastering, encoding, report
@@ -251,6 +252,9 @@ Plan every greeting and embrace between two figures through this. Two-person con
 - The pair has its own frame, with the origin on the floor midway between them and X running from A toward B. **`Pair.screen`** puts a pair-frame point on the screen, and **`Pair.toPair`** and **`Pair.toOwn`** move points between a figure's frame and the pair's.
 - **`Pair.check(plan)`** reports in units the worst miss over the whole plan: the two hands at contact, a hug's hands from the other's back, a kiss from the cheek, and planted feet that slide, sink or hover.
 - Body3D can't turn the head, so heads pass side by side in a hug and a kiss by standing the two a little apart in depth. The kiss's head turn comes back as `pose.turn` for films that can draw it.
+
+### movecheck.js: checking the movement modules
+**`node js/movecheck.js`** runs every movement module's own check over its presets: every gait and route, mood, sitting move, pick-up, throw, gesture and pair. A planted foot that slides, sinks or hovers, or a hand, ball or touch that misses, by more than half a unit fails, and it exits 1, so CI catches a pose that breaks. Name modules to run only those, and pass `--table` for every case's worst numbers.
 
 ### flight.js: flying into and out of portals
 Move every figure that flies into or out of a portal or tunnel through this. A figure that shrinks into a portal's centre vanishes there and reappears at the tunnel's edge in the next shot. Here every way in brings the figure to one held flying pose at one held spot, so every ride starts where the last shot left it. Geometry only: it gives positions, scales, radii and zooms, and the film draws them.
@@ -501,7 +505,7 @@ Each key is one character, and `.` is always transparent. Draw sprites by hand i
 
 `.github/workflows/ci.yml` runs on every push, on Ubuntu:
 
-1. Syntax checks and sprite checks.
+1. Syntax checks, sprite checks, and `movecheck` over every movement module.
 2. It renders a style, runs the audio report, and scores, builds and page-checks both examples.
 3. It exports a video and scaffolds a fresh film.
 

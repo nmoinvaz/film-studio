@@ -19,8 +19,18 @@
 //
 //   const P = Throw.pass({ from: { at: [-110, 0] }, to: { at: [110, 0], body: 'woman' }, start: 0, release: 1,
 //                          catch: 1.8, end: 3, kind: 'overhand', catchAt: 'chest' });
-//   const now = P.at(t);  // now.a and now.b are the two figures, now.ball is { p, held, r }
-//   // draw each figure's body (Body3D's pass 'body'), then the ball, then each near arm (pass 'front')
+//   const now = P.at(t);  // now.a and now.b are the two figures, now.ball is { p, held, by, layer, r }
+//   // ball.layer says where the ball goes among Body3D's passes: 'front' after the figures (in the fingers of a
+//   // near hand, or flying), 'between' after their bodies (pass 'body') and before their near arms (pass 'front'),
+//   // as when it is held in both hands, and 'behind' after a far arm (pass 'far') and before the rest
+//
+//   Throw.plan(o)    one figure throwing: 'overhand', 'underhand', 'chest' (two hands) or 'overhead' (two hands)
+//   Throw.catch(o)   one figure catching a flight, 'high', 'chest' or 'low', the hands reaching and giving
+//   Throw.toss(o)    tossing it up and catching it yourself
+//   Throw.kick(o)    kicking a ball off the floor
+//   Throw.pass(o)    a throw and a catch timed to the one ball, as Jump.plan times one jump
+//   Throw.flight(from, to, t0, t1, height)   the ball's parabola as a closed-form function of time
+//   Throw.check(plan)                         the ball off the hands, and feet sliding, sinking or hovering
 //
 // Every plan takes its times in any one unit (beats, bars or seconds), like Jump.plan: the poses between are
 // fractions of the gaps. at(t) gives each figure as { phase, pose, x, z, yaw, near, hands, feet } where pose is
@@ -373,10 +383,10 @@
       back: { u0: 1.3, u1: 1.6, to: [58 * k, 22 * k], lift: 10 * k },
       // down past the hip, back and up until the ball is cocked behind the head, the elbow leading with the forearm
       // laid back, over the top, out in front of the head, then down across the body toward the far hip
-      ball: scaled(k, [[0, [10, 28, -17]], [0.12, [9, 34, -12]], [0.25, [0, 50, 4]], [0.4, [-28, 34, 12]], [0.55, [-30, -8, 4]],
-        [0.65, [-22, -26, -4]], [0.75, [-22, -26, -4]], [0.86, [-8, -34, 4]], [0.94, [12, -40, 4]], [1, [34, -30, 4]],
+      ball: scaled(k, [[0, [10, 28, -17]], [0.12, [9, 34, -12]], [0.25, [0, 50, 4]], [0.38, [-28, 32, 12]], [0.46, [-30, -6, 4]],
+        [0.54, [-22, -26, -4]], [0.75, [-22, -26, -4]], [0.86, [-8, -34, 4]], [0.94, [12, -40, 4]], [1, [34, -30, 4]],
         [1.08, [40, 2, -8]], [1.2, [20, 42, -30]], [1.42, [16, 44, -24]], [1.7, [6, 48, -6]], [2, [4, 50, 0]]]),
-      pole: curve([[0, [-0.3, 1, 0.6]], [0.25, [-0.4, 1, 0.4]], [0.4, [-0.6, 0.6, 0.6]], [0.55, [-0.4, 0.5, 1]], [0.7, [-0.3, 0.4, 1]],
+      pole: curve([[0, [-0.3, 1, 0.6]], [0.25, [-0.4, 1, 0.4]], [0.38, [-0.6, 0.6, 0.6]], [0.46, [-0.4, 0.5, 1]], [0.54, [-0.3, 0.4, 1]], [0.75, [-0.3, 0.4, 1]],
         [0.86, [0, 0.4, 1]], [1, [0.1, 0.5, 1]], [1.2, [0.3, 0.1, 1]], [1.45, [0, 0.8, 1]], [1.8, [-0.25, 1, 0.5]], [2, [-0.25, 1, 0.6]]]),
       both: u => u < 0.12,
       // the glove hand: on the ball, then pointed at the target, then pulled in to the chest, then hanging
@@ -678,9 +688,9 @@
       const L = K.legs[i], f = unit(sub(L.toe, add(L.ankle, [0, SOLE, 0]))), n = [f[1], -f[0], 0];
       return add(add(add(L.ankle, mul(f, 10)), [0, 4.3, 0]), mul(n, 3));
     };
-    const Sc = solve(name, Object.assign(state(2, legKeys), { hands: armsAt(2) }));
-    const top = Sc.toBase(footTop(Sc.K, 1)), dy = -r - top[1], ballBase = [top[0] + Math.sqrt(Math.max(0, r * r - dy * dy)), -r, top[2]];
-    const ballFig = left ? [ballBase[0], ballBase[1], -ballBase[2]] : ballBase;
+    // solved on the body as drawn (mirrored for a left foot), since People's two sides are not quite alike
+    const Sc = solve(name, flipSt(Object.assign(state(2, legKeys), { hands: armsAt(2) })));
+    const top = Sc.toBase(footTop(Sc.K, left ? 0 : 1)), dy = -r - top[1], ballFig = [top[0] + Math.sqrt(Math.max(0, r * r - dy * dy)), -r, top[2]];
     // place the figure so its foot meets the ball where it rests
     const yaw0 = o.yaw ?? (o.target && o.ball ? Math.atan2(o.target[2] - o.ball[2], o.target[0] - o.ball[0]) : 0);
     const c0 = Math.cos(yaw0), s0 = Math.sin(yaw0);

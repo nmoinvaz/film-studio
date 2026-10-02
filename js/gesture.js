@@ -36,17 +36,25 @@
 //      deep (0..1, how low a bow goes) and face (instead of the gesture's own).
 // Gesture.pose(id, t, base, o) does the same in one call, t from the gesture's start.
 // Gesture.check(pose, look) reports, in figure units, how far each touching hand misses its spot (miss) and whether it
-//   sits on the surface (depth: + floating off it, - sunk in), how deep any hand or forearm sinks into the head, neck,
-//   chest or the other arm (sunk), and each elbow's bend and twist in degrees with how far either goes past a natural
-//   limit (over): an elbow folds at most 150 degrees, and the forearm swings out to the side (+) at most 100 degrees or
-//   in across the body (-) at most 125 degrees from where it folds with the arm hanging, palm forward. Past those the
-//   elbow is bending sideways or backwards.
+//   sits on the surface (depth: + floating off it, - sunk in), how deep any hand or forearm the gesture placed sinks
+//   into the head, a hat's brim, the neck, the chest or the other arm (sunk, and sunkAt says which), and each elbow's
+//   bend and twist in degrees with how far either goes past a natural limit (over): an elbow folds at most 150
+//   degrees, and the forearm swings out to the side (+) at most 100 degrees or in across the body (-) at most 125
+//   degrees from where it folds with the arm hanging, palm forward. Past those the elbow is bending sideways or
+//   backwards. An arm left as the pose underneath has it is reported apart (rest): Body3D draws his coat as the hull
+//   from the chest down to the seat, so a sleeve hanging at his side overlaps it by about 0.9 as drawn.
 // Gesture.draw(B3, g, look, pose, x, y, s, yaw, o) draws through Body3D. Body3D can't turn the head on its own, so for
 //   a turn (the head shake) it draws the figure twice: once at its own yaw with the head cut away, and once at the
 //   yaw plus the turn, clipped to the head and set back on the neck. The face swings left and right on still
 //   shoulders, which is what reads as no.
 // Gesture.joints(look, pose) gives the 3D joints as Body3D will draw them: the shoulders, elbows and wrists, the hand
-//   points, the head's centre and nod. Gesture.list() and Gesture.GESTURES name the gestures.
+//   points, the head's centre and nod. Gesture.list() and Gesture.GESTURES name the gestures, and Gesture.DEFS holds
+//   them as keys (see "keys" below), so a film can add its own with Gesture.fk and Gesture.touch.
+//
+// A palm laid on the face, brow, heart or hips lies flat along the surface: of the places the elbow can go, the one
+// near the gesture's pole that sinks the hand least is taken, inside the elbow's limits. Fingertips (the salute, a
+// scratch, a tap) and a fist under the chin come in end on. Under a bowler's brim the spot slides down the head until
+// the whole hand fits beneath it.
 //
 // The gestures: wave (hello), goodbye, bigwave (overhead), beckon, point, shrug, nod, shake, clap, applause, salute,
 // thumbsup, heart (hand on heart), crossed (arms crossed), hips (hands on hips), think (hand to chin), scratch (the
@@ -141,7 +149,7 @@
       for (let j = 0; j < 14; j++) { const ph = j / 14 * TAU; P.push([10 + Math.cos(ph) * 7, -6.6, Math.sin(ph) * 7]); }
     }
     const all = brim ? P.concat(Array.from({ length: 24 }, (_, j) => [0.5 + Math.cos(j / 24 * TAU) * 13.6, -9.4, Math.sin(j / 24 * TAU) * 13.6])) : P;
-    return (HEADS[key] = { pts: all, shape: convex(pointsSupport(P)), brim });
+    return (HEADS[key] = { pts: all, face: 58, shape: convex(pointsSupport(P)), brim });
   }
 
   // ---------- the skeleton ----------
@@ -166,7 +174,7 @@
       sd: q => H.shape.sd(toLoc(q)) * hs, normal: q => rotZ(H.shape.normal(toLoc(q)), nod),
       // where a ray from the middle of the head, along v in the head's own frame, comes out of it
       exit: v => { const e = H.shape.exit([0, 1, 0], unit(v)); return { p: toFig(e.p), n: rotZ(e.n, nod) }; },
-      pts: H.pts, brimLocal: H.brim,
+      pts: H.pts, facePts: H.pts.slice(0, H.face), brimLocal: H.brim,
       // how far a point is outside the brim (negative inside), in figure units
       brim: H.brim && (q => { const l = toLoc(q), b = H.brim, dy = Math.abs(l[1] - b.c[1]) - b.t, dr = Math.hypot(l[0] - b.c[0], l[2] - b.c[2]) - b.r; return (dy > 0 && dr > 0 ? Math.hypot(dy, dr) : Math.max(dy, dr)) * hs; }),
     };
@@ -422,7 +430,7 @@
   // the palm smacks over the eyes as the head drops into it
   D.facepalm = { name: 'facepalm', hand: 'right',
     in: [[0.2, { A: fk([0.3, 0.9, 0.25], [0.5, -0.6, 0], { hand: 'open' }), tilt: -0.06 }],
-      [0.42, { A: touch('face', { at: 0.42, pole: [0.4, 1, 0.2], hand: 'open' }), tilt: 0.36, lean: 0.1, face: 'closed', ease: 'in' }]],
+      [0.42, { A: touch('face', { at: 0.5, pole: [0.35, 1, 0.12], hand: 'open' }), tilt: 0.36, lean: 0.1, face: 'closed', ease: 'in' }]],
     hold: 1.2,
     out: [[0.3, { A: fk([0.5, 0.8, 0.35], [0.75, -0.3, 0.2], { hand: 'relaxed' }), tilt: 0.12, lean: 0.04 }], [0.8, BASE]] };
   // ----- big feelings -----
@@ -440,7 +448,7 @@
   // both palms over the eyes, the head down into them, the shoulders heaving with sobs
   D.cry = { name: 'cover the face to cry', hand: 'right',
     in: [[0.3, { A: fk([0.3, 0.9, 0.2], [0.5, -0.5, -0.1], { hand: 'relaxed' }), B: fk([0.3, 0.9, 0.2], [0.5, -0.5, -0.1], { hand: 'relaxed' }), tilt: 0.1, face: 'sad' }],
-      [0.8, { A: touch('eye', { at: 0.5, pole: [0.2, 1, 0.9], hand: 'open' }), B: touch('eye', { at: 0.5, pole: [0.2, 1, 0.9], hand: 'open' }), tilt: 0.3, lean: 0.14, face: 'sad', ease: 'smooth' }]],
+      [0.8, { A: touch('eye', { at: 0.55, pole: [0.35, 1, 0.35], hand: 'open' }), B: touch('eye', { at: 0.55, pole: [0.35, 1, 0.35], hand: 'open' }), tilt: 0.3, lean: 0.14, face: 'sad', ease: 'smooth' }]],
     loop: { period: 0.75, reps: 3, fn: (H, ph) => { const s = Math.pow(pulse(ph), 2); return { lean: 0.14 + 0.05 * s, tilt: 0.3 + 0.05 * s }; } },
     out: [[0.35, { A: fk([0.45, 0.85, 0.3], [0.65, -0.55, 0.1], { hand: 'relaxed' }), B: fk([0.45, 0.85, 0.3], [0.65, -0.55, 0.1], { hand: 'relaxed' }), tilt: 0.2, lean: 0.05 }], [0.9, BASE]] };
   // the side of the hand drawn across the brow from the far side to the near, then flicked away; a relieved breath
@@ -517,8 +525,8 @@
   }
   // The elbow for a hand laid on a surface at T: the elbow can be anywhere on a circle round the line from the
   // shoulder to T, and each place points the forearm and hand a different way. The place taken sinks the hand least
-  // into the shape it touches, keeps the elbow on its own side of the body and inside its limits, and is otherwise
-  // nearest the pole.
+  // into the shape it touches, keeps the elbow on its own side of the body and inside its limits, and stays near the
+  // pole.
   function flatPole(F, i, T, shape, at, pole) {
     const B = F.B, S = F.S[i], sg = i ? 1 : -1, a = B.up, b = B.fore + handOff(at), d = sub(T, S), L = clamp(len(d), Math.abs(a - b) + 0.5, (a + b) * 0.999), u = unit(d);
     const cosA = clamp((a * a + L * L - b * b) / (2 * a * L), -1, 1), C = add(S, mul(u, a * cosA)), rho = a * Math.sqrt(1 - cosA * cosA);
@@ -533,11 +541,13 @@
       for (let m = 1; m <= 3; m++) { const v = 0.55 + 0.15 * m; sink = Math.max(sink, lerp(rf[0], rf[1], v) - shape.sd(mix(El, W, v))); }
       // and never past the elbow's natural limits
       const over = elbowOf({ sh: S, el: El, wr: W }, i, F.lean).over;
-      return 8 * sink + 0.6 * Math.max(0, 3 - sg * El[2]) + 0.3 * (over + (over > 0 ? 2 : 0)) + Math.abs(f);
+      return 4 * sink + 0.6 * Math.max(0, 3 - sg * El[2]) + 0.3 * (over + (over > 0 ? 2 : 0)) + 1.5 * Math.abs(f);
     };
+    // only within reach of where the pole puts it: a palm on the face keeps its elbow down and forward
+    const W = 0.9;
     let best = 0, bc = cost(0);
-    for (let k = 1; k < 72; k++) { const f = (k <= 36 ? k : k - 72) * Math.PI / 36, c = cost(f); if (c < bc) { bc = c; best = f; } }
-    for (const step of [Math.PI / 72, Math.PI / 288]) for (const f of [best - step, best + step]) { const c = cost(f); if (c < bc) { bc = c; best = f; } }
+    for (let k = -18; k <= 18; k++) { const f = W * k / 18, c = cost(f); if (c < bc) { bc = c; best = f; } }
+    for (const step of [W / 36, W / 144]) for (const f of [best - step, best + step]) { if (Math.abs(f) > W) continue; const c = cost(f); if (c < bc) { bc = c; best = f; } }
     return sub(E(best), S);
   }
   // the hand point from p to q round the shoulder S, so a hand swings round the body rather than through it
@@ -636,7 +646,6 @@
       const baseHands = base.hands || ['relaxed', 'relaxed'];
       if (!(tt > 0 && tt < total)) return Object.assign({}, base, { hands: baseHands, turn: base.turn || 0, phase: 'none', w: 0, gesture: id, contacts: [] });
       const { a, b, e, phase } = keysAt(tt);
-      const num = (v, f) => (v === 'deep' ? -(0.4 + 0.42 * (o.deep ?? 0.8)) * (f ? 1 : 0) : v || 0);
       const deep = 0.4 + 0.42 * (o.deep ?? 0.8);
       const lv = k => (k.lean === 'deep' ? (base.seated ? deep * 0.55 : deep) : k.lean || 0);
       const p = Object.assign({}, base);
@@ -770,37 +779,41 @@
   // the skull sits where it was. The clip is the head's outline at both turns (face, hair and hat), a little larger,
   // cut off level with the jaw so the shoulders and collar come from the first pass. Long hair below the jaw stays
   // with the shoulders.
+  const hullOf = pts => {
+    const Q = pts.slice().sort((m, n) => m[0] - n[0] || m[1] - n[1]), cr = (o, m, n) => (m[0] - o[0]) * (n[1] - o[1]) - (m[1] - o[1]) * (n[0] - o[0]);
+    const lo = [], hi = [];
+    for (const q of Q) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+    for (let i = Q.length - 1; i >= 0; i--) { const q = Q[i]; while (hi.length > 1 && cr(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
+    return lo.slice(0, -1).concat(hi.slice(0, -1));
+  };
+  // the part of a polygon on one side of a line through c with normal m
+  const halve = (poly, c, m) => {
+    const side = q => (q[0] - c[0]) * m[0] + (q[1] - c[1]) * m[1], kept = [];
+    poly.forEach((q, i) => {
+      const r = poly[(i + 1) % poly.length], sq = side(q), sr = side(r);
+      if (sq >= 0) kept.push(q);
+      if ((sq >= 0) !== (sr >= 0)) { const u = sq / (sq - sr); kept.push([lerp(q[0], r[0], u), lerp(q[1], r[1], u)]); }
+    });
+    return kept;
+  };
   function draw(B3, g, look, p, x, y, s, yaw = 0, o = {}) {
     const turn = p.turn || 0;
     if (Math.abs(turn) < 0.003 || o.pass) return B3.draw(g, look, p, x, y, s, yaw, o);
     const F = frame(look || {}, p), el = B3.elev ?? 0.1;
     const P = (q, yw) => { const X = q[0] * Math.cos(yw) - q[2] * Math.sin(yw), Z = q[0] * Math.sin(yw) + q[2] * Math.cos(yw); return [x + X * s, y + (q[1] * Math.cos(el) + Z * Math.sin(el)) * s]; };
     const piv = F.head.toFig([-1, 9, 0]), a = P(piv, yaw), b = P(piv, yaw + turn), dx = a[0] - b[0], dy = a[1] - b[1];
-    const pts3 = F.head.pts.map(F.head.toFig), pts = pts3.map(q => P(q, yaw)).concat(pts3.map(q => { const r = P(q, yaw + turn); return [r[0] + dx, r[1] + dy]; }));
-    // the outline: a convex hull, grown by 1.5 units, and cut under the jaw across the neck
-    const hullPts = (() => {
-      const Q = pts.slice().sort((m, n) => m[0] - n[0] || m[1] - n[1]), cr = (o2, m, n) => (m[0] - o2[0]) * (n[1] - o2[1]) - (m[1] - o2[1]) * (n[0] - o2[0]);
-      const lo = [], hi = [];
-      for (const q of Q) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
-      for (let i = Q.length - 1; i >= 0; i--) { const q = Q[i]; while (hi.length > 1 && cr(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
-      return lo.slice(0, -1).concat(hi.slice(0, -1));
-    })();
+    const P2 = q => { const r = P(q, yaw + turn); return [r[0] + dx, r[1] + dy]; };
+    const pts3 = F.head.pts.map(F.head.toFig), hullPts = hullOf(pts3.map(q => P(q, yaw)).concat(pts3.map(P2)));
+    // the outline grown by 1.5 units and cut under the jaw across the neck
     const cx = hullPts.reduce((m, q) => m + q[0], 0) / hullPts.length, cy = hullPts.reduce((m, q) => m + q[1], 0) / hullPts.length;
     let poly = hullPts.map(q => { const l = Math.hypot(q[0] - cx, q[1] - cy) || 1; return [q[0] + (q[0] - cx) / l * 1.5 * s, q[1] + (q[1] - cy) / l * 1.5 * s]; });
     const up = (() => { const h = P(F.hc, yaw), n = P(F.neck, yaw), l = Math.hypot(h[0] - n[0], h[1] - n[1]) || 1; return [(h[0] - n[0]) / l, (h[1] - n[1]) / l]; })();
-    const cut = P(F.head.toFig([0, 13.9, 0]), yaw), side = q => (q[0] - cut[0]) * up[0] + (q[1] - cut[1]) * up[1];
-    const kept = [];
-    poly.forEach((q, i) => {
-      const r = poly[(i + 1) % poly.length], sq = side(q), sr = side(r);
-      if (sq >= 0) kept.push(q);
-      if ((sq >= 0) !== (sr >= 0)) { const u = sq / (sq - sr); kept.push([lerp(q[0], r[0], u), lerp(q[1], r[1], u)]); }
-    });
-    poly = kept;
-    const trace = () => { g.moveTo(poly[0][0], poly[0][1]); for (const q of poly.slice(1)) g.lineTo(q[0], q[1]); g.closePath(); };
-    g.save(); g.beginPath(); g.rect(-1e5, -1e5, 2e5, 2e5); trace(); g.clip('evenodd');
+    poly = halve(poly, P(F.head.toFig([0, 13.9, 0]), yaw), up);
+    const trace = q => { g.moveTo(q[0][0], q[0][1]); for (const r of q.slice(1)) g.lineTo(r[0], r[1]); g.closePath(); };
+    g.save(); g.beginPath(); g.rect(-1e5, -1e5, 2e5, 2e5); trace(poly); g.clip('evenodd');
     const J = B3.draw(g, look, p, x, y, s, yaw, o);
     g.restore();
-    g.save(); g.beginPath(); trace(); g.clip();
+    g.save(); g.beginPath(); trace(poly); g.clip();
     B3.draw(g, look, p, x + dx, y + dy, s, yaw + turn, o);
     g.restore();
     return J;

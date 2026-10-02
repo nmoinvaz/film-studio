@@ -143,6 +143,7 @@
     uniform float size; uniform float ratio; uniform float jitterV; uniform float jitterH; uniform float fleck;
     uniform float keep; uniform float shrink; uniform float angle;
     varying vec2 vQ; varying vec3 vCol; varying vec4 vRnd;
+    #include <skinning_pars_vertex>
     ${FLOW}
     ${AWAY}
     ${NOISE}
@@ -155,13 +156,20 @@
     }
     void main() {
       vRnd = aRnd; vQ = position.xy;
-      vec4 wp = modelMatrix * vec4(aPos, 1.0);
+      // an anchor on a skinned mesh moves with the bones that move the vertex it sits on
+      vec4 ap = vec4(aPos, 1.0); vec3 an = aNrm;
+      #ifdef USE_SKINNING
+        mat4 bX = getBoneMatrix(skinIndex.x), bY = getBoneMatrix(skinIndex.y), bZ = getBoneMatrix(skinIndex.z), bW = getBoneMatrix(skinIndex.w);
+        mat4 sm = bindMatrixInverse * (skinWeight.x * bX + skinWeight.y * bY + skinWeight.z * bZ + skinWeight.w * bW) * bindMatrix;
+        ap = sm * ap; an = (sm * vec4(an, 0.0)).xyz;
+      #endif
+      vec4 wp = modelMatrix * ap;
       vec4 vp = viewMatrix * wp;
       vec4 cp = projectionMatrix * vp;
       vec2 ndc = cp.xy / cp.w, suv = ndc * 0.5 + 0.5;
       float depth = -vp.z;
       vec4 scene = texture2D(tPos, suv);
-      vec3 wn = normalize(mat3(modelMatrix) * aNrm);
+      vec3 wn = normalize(mat3(modelMatrix) * an);
       float facing = abs(dot(wn, normalize(cameraPosition - wp.xyz)));
       float away = awayFrom(suv, depth, focusUv, focusDepth, aspect);
       bool hidden = depth > scene.w * 1.015 + 0.002 || scene.w <= 0.0 || facing < 0.08 || cp.w <= 0.0
@@ -231,7 +239,16 @@
   const COPY = `uniform sampler2D tSrc; varying vec2 vUv; void main() { gl_FragColor = texture2D(tSrc, vUv); }`;
 
   const POS_VERT = `varying vec3 vW; varying float vD;
-    void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mv = viewMatrix * w; vD = -mv.z; gl_Position = projectionMatrix * mv; }`;
+    #include <common>
+    #include <morphtarget_pars_vertex>
+    #include <skinning_pars_vertex>
+    void main() {
+      #include <begin_vertex>
+      #include <morphtarget_vertex>
+      #include <skinbase_vertex>
+      #include <skinning_vertex>
+      vec4 w = modelMatrix * vec4(transformed, 1.0); vW = w.xyz; vec4 mv = viewMatrix * w; vD = -mv.z; gl_Position = projectionMatrix * mv;
+    }`;
   const POS_FRAG = `varying vec3 vW; varying float vD; void main() { gl_FragColor = vec4(vW, vD); }`;
 
   const STROKE_LAYER = 5;
@@ -295,6 +312,8 @@
         const n = Math.min(max, Math.max(4, Math.round(sum / (size * 0.75) ** 2)));
         const aPos = new Float32Array(n * 3), aNrm = new Float32Array(n * 3), aRnd = new Float32Array(n * 4), aSize = new Float32Array(n), aCalm = new Float32Array(n);
         const calm = mesh.userData.calm ?? 1;
+        const skinned = mesh.isSkinnedMesh, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight;
+        const aSkinI = skinned ? new Float32Array(n * 4) : null, aSkinW = skinned ? new Float32Array(n * 4) : null;
         const cdf = new Float32Array(tri);
         let run = 0;
         for (let t = 0; t < tri; t++) cdf[t] = (run += areas[t]) / sum;
@@ -313,6 +332,10 @@
           aNrm[k * 3] = na.x * w0 + nb.x * u + nc.x * v; aNrm[k * 3 + 1] = na.y * w0 + nb.y * u + nc.y * v; aNrm[k * 3 + 2] = na.z * w0 + nb.z * u + nc.z * v;
           aRnd[k * 4] = rnd(); aRnd[k * 4 + 1] = rnd(); aRnd[k * 4 + 2] = rnd(); aRnd[k * 4 + 3] = rnd();
           aSize[k] = size; aCalm[k] = calm;
+          if (skinned) {
+            const near = w0 >= u && w0 >= v ? i0 : u >= v ? i1 : i2;
+            for (let j = 0; j < 4; j++) { aSkinI[k * 4 + j] = SI.getComponent(near, j); aSkinW[k * 4 + j] = SW.getComponent(near, j); }
+          }
         }
         const ig = new THREE.InstancedBufferGeometry();
         ig.index = quadGeo.index; ig.attributes.position = quadGeo.attributes.position;
@@ -322,7 +345,13 @@
         ig.setAttribute('aSize', new THREE.InstancedBufferAttribute(aSize, 1));
         ig.setAttribute('aCalm', new THREE.InstancedBufferAttribute(aCalm, 1));
         ig.instanceCount = n;
-        const strokes = new THREE.Mesh(ig, strokeMat);
+        let strokes;
+        if (skinned) {
+          ig.setAttribute('skinIndex', new THREE.InstancedBufferAttribute(aSkinI, 4));
+          ig.setAttribute('skinWeight', new THREE.InstancedBufferAttribute(aSkinW, 4));
+          strokes = new THREE.SkinnedMesh(ig, strokeMat);
+          strokes.bind(mesh.skeleton, mesh.bindMatrix);
+        } else strokes = new THREE.Mesh(ig, strokeMat);
         strokes.frustumCulled = false;
         strokes.layers.set(STROKE_LAYER);
         strokes.userData.isStrokes = true;

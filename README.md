@@ -17,6 +17,7 @@ film-studio/
 │   ├── limbs.js         drawn figures: arms solved in 3D, jointed arm outlines, hand points, aiming at mouths
 │   ├── hands.js         drawn figures: slender hands posed relaxed, open, point, fist, hold or pinch
 │   ├── walk.js          drawn figures: walks and runs on planted feet, routes with starts, stops, turns and stairs
+│   ├── stand.js         drawn figures: standing that breathes and shifts its weight, moods, turns on the spot, leans
 │   ├── seat.js          drawn figures: seated side-view poses, hips on the seat and feet on the floor
 │   ├── ground.js        drawn figures: kneeling, crouching and lying poses on the floor, and blends between them
 │   ├── flight.js        figures flying into and out of portals and tunnels, and the camera diving after them
@@ -179,6 +180,15 @@ These are for canvas-drawn films with painted figures rather than pixel sprites.
 - **`limbPath(shoulder, pose)`** outlines the arm as an upper arm and forearm joined by a rounded elbow. **`handAt`** gives the grip point and the hand's angle, so props are drawn in the hand.
 - **`bring`** aims what the hand holds, such as a grape at the fingertips, at a point like a mouth from **`mouthOf`**. **`arcLerp`** moves a hand between poses round the outside of its shoulder, never across the face.
 - **`Hands.create(env, { skin }).hand(g, x, y, scale, angle, flip, pose)`** draws a slender hand as `relaxed`, `open`, `point`, `fist`, `hold` or `pinch`. Flip the hands on one side of the body so they aren't both the same hand.
+
+### stand.js: standing, idling and turning
+Pose every figure that stands for more than a moment through this. A figure frozen in one standing pose reads as a mannequin. Here the chest rises with each breath, the weight drifts from leg to leg into contrapposto, the head moves a little and now and then a fidget comes, all from a seed so no two figures idle in unison. Geometry and poses only, in People's and Body3D's terms, and the film draws the figure.
+- **`Stand.plan({ body, mood, seed, at, yaw, loop }, keys)`** plans a standing figure, and **`at(t)`** gives its pose. Each key is `{ t, ... }` with one change: `mood` (blend into another mood over `over` seconds), `turn` (radians, turning on the spot by pivoting on one foot and stepping the other round, the head and shoulders leading), `look` (a point to look at, the head and shoulders first and the body following if it's far round, or `null` to look ahead again), `lean` or `face`. With `loop`, the idle repeats exactly every `loop` seconds.
+- **Moods** in `Stand.MOODS`: `relaxed`, `attentive`, `proud`, `tired`, `nervous` (shifting often, hands busy), `impatient` (a tapping foot), `cold` (hunched, arms in) and `old` (stooped, a wider stance).
+- **Leaning:** `lean: { on, at }` rests the figure on a `'wall'` behind (a shoulder, or the whole back with `touch: 'back'`), a `'post'` beside (a shoulder on it), a `'rail'` beside (a hand on it) or a `'counter'` in front (the forearms on it), at the contact point `at`. `cross` crosses the ankles and `foot` puts a foot flat on the wall behind.
+- Any of these blends into any other without a pop. The body's numbers blend, and a foot that has to move is lifted and stepped, never slid. **`Stand.idle`**, **`Stand.turn`**, **`Stand.look`** and **`Stand.lean`** are one-off shortcuts, and **`Stand.blend`** blends two poses.
+- **`Stand.draw(B3, g, look, p, x, y, s, base)`** draws through Body3D, or use **`Stand.place`** with `B3.draw`. The pose carries `travel`, `yaw` and `side` (a roll about the feet, for leaning on a post beside), and for films that can draw them `turn` (the head's yaw), `weight`, `breath`, `hands` and `noHands` (hands in pockets).
+- **`Stand.check(src, o)`** runs a pose, a list of poses or a function of time through the joints Body3D builds and reports in units how far planted feet slide, sink or hover and how far a lean misses its contact.
 
 ### seat.js: sitting side-view figures
 Pose every seated figure through this rather than guessing a hip height. A guessed height floats the hips above the seat or sinks them into it, and leaves the feet under the floor.

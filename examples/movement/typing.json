@@ -1,0 +1,21 @@
+{
+  "title": "Typing study: hands on a laptop",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 300,
+  "film": {
+    "global": "TypingStudy",
+    "scripts": [
+      "../../js/charcoal.js",
+      "../../js/people.js",
+      "../../js/body3d.js",
+      "../../js/seat.js",
+      "../../js/typing.js",
+      "typing-study.js"
+    ]
+  },
+  "out": "dist/typing.html"
+}

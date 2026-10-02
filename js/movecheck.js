@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // movecheck: runs every movement module's own check over its presets and fails when a figure misses its contacts.
 //
-//   node js/movecheck.js                 every module: walk, stand, seat, handle, throw, gesture, pair, grasp
+//   node js/movecheck.js                 every module: walk, stand, seat, handle, throw, gesture, pair, grasp, typing
 //   node js/movecheck.js walk pair       just these
 //   node js/movecheck.js --table         every case's worst numbers, not only the failures
 //
@@ -23,6 +23,9 @@ const LIMIT = {
   // a hand or forearm laid on the body; a man's sleeve overlaps his coat's edge by about 1 at rest
   sunk: 1.5,
   over: 1,
+  // a fingertip off the key or trackpad it presses or outside it, a finger sunk into keys it shouldn't press, a palm
+  // in the palm rest, in centimetres
+  fingertip: 0.15, offkey: 0.3, stray: 0.1, deck: 0.1,
 };
 
 // ---------- the cases ----------
@@ -137,6 +140,30 @@ const CASES = {
     return P.KINDS.flatMap(k => [['man', 'woman'], ['man', 'child'], ['woman', 'man']]
       .filter(([, b]) => k !== 'carry' || b === 'child')
       .map(([a, b]) => [`${k}, ${a} and ${b}`, () => P.check(P.plan(k, { a, b, start: 0, meet: 1, release: 3, end: 4 }))]));
+  },
+  typing() {
+    const T = J('typing');
+    // a man's shoulders for a lean, standing (the hip 92 up) or on a stool (70 up, 6 back from his feet)
+    const sh = (L, hip) => {
+      const up = [Math.sin(L), -Math.cos(L)], fw = [Math.cos(L), Math.sin(L)], at = (h, f, z) => [hip[0] + up[0] * h + fw[0] * f, hip[1] + up[1] * h + fw[1] * f, z];
+      return { r: at(45, -1.5, 17), l: at(46.5, 1.5, -17) };
+    };
+    const laptop = T.keyboard({ kind: 'laptop', home: [51.4, -81.5, 0], deck: 0.12 }), desk = T.keyboard({ kind: 'desk', home: [50, -83, 0] });
+    const run = (K, hip, slope, moves) => () => {
+      const L = T.lean({ keyboard: K, shoulders: l => sh(l, hip), slope }).lean;
+      return T.check(T.plan({ keyboard: K, shoulders: sh(L, hip), seed: 3 }, moves));
+    };
+    const eighths = (t0, n) => Array.from({ length: n }, (_, i) => t0 + i * 30 / 130);
+    const stand = [0, -92], stool = [-6, -70];
+    return [
+      ['laptop standing: type, flourish, hover, palms', run(laptop, stand, 30, [{ t: 0.5, type: 'npm run deploy', rate: 6.5 }, { t: 4, enter: 'flourish' }, { t: 5, end: 6.4, hover: 3 },
+        { t: 7, end: 8.6, palms: true }, { t: 9, end: 10.6, burst: true, at: eighths(9, 7) }, { t: 11.2, enter: 'pinky' }])],
+      ['laptop seated: on the beat, cmd+enter', run(laptop, stool, 12, [{ t: 0.5, type: 'git push origin main', at: eighths(0.5, 24) }, { t: 6.2, enter: 'pinky', cmd: 'left' }])],
+      ['laptop seated: trackpad', run(laptop, stool, 12, [{ t: 0.5, end: 6, pad: [{ t: 1.8, to: [0.72, 0.32] }, { t: 2.5, tap: true }, { t: 3.4, to: [0.5, 0.62] }, { t: 4.2, click: true }, { t: 5, click: 'thumb' }] }])],
+      ['laptop seated: capitals, chords, arrows', run(laptop, stool, 12, [{ t: 0.5, type: 'Hello, World!{cmd+s}{left}{left}{bksp}{enter}', rate: 6 }])],
+      ['laptop seated: a burst on the beat', run(laptop, stool, 12, [{ t: 0.5, end: 4, burst: true, at: eighths(0.5, 16) }])],
+      ['desk seated: type, flourish with cmd', run(desk, stool, 12, [{ t: 0.5, type: 'make test{enter}', rate: 7 }, { t: 3, enter: 'flourish', cmd: 'right' }, { t: 4, end: 5.5, hover: 2 }])],
+    ];
   },
 };
 

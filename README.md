@@ -28,6 +28,7 @@ film-studio/
 │   ├── gesture.js       drawn figures: two dozen gestures laid over any pose, the hands landing on the body
 │   ├── throw.js         drawn figures: throwing, catching and kicking, one ball timed between two figures
 │   ├── pair.js          drawn figures: handshakes, hugs, high fives, lifting a child, walking hand in hand
+│   ├── typing.js        drawn figures: hands on a laptop or keyboard, keys struck on the beat, Enter, the trackpad
 │   ├── flight.js        figures flying into and out of portals and tunnels, and the camera diving after them
 │   ├── jump.js          figures jumping as an animator draws it: anticipation, pop, tuck, reach and landing
 │   ├── dance.js         fifty dance moves as keyed body elements on the beat, solo or with a partner in hold
@@ -292,8 +293,20 @@ Plan every greeting and embrace between two figures through this. Two-person con
 - **`Pair.check(plan)`** reports in units the worst miss over the whole plan: the two hands at contact, a hug's hands from the other's back, a kiss from the cheek, and planted feet that slide, sink or hover.
 - Body3D can't turn the head, so heads pass side by side in a hug and a kiss by standing the two a little apart in depth. The kiss's head turn comes back as `pose.turn` for films that can draw it.
 
+### typing.js: hands on a keyboard and a trackpad
+Pose every hand that types through this. Hands posed by eye float over the keys with their fingers splayed, or lie with their backs flat to the camera. Here each hand is a skeleton in the round, palm down with its thumb side a little raised, the wrist level with the key tops or just above and the forearm sloping gently down from an elbow near the body. Every finger is solved onto its key, so the fingertip lands on the key top and goes down 2 to 4 mm with it. Geometry and poses only, and the film draws the figure and the hands.
+- **`Typing.keyboard({ kind, home, pitch, travel, slope, deck, pad })`** lays out a `'laptop'` or `'desk'` keyboard's keys, trackpad and palm rest, `home` being the top of the home row between G and H. Rows run away from the typist along +x and the typist faces +x.
+- **`Typing.plan({ keyboard, shoulders, arm, hand, view, origin }, moves)`** plans a performance from the figure's shoulders, given as picture points with their depth or as a function of time. Each move is `{ t, ... }` with one change, and between moves the hands rest on the home row.
+  - `type: 'npm test'` types a string, a key on each time of `at` (the music's onsets) or at `rate` keys a second with a typist's unevenness. `{enter}`, `{bksp}`, the arrows and chords like `{cmd+s}` go in braces, and capitals hold shift with the other hand. `burst: n` types plausible keys instead.
+  - `enter: 'pinky'` reaches the little finger over and presses Enter at `t`, and `enter: 'flourish'` lifts the whole hand, cocks it, holds and drops it onto the key on `t`. `cmd: 'left'` or `'right'` holds Command with that thumb through it.
+  - `hover: h` lifts the hands off the keys to think until `end`, `palms: true` brings the heels of the hands down onto the palm rest, and `pad: steps` takes the right hand to the trackpad to glide (`{ t, to: [u, v] }`), tap and click with the index finger or the thumb.
+- **`at(t)`** gives each hand's wrist, elbow, `angle`, `roll` and finger `shape` in the joint angles Hand2D and Grasp take, where each fingertip meets what it touches and whether it should, every bone in the round, and `arms` ready for a figure drawn in profile. `view.far` sets the far hand a little further along in the picture.
+- **`Typing.lean(o)`** finds the forward lean that slopes the forearms gently down to the keys. Standing at a low bench takes a deep one.
+- **`Typing.check(plan)`** reports in centimetres how far a fingertip is off the key or trackpad it should touch (`fingertip`) or outside it (`offkey`), how far a finger sinks into keys it shouldn't press (`stray`), how far a palm sinks into the palm rest (`deck`) and how far an arm falls short.
+- The hand model is passed in as `hand: { size, joints }`, the adult man's skeleton Hand2D and Grasp draw by default, and the fingers are solved for its bones.
+
 ### movecheck.js: checking the movement modules
-**`node js/movecheck.js`** runs every movement module's own check over its presets: every gait and route, mood, sitting move, pick-up, throw, gesture, grasp and pair. A planted foot that slides, sinks or hovers, or a hand, ball or touch that misses, by more than half a unit fails, and it exits 1, so CI catches a pose that breaks. Name modules to run only those, and pass `--table` for every case's worst numbers.
+**`node js/movecheck.js`** runs every movement module's own check over its presets: every gait and route, mood, sitting move, pick-up, throw, gesture, grasp, pair and typing performance. A planted foot that slides, sinks or hovers, or a hand, ball or touch that misses, by more than half a unit fails, and it exits 1, so CI catches a pose that breaks. Name modules to run only those, and pass `--table` for every case's worst numbers.
 
 ### examples/movement: seeing the moves
 Each movement module has a study film here that draws its moves on a man, a woman or a child in profile, at three-quarters and from the front, with red ticks where planted feet and hands should stay. The time picks the board, as each study's header explains, so one sheet command shows any move. Keep `--zoom` at 0.5 or below, since the default of 2 makes 3840-pixel frames.
@@ -301,6 +314,7 @@ Each movement module has a study film here that draws its moves on a man, a woma
 node js/pix.js sheet examples/movement/walk.json --times 0.5,600.5 --zoom 0.5 --out walk.png     # walk keys, a route
 node js/pix.js sheet examples/movement/throw.json --times 0.6,1.1,1.9 --zoom 0.5 --out pass.png  # wind-up, release, catch
 node js/pix.js sheet examples/movement/grasp.json --times 2.5,106.5 --zoom 0.5 --out grasp.png    # a domino stood up, a two-hand task
+node js/pix.js sheet examples/movement/typing.json --times 4.3,201.2 --zoom 0.5 --out typing.png   # a flourish, the keys from above
 ```
 
 ### flight.js: flying into and out of portals

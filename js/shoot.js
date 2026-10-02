@@ -95,7 +95,7 @@ async function open(configPath, defs) {
   const W = cfg.art.width, H = cfg.art.height;
   const texts = Object.entries(cfg.film.texts || {}).map(([k, f]) => `const ${k} = ${JSON.stringify(fs.readFileSync(path.join(base, f), 'utf8'))};`).join('\n');
   const scripts = cfg.film.scripts.map(f => `<script src="${new URL('file://' + path.join(base, f)).href}"></script>`).join('\n');
-  const html = `<!doctype html><html><body style="margin:0;background:#000">
+  const html = `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000">
 <script>${texts.replace(/<\/script/g, '<\\/script')}
 ${(defs || []).map(([k, v]) => `self.${k} = ${JSON.stringify(v)};`).join('\n')}</script>
 ${scripts}

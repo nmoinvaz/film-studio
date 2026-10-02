@@ -301,6 +301,9 @@
     };
     const strokeMat = new THREE.ShaderMaterial({ vertexShader: STROKE_VERT, fragmentShader: STROKE_FRAG, uniforms: strokeU, depthTest: true, depthWrite: true });
     const posMat = new THREE.ShaderMaterial({ vertexShader: POS_VERT, fragmentShader: POS_FRAG, side: THREE.DoubleSide });
+    // the scene's depth, pushed back a hair so strokes lying on a surface still pass, laid before the strokes so a far
+    // stroke can't paint over something nearer that carries no strokes of its own
+    const depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), M.tone);
     quad.frustumCulled = false;
     const qScene = new THREE.Scene(), qCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -428,10 +431,15 @@
         strokeU.pxScale.value = 2 * Math.tan(camera.fov * Math.PI / 360) / H;
         for (const k of ['size', 'ratio', 'jitterV', 'jitterH', 'fleck', 'keep', 'shrink', 'angle', 'dry']) strokeU[k].value = L[k];
         strokeU.minPx.value = (L.minPx || 6) * H / 1080;
-        camera.layers.set(STROKE_LAYER);
         renderer.autoClear = false;
         renderer.setRenderTarget(canvasRT);
         renderer.clearDepth();
+        scene.traverse(o => { if (o.visible && (o.isPoints || o.isSprite || o.userData.noPos)) { hidden.push(o); o.visible = false; } });
+        scene.overrideMaterial = depthMat; scene.background = null;
+        renderer.render(scene, camera);
+        scene.overrideMaterial = null; scene.background = bg;
+        hidden.forEach(o => { o.visible = true; });
+        camera.layers.set(STROKE_LAYER);
         renderer.render(scene, camera);
         renderer.autoClear = true;
         camera.layers.mask = layers;

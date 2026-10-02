@@ -27,7 +27,8 @@
 // sound. One long Chrome session slows down and can crash partway through a film; short ones don't, and a chunk
 // that fails is rendered again. --single renders the whole range in one session instead.
 //
-// The page loads the film's scripts and texts exactly as the player does, then draws each requested time.
+// The page loads the film's scripts and texts exactly as the player does, waits for the film's ready promise if it
+// has one, then draws each requested time.
 // Set CHROME to Chrome's path if it isn't in /Applications.
 'use strict';
 const fs = require('fs');
@@ -105,7 +106,8 @@ ${scripts}
     Path2D, width: ${W}, height: ${H} });
   window.shoot = (t, type) => { film.draw(ctx, t); return cv.toDataURL(type || 'image/png'); };
   window.probe = ts => ts.map(t => ({ t, ...(film.probe ? film.probe(t) : {}) }));
-  window.ready = true;
+  // a film that loads models or textures first gives a ready promise, and nothing is drawn until it settles
+  Promise.resolve(film.ready).then(() => { window.ready = true; }, e => { console.error(String(e && e.stack || e)); window.ready = true; });
 </script></body></html>`;
   const pagePath = path.join(base, `.shoot-${process.pid}.html`);
   fs.writeFileSync(pagePath, html);

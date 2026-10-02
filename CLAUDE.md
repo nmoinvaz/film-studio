@@ -1,0 +1,34 @@
+# film-studio
+
+This repo is a toolkit of scripts for making films. The films themselves live in their own folders under
+`~/Source/pixel-films`.
+
+## Reusable scripts
+
+The goal of every change here is a reusable script that other film projects can use.
+
+* Write each feature in general form, with its film-specific values passed in as parameters.
+* Keep a film's song, story, characters and timings in that film's folder, not in this repo.
+* Extend an existing module before adding a new one that overlaps it.
+* Add new modules and CLI commands to the layout in `README.md`.
+* Films in `~/Source/pixel-films` load these modules directly. Keep existing defaults stable, and put new
+  behaviour behind an option so finished films render the same.
+* A new movement module gets its own `check`, a case in `js/movecheck.js` and a study film in
+  `examples/movement/`.
+
+## Checking
+
+* Run only the checks that cover the change, such as `node js/movecheck.js walk` for a movement module.
+* Run Python tools with `.venv/bin/python`.
+* Subagents render with `pix sheet --zoom 0.5` and crops, within a render budget, not full sheets.
+
+## Committing
+
+* When you are done changing the scripts, commit the changes.
+* Always commit straight to `main`, and never create a branch.
+* Other sessions may be editing and committing at the same time. Commit only the files this session changed, and
+  never stash, reset, check out or `git add` in the working tree to make a commit.
+* Build the commit on a temporary index instead. Hash the files with `git hash-object -w`, read HEAD into a
+  temporary `GIT_INDEX_FILE`, add the blobs, then run `git write-tree` and `git commit-tree -S`.
+* Move `main` with `git update-ref refs/heads/main <new> <old>`, which fails if another session committed first.
+  Then point the real index at the new blobs for those paths, so `git status` stays clean.

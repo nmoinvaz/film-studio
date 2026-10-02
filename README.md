@@ -16,6 +16,7 @@ film-studio/
 │   ├── three-pixel.js   three.js bridge: a pixel pane, shards along the cracks, a pixelate/palette pass
 │   ├── limbs.js         drawn figures: arms solved in 3D, jointed arm outlines, hand points, aiming at mouths
 │   ├── hands.js         drawn figures: slender hands posed relaxed, open, point, fist, hold or pinch
+│   ├── walk.js          drawn figures: walks and runs on planted feet, routes with starts, stops, turns and stairs
 │   ├── seat.js          drawn figures: seated side-view poses, hips on the seat and feet on the floor
 │   ├── ground.js        drawn figures: kneeling, crouching and lying poses on the floor, and blends between them
 │   ├── flight.js        figures flying into and out of portals and tunnels, and the camera diving after them

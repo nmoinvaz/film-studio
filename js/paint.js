@@ -20,7 +20,7 @@
   // three treatments, from tight to loose
   const LOOKS = {
     raw: { raw: 1 },
-    oil: { rMin: 2.5, rMax: 7, minPx: 8, size: 0.75, ratio: 2.6, jitterV: 0.07, jitterH: 0.07, fleck: 0.025, dry: 0.25, keep: 0.1, shrink: 0.45, angle: 0.15, hardness: 9, sharp: 8 },
+    oil: { rMin: 2.5, rMax: 7, minPx: 8, size: 0.75, ratio: 2.6, jitterV: 0.07, jitterH: 0.07, fleck: 0.025, dry: 0.25, keep: 0, shrink: 0.45, angle: 0.15, hardness: 9, sharp: 8 },
     brushed: { rMin: 3, rMax: 9, minPx: 8, size: 1.0, ratio: 3.0, jitterV: 0.1, jitterH: 0.13, fleck: 0.06, dry: 0.4, keep: 0.15, shrink: 0.5, angle: 0.25, hardness: 8, sharp: 8 },
     loose: { rMin: 4, rMax: 12, minPx: 11, size: 1.45, ratio: 3.4, jitterV: 0.14, jitterH: 0.22, fleck: 0.12, dry: 0.55, keep: 0.25, shrink: 0.6, angle: 0.4, hardness: 7, sharp: 7 },
   };
@@ -76,10 +76,11 @@
 
   // how far a point is from the focus, 0 at the focus and 1 well away from it, on screen and in depth
   const AWAY = `
+    uniform float focusR;
     float awayFrom(vec2 uv, float depth, vec2 focusUv, float focusDepth, vec2 aspect) {
       float off = length((uv - focusUv) * aspect);
       float dz = abs(log2(max(depth, 0.01) / max(focusDepth, 0.01)));
-      return clamp(smoothstep(0.05, 0.45, off) + smoothstep(0.15, 1.3, dz), 0.0, 1.0);
+      return clamp(smoothstep(0.11 * focusR, focusR, off) + smoothstep(0.15, 1.3, dz), 0.0, 1.0);
     }`;
 
   // Anisotropic Kuwahara with polynomial sector weights (Kyprianidis et al.), the underpainting
@@ -206,13 +207,14 @@
       // neighbouring strokes share a mix of paint, so the variation comes in patches a few strokes across
       vec3 pp = aPos / (aSize * 5.0);
       float pv = mix(fract(aRnd.w * 31.7), vnoise(pp + 3.7), 0.7), ph = mix(fract(aRnd.x * 17.3), vnoise(pp + 11.3), 0.7);
-      c *= 1.0 + (pv - 0.5) * 2.6 * jitterV * aCalm;
+      float calm = aCalm * (0.35 + 0.65 * away);
+      c *= 1.0 + (pv - 0.5) * 2.6 * jitterV * calm;
       float y = dot(c, vec3(0.299, 0.587, 0.114)), i = dot(c, vec3(0.596, -0.274, -0.322)), q = dot(c, vec3(0.211, -0.523, 0.312));
-      float h = (ph - 0.5) * 2.6 * jitterH * aCalm;
+      float h = (ph - 0.5) * 2.6 * jitterH * calm;
       vec2 iq = mat2(cos(h), sin(h), -sin(h), cos(h)) * vec2(i, q) * (1.0 + 0.4 * jitterH);
       c = vec3(y + 0.956 * iq.x + 0.621 * iq.y, y - 0.272 * iq.x - 0.647 * iq.y, y - 1.106 * iq.x + 1.703 * iq.y);
       // a few strokes are flecks of an accent colour at the value of what they sit on
-      if (fract(aRnd.z * 13.37 + aRnd.x) < fleck * aCalm) {
+      if (fract(aRnd.z * 13.37 + aRnd.x) < fleck * calm) {
         vec3 ac = accent(fract(aRnd.y * 5.31));
         float lit = smoothstep(0.05, 0.4, lum);
         ac = mix(vec3(0.2, 0.27, 0.42), ac, lit);
@@ -280,21 +282,21 @@
     const canvasRT = rt(THREE.HalfFloatType, { depthBuffer: true });
     const px = new THREE.Vector2(1 / W, 1 / H), aspect = new THREE.Vector2(W / H, 1), res = new THREE.Vector2(W, H);
     const mat = (frag, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false });
-    const focusUv = { value: new THREE.Vector2(0.5, 0.5) }, focusDepth = { value: 1 };
+    const focusUv = { value: new THREE.Vector2(0.5, 0.5) }, focusDepth = { value: 1 }, focusR = { value: 0.45 };
     const M = {
       tone: mat(TONE, { tSrc: { value: hdr.texture }, exposure: { value: 1 } }),
       tensor: mat(TENSOR, { tSrc: { value: ldr.texture }, px: { value: px } }),
       blur: mat(BLUR, { tSrc: { value: null }, dir: { value: new THREE.Vector2() }, sigma: { value: 2.5 } }),
       kuwahara: mat(KUWAHARA, {
         tSrc: { value: ldr.texture }, tTensor: { value: ta.texture }, tPos: { value: pos.texture }, px: { value: px }, aspect: { value: aspect },
-        focusUv, focusDepth, rMin: { value: 4 }, rMax: { value: 10 }, hardness: { value: 8 }, sharp: { value: 8 },
+        focusUv, focusDepth, focusR, rMin: { value: 4 }, rMax: { value: 10 }, hardness: { value: 8 }, sharp: { value: 8 },
       }),
       copy: mat(COPY, { tSrc: { value: kw.texture } }),
       finish: mat(FINISH, { tSrc: { value: canvasRT.texture }, res: { value: res }, aspect: { value: aspect } }),
     };
     const strokeU = {
       tColor: { value: kw.texture }, tTensor: { value: ta.texture }, tPos: { value: pos.texture }, res: { value: res }, aspect: { value: aspect },
-      pxScale: { value: 0.001 }, focusUv, focusDepth, size: { value: 1 }, ratio: { value: 3 }, jitterV: { value: 0.1 }, jitterH: { value: 0.2 },
+      pxScale: { value: 0.001 }, focusUv, focusDepth, focusR, size: { value: 1 }, ratio: { value: 3 }, jitterV: { value: 0.1 }, jitterH: { value: 0.2 },
       fleck: { value: 0.05 }, keep: { value: 0.4 }, shrink: { value: 0.5 }, angle: { value: 0.2 }, dry: { value: 0.4 }, minPx: { value: 6 },
     };
     const strokeMat = new THREE.ShaderMaterial({ vertexShader: STROKE_VERT, fragmentShader: STROKE_FRAG, uniforms: strokeU, depthTest: true, depthWrite: true });
@@ -380,7 +382,8 @@
       return total;
     }
 
-    // look takes one of LOOKS, the focus point, the exposure, and an overlay scene drawn over the painting
+    // look takes one of LOOKS, the focus point and how far round it stays in detail (focusR, a fraction of the frame
+    // height), the exposure, and an overlay scene drawn over the painting
     function render(scene, camera, look) {
       const L = { ...LOOKS.brushed, ...look };
       const layers = camera.layers.mask;
@@ -415,6 +418,7 @@
         V.copy(f).project(camera);
         focusUv.value.set(V.x * 0.5 + 0.5, V.y * 0.5 + 0.5);
         focusDepth.value = camera.position.distanceTo(f);
+        focusR.value = L.focusR || 0.45;
         const K = M.kuwahara.uniforms;
         const k = H / 1080;
         K.rMin.value = L.rMin * k; K.rMax.value = L.rMax * k; K.hardness.value = L.hardness; K.sharp.value = L.sharp;

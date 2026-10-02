@@ -219,13 +219,13 @@ vec3 muted(vec3 c) {
   return mix(coolc, warmc, clamp(warmth, 0., 1.));
 }
 // the crease lines, xy a line's normal and z its offset, and for each which side darkens and how much; the first
-// eight cut the background, the rest only the subject
-uniform vec3 creases[20];
-uniform vec2 cshade[20];
+// twelve cut the background, the rest only the subject
+uniform vec3 creases[24];
+uniform vec2 cshade[24];
 // the plane p lies in among creases a..b: its id, the distance to its nearest edge and the shade across it
 vec3 plane(vec2 p, int a, int b) {
   float id = 0., edge = 1e9, shade = 0.;
-  for (int i = 0; i < 20; i++) {
+  for (int i = 0; i < 24; i++) {
     if (i < a || i >= b) continue;
     vec3 L = creases[i];
     float d = dot(p, L.xy) - L.z, side = step(0., d);
@@ -239,15 +239,17 @@ vec3 plane(vec2 p, int a, int b) {
 void main() {
   vec2 p = px();
   float sub = subject(p), near = blurSubject(p, 14. * k);
-  vec3 P = sub > .5 ? plane(p, 0, 20) : plane(p, 0, 8);
+  vec3 P = sub > .5 ? plane(p, 0, 24) : plane(p, 0, 12);
   float h = fract(sin(P.x * .0123 + seed) * 43758.5), h2 = fract(sin(P.x * .0371 + 2.) * 24634.6);
   vec3 c;
   if (sub > .5) {
     // the subject: each facet samples it on a coarse grid turned to the facet's own angle, so its curves go flat
     vec2 g = cellCentre(p, 9. * k, (h - .5) * 1.4);
     c = muted(mix(S(p), S(g), .6));
-    c *= 1. - P.z * .55;
-    c *= .9 + .2 * h;
+    // lifted a little and cut into facets that alternate light and dark, so its form turns plane by plane
+    c = mix(c, c * 1.35 + .1, .55);
+    c *= 1. - P.z * .5;
+    c *= .78 + .44 * h;
   } else {
     // the background: each large plane sees the scene from its own place, shifted a little, and some are
     // transparent, showing it from two places at once
@@ -274,14 +276,14 @@ void main() {
   c *= .94 + .08 * weave(p);
   o = vec4(c, 1.);
 }`;
-  // eight large creases through the background, steep or diagonal near the subject, and twelve small ones through
+  // twelve large creases through the background, steep or diagonal near the subject, and twelve small ones through
   // the subject alone, made once per seed
   function creases(o, ctx) {
     const rnd = Restyle.rng((o.seed ?? 1) * 7 + 3), [fx, fy] = o.focus || [ctx.W / 2, ctx.H / 2], L = [], sh = [];
-    for (let i = 0; i < 20; i++) {
-      const bg = i < 8;
-      const a = bg && i >= 4 ? rnd() * Math.PI : 1.1 + rnd() * 0.9 + (rnd() < 0.5 ? 1.3 : 0);
-      const spread = bg ? (i < 4 ? 700 : 1600) : 200;
+    for (let i = 0; i < 24; i++) {
+      const bg = i < 12;
+      const a = bg && i >= 6 ? rnd() * Math.PI : 1.1 + rnd() * 0.9 + (rnd() < 0.5 ? 1.3 : 0);
+      const spread = bg ? (i < 6 ? 800 : 1800) : 200;
       const tx = fx + (rnd() - 0.5) * spread * ctx.S, ty = fy + (rnd() - 0.5) * spread * 0.6 * ctx.S;
       const nx = Math.cos(a), ny = Math.sin(a);
       L.push(nx, ny, tx * nx + ty * ny);

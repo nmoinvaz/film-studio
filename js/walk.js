@@ -32,8 +32,10 @@
 //                    right) over the segment. Any gait field given here overrides the preset, like { step: 60 }.
 //   { stop: true }   close the feet side by side and settle into a stand
 //   { stand: s }     stand still for s seconds, stopping first if moving
+// A route keeps the facing of its first gait, so start a new route to walk backwards or step sideways.
 // ground lists stairs { at, rise, run, count } (rise < 0 goes down) and slopes { at, grade, length } along the path.
 // The approach steps stretch or shorten so a foot lands just before the first riser, then one foot lands on each tread.
+// A climbing foot rises before it swings forward, and a descending one slides down past each nosing.
 //
 // R.at(t) returns { lean, tilt, face, bob, legs, arms, feet, legOut, armOut, hands, yaw, travel: [x, z], side } and
 // some facts to draw by: speed, key ('contact', 'down', 'passing', 'up', 'stand'), gait, support (each foot's 'heel',
@@ -45,11 +47,14 @@
 // Walk.place(p, x, y, s, base, elev) gives the screen point, yaw and roll to draw at, like Dance.place.
 // Walk.check(R) samples a route and reports in units how far a planted foot slides, sinks or hovers, how deep a
 // swinging foot scuffs the floor or a stair, how far a foot falls out of reach, and in degrees how much a planted foot
-// swivels in a turn. Walk.GAITS holds the presets and Walk.list() names them.
+// swivels in a turn; { when: true } adds the time of each worst value. Walk.GAITS holds the presets and Walk.list()
+// names them.
 //
-// Body3D draws every foot pointing the way the body faces, so in a turn a planted foot pivots on its heel, flat or
-// ball, wherever it touches. Body3D can't turn the head (no head yaw) or bend the torso sideways. A limp's side lean
-// rolls the whole figure about its feet (Walk.place gives the roll), which only shows seen from the front.
+// Body3D draws every foot pointing the way the body faces, so the body turns only while no foot is flat: a planted
+// foot pivots on its heel just after it lands or on its ball as it pushes off, and a run turns in the air. A tight turn
+// (180 degrees in three steps) pivots each foot a long way. Body3D can't turn the head (no head yaw) or bend the torso
+// sideways. A limp's side lean rolls the whole figure about its feet (Walk.place gives the roll), which only shows
+// seen from the front.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.Walk = factory();
@@ -246,6 +251,7 @@
       const e = f.at + (n - 1) * f.run, hi = floor(e + 0.01), lo = floor(e - 0.01);
       if (hi > lo) risers.push({ s: e, h: hi }); else risers.push({ s: e - 0.01, h: lo, down: true });
     }
+    const drops = risers.filter(e => e.down);
     for (let i = risers.length - 1; i >= 0; i--) if (risers[i].down) risers.splice(i, 1);
     const grade = s => { for (const f of ground) if (f.grade != null && s > f.at && s < f.at + (f.length ?? Infinity)) return f.grade; return 0; };
     const treads = [];
@@ -340,7 +346,7 @@
     function close() {
       if (!moving) return;
       if (PAIR) { if (next !== (FACING > 0 ? 0 : 1)) emitAt(lead(), gNow, { kind: 'close', amp: 0.4 }); else ev[ev.length - 1].kind = 'close'; }
-      else emitAt(sF[1 - next] + (next === 1 ? gap : -gap), gNow, { kind: 'close', slow: 1.15, amp: 0.35 });
+      else emitAt(sF[1 - next] + gap, gNow, { kind: 'close', slow: 1.15, amp: 0.35 });
       const tc = ev[ev.length - 1].t;
       ev.push({ kind: 'stand', t: tc + settle, foot: ev[ev.length - 1].foot, g: gNow, amp: 0, pw: 0, sMid: (sF[0] + sF[1]) / 2, facing: FACING });
       T = tc + settle;
@@ -354,9 +360,10 @@
       if (g1.facing !== FACING || (g1.pattern === 'pair') !== PAIR) throw new Error(`Walk: segment ${idx + 1} (${g1.name}) faces another way than the route; start a new route for it`);
       const was = moving ? gNow : null;
       if (!moving) { gNow = g1; emitShift(); }
-      // the gait blended in over the first steps of the segment
+      // the gait blended in over the first steps of the segment, more of them the more the pace changes
       let count = 0;
-      const gOf = j => (was ? mix(was, g1, Math.min(1, (count + j + 1) / 3)) : g1);
+      const nb = was ? 1 + clamp(Math.round(Math.abs(g1.step * g1.cadence - was.step * was.cadence) / (90 * Math.sqrt(kL))), 2, 6) : 1;
+      const gOf = j => (was ? mix(was, g1, Math.min(1, (count + j + 1) / nb)) : g1);
       const s0 = lead(), nx = plan[idx + 1], stopping = !nx || nx.stop || nx.stand != null;
       let sEnd;
       if (sg.to != null) sEnd = sg.to;
@@ -385,6 +392,30 @@
     // when each foot leaves each foothold
     for (const P of plants) P.forEach((pl, j) => { pl.t_off = P[j + 1] ? P[j + 1].t_on - P[j + 1].swing : Infinity; });
 
+    // the hips along the path: at each contact they are lead x the step behind the foot landing, and at rest between
+    const kx = [], ky = [];
+    ev.forEach((e, i) => {
+      if (!isFinite(e.t)) return;
+      let s = e.sMid;
+      if (e.plant && e.kind !== 'close') s = e.plant.s - e.g.lead * Math.max(0, e.len);
+      else if (e.kind === 'close') s = lerp(ky.length ? ky[ky.length - 1] : s, e.sMid, 0.8);
+      if (ky.length) s = Math.max(s, ky[ky.length - 1]);
+      kx.push(e.t); ky.push(s);
+    });
+    if (!kx.length) { kx.push(start); ky.push(ev[0].sMid); }
+    const pelvis = curve(kx, ky);
+    // a foot stays down only until the hips have passed it by about a leg's reach; past that it would have to leave the
+    // floor, so a stance that would outlast it (as a run slows to a walk) ends there and the next swing starts
+    for (const P of plants) P.forEach((pl, j) => {
+      const nx = P[j + 1];
+      if (!nx || !isFinite(pl.t_on) || !isFinite(pl.t_off)) return;
+      const far = pl.s + 0.72 * LEG;
+      if (pelvis(pl.t_off)[0] <= far) return;
+      let lo = pl.t_on, hi = pl.t_off;
+      for (let k = 0; k < 40; k++) { const md = (lo + hi) / 2; if (pelvis(md)[0] > far) hi = md; else lo = md; }
+      const t = Math.max(lo, pl.t_on + 0.35 * pl.durNom);
+      if (t < pl.t_off) { pl.t_off = t; nx.swing = nx.t_on - t; }
+    });
     // the path, and the body's heading at each event: the path's heading midway between the feet, plus the facing
     const sMax = Math.max(...ev.map(e => e.sMid || 0)) + 400, sMin = Math.min(...ev.map(e => e.sMid || 0)) - 400;
     const path = makePath(from, yaw0, turns, sMin, sMax);
@@ -399,7 +430,8 @@
       pl.phiFlat = a + Math.asin(HEEL * Math.sin(a) / TOE);
       const off = o[0] * Math.cos(th) + o[1] * Math.sin(th), sHeel = pl.s + off - HEEL * along;
       pl.h = floor(pl.s + off + ((footFront - footBack) / 2) * along);
-      pl.A = [c[0] + o[0], -floor(sHeel) - SOLE, c[1] + o[1]];
+      // a stair's tread is level, so the foot stands on the tread under its middle; on a slope its heel is down
+      pl.A = [c[0] + o[0], -(grade(pl.s) ? floor(sHeel) : pl.h) - SOLE, c[1] + o[1]];
       pl.psi = psi;
       pl.dir = [fx, fz];
     };
@@ -419,10 +451,10 @@
     // when a foot is flat on the floor: from flat (or landing flat) until its heel comes up
     const phasesOf = pl => {
       const dur = isFinite(pl.t_on) && isFinite(pl.t_off) ? pl.t_off - pl.t_on : pl.durNom, g = pl.g;
-      let tFlat = pl.t_on + g.flat * dur;
+      let tFlat = pl.t_on + g.flat * Math.min(dur, pl.durNom);
       if (g.flat >= 1) tFlat = isFinite(pl.t_off) ? Infinity : pl.t_on + 0.5 * pl.durNom;
       if (!isFinite(pl.t_on)) tFlat = -Infinity;
-      return { dur, tFlat, tHo: pl.t_off - (1 - g.heelOff) * dur };
+      return { dur, tFlat, tHo: pl.t_off - (1 - g.heelOff) * Math.min(dur, pl.durNom) };
     };
     // The body turns only while no foot is flat, so a planted foot pivots on its heel or its ball, whichever is down,
     // and never slides. Its heading follows the path's (midway between the feet at each step) and catches up in each
@@ -452,18 +484,6 @@
       return t >= w[1] ? w[3] : lerp(w[2], w[3], smooth((t - w[0]) / (w[1] - w[0])));
     }
 
-    // the hips along the path: at each contact they are lead x the step behind the foot landing, and at rest between
-    const kx = [], ky = [];
-    ev.forEach((e, i) => {
-      if (!isFinite(e.t)) return;
-      let s = e.sMid;
-      if (e.plant && e.kind !== 'close') s = e.plant.s - e.g.lead * Math.max(0, e.len);
-      else if (e.kind === 'close') s = lerp(ky.length ? ky[ky.length - 1] : s, e.sMid, 0.8);
-      if (ky.length) s = Math.max(s, ky[ky.length - 1]);
-      kx.push(e.t); ky.push(s);
-    });
-    if (!kx.length) { kx.push(start); ky.push(ev[0].sMid); }
-    const pelvis = curve(kx, ky);
     // the floor under the feet, risen to after a foot lands higher and dropped to as a foot lands lower
     const bx = [], by = [];
     ev.forEach(e => {
@@ -533,17 +553,23 @@
       const H0 = hipsAt(t0), H1 = hipsAt(t1), Ht = hipsAt(t);
       const h00 = 2 * u ** 3 - 3 * u * u + 1, h10 = u ** 3 - 2 * u * u + u, h01 = 3 * u * u - 2 * u ** 3, h11 = u ** 3 - u * u;
       const rel = k => h00 * (S0.A[k] - H0.c[k / 2]) + h10 * D * (V0[k] - H0.v[k / 2]) + h01 * (S1.A[k] - H1.c[k / 2]) - h11 * D * H1.v[k / 2];
-      const qy = nx.climb > 0 ? smooth(seg(u, 0.05, 0.6)) : nx.climb < 0 ? smooth(seg(u, 0.35, 0.95)) : quint(u);
+      // a foot climbing a riser goes up before it goes forward, so its toes don't drive into the riser's face
+      const climbs = risers.some(e => e.s > pv.s + TOE * 0.5 && e.s <= nx.s);
+      const qy = climbs ? smooth(seg(u, 0, 0.5)) : nx.climb > 0 ? smooth(seg(u, 0.05, 0.6)) : nx.climb < 0 ? smooth(seg(u, 0.35, 0.95)) : quint(u);
       const bad = g.limp > 0 && nx.foot === g.limpLeg;
       const lift = g.lift * (bad ? 0.3 : 1) * (nx.kind === 'close' ? 0.6 : 1);
-      const A = [Ht.c[0] + rel(0), lerp(S0.A[1], S1.A[1], qy) + D * V0[1] * h10 - lift * hump(u, g.liftAt), Ht.c[1] + rel(2)];
+      const qx = quint(seg(u, 0.2, 0.95));
+      const A = climbs
+        ? [lerp(S0.A[0], S1.A[0], qx), lerp(S0.A[1], S1.A[1], qy) + D * V0[1] * h10 - lift * hump(u, g.liftAt), lerp(S0.A[2], S1.A[2], qx)]
+        : [Ht.c[0] + rel(0), lerp(S0.A[1], S1.A[1], qy) + D * V0[1] * h10 - lift * hump(u, g.liftAt), Ht.c[1] + rel(2)];
       // a march throws the foot out ahead, under a high knee; a stiff leg swings out round the side
       const psi = yaw(t), fw = rot(g.reach * hump(u, 0.55), 0, psi);
       A[0] += fw[0]; A[2] += fw[1];
       if (bad) { const o = rot(0, (nx.foot ? 1 : -1) * 13 * kL * g.limp * Math.sin(PI * u), psi); A[0] += o[0]; A[2] += o[1]; }
       // where it is along the path, for the floor under it, and the ankle kept a sole's depth above that floor
       const dx = S1.A[0] - S0.A[0], dz = S1.A[2] - S0.A[2], k = dx * dx + dz * dz > 1e-6 ? clamp(((A[0] - S0.A[0]) * dx + (A[2] - S0.A[2]) * dz) / (dx * dx + dz * dz), 0, 1) : u;
-      const sAt = lerp(pv.s, nx.s, k), along = Math.cos(psi - path.th(sAt));
+      const sOn = (pl, S) => { const a = path.th(pl.s); return pl.s + (S.A[0] - pl.A[0]) * Math.cos(a) + (S.A[2] - pl.A[2]) * Math.sin(a); };
+      const sAt = lerp(sOn(pv, S0), sOn(nx, S1), k), along = Math.cos(psi - path.th(sAt));
       let need = Math.max(clear(sAt), clear(sAt - HEEL * along)) + SOLE + 0.4 * Math.sin(PI * u);
       // each riser it climbs between the two footholds: the sole carried over its top while the riser is under the
       // foot or just ahead of the toes, eased in after the toe-off
@@ -551,7 +577,7 @@
         if (e.s <= pv.s + TOE * 0.5 || e.s > nx.s) continue;
         const d = (e.s - sAt) * Math.sign(along || 1);
         const w = smooth(seg(d, -HEEL - 7, -HEEL - 1)) * (1 - smooth(seg(d, TOE + 3, TOE + 15)));
-        if (w > 0) need = Math.max(need, lerp(need, e.h + SOLE + 0.8 * Math.sin(PI * u), w * smooth(u / 0.3)));
+        if (w > 0) need = Math.max(need, lerp(need, e.h + SOLE + 0.8 * Math.sin(PI * u), w * smooth(u / 0.18)));
       }
       A[1] = softmin([A[1], -need], 0.4 * Math.sin(PI * u) + 1e-6);
       return { A, phi: null, state: 'swing', u, S0, S1, t0, t1, sAt, along };
@@ -633,9 +659,12 @@
         const ah = -f.A[1], want = 0.6 * Math.sin(PI * f.u);
         const margin = ph => {
           let m = Infinity;
-          for (const a of [0.33, 0.66, 1]) {
-            const x = lerp(-HEEL, TOE * Math.cos(ph), a), y = lerp(0, TOE * Math.sin(ph), a);
-            m = Math.min(m, ah - SOLE + y - clear(f.sAt + x * f.along) - want);
+          const tx = TOE * Math.cos(ph), ty = TOE * Math.sin(ph);
+          for (const a of [0.33, 0.66, 1]) m = Math.min(m, ah - SOLE + ty * a - clear(f.sAt + lerp(-HEEL, tx, a) * f.along) - want);
+          // and right at any stair edge the sole passes over
+          for (const e of drops) {
+            const a = ((e.s - f.sAt) / (f.along || 1) + HEEL) / (tx + HEEL);
+            if (a > 0 && a < 1) m = Math.min(m, ah - SOLE + ty * a - e.h - want);
           }
           return m;
         };

@@ -26,6 +26,12 @@ uv run --project ~/Source/ACE-Step-1.5 --with demucs python -m demucs -n htdemuc
   runs it on its own.
 - A steady grid can be confirmed more tightly by fitting a line to the kick onsets. A median miss of a few
   milliseconds means the bar grid can be trusted from start to end.
+- A live band drifts. Barry White's band ran from 129 to 132 BPM, so no single grid held. Track every beat (librosa
+  on the drums plus bass) into a tempo map (`song/tempo.json`), and drive the film from bars through `barAt(t)` and
+  `timeAt(b)`. A streaming "Edit" that sits on a dead-steady tempo has usually been time-stretched onto a grid, and
+  the user heard it as broken, so use the full original.
+- Past the last tracked beat, extrapolate with the last beat's length. A bar-to-time helper that stops there returns
+  NaN for the fade-out and renders blank frames.
 - For lyrics, transcribe the vocal stem with `mlx_whisper` (`mlx-community/whisper-large-v3-turbo`, word
   timestamps). If it returns only "Thank you.", the vocal has no words, so lip-sync to the sound instead (section 4).
 - For a song in another language, cut the vocal stem into its sung passages. Transcribe each one with a `language`
@@ -117,6 +123,22 @@ ffmpeg -i film/song/edit/song.wav -c:a aac -b:a 256k film/song/song.mp4
 - Ask before showing meat or anything killed to eat. The user's families are vegan.
 - Mix crowds. When people alternate by index, the slice that's on screen can come out all one group, so alternate
   them by their order along the street instead. Fading a background figure must lighten its clothes, not its skin.
+- Theme the middle of a film rather than walking through life milestones. A wedding, a house, a baby and a child
+  leaving read as predictable. The user preferred chapters of the ways two people show love, each in its own place
+  and ending in its own dance: a serenade, a dance lesson, a kite, a photo booth, cooking, shared headphones, a heart
+  in the sand, a planted tree, written words, a gift, an umbrella in the rain, time, a touch.
+- When an instruction could mean "replace" or "come after", ask with options that show exactly what stays and what
+  goes. "Transition from marriage, children, to love languages" meant cut them, and reading it as "after them" kept
+  scenes the user wanted gone.
+- Give the last minute events too. A long slow dance and a walk-off read as "nothing going on". A rewind closed the
+  film well, the two of them growing young while every place they knew redrew behind them in reverse and the year
+  counted back. So did a callback to the opening, the two of them jumping back into the canvas he drew her on.
+- Show where each scene is by sketching its place faint behind the action, like the motion trails, and redraw the
+  place behind continuous dancing rather than turning the page for every scene. Keep page turns for the big changes.
+  Draw the props that name a place firm: a faint beach didn't read until waves, a striped umbrella and a sandcastle
+  were added.
+- The user loves dance scenes with many people. Fill crowds with different steps at once, each dancer one of the
+  era's dances.
 
 ## 4. Characters that act
 
@@ -125,6 +147,12 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
 - **Arms:** solve arms with `reach` from `limbs.js`, which works in 3D. A solver that only works in the picture
   plane folds the elbow out sideways whenever a hand is near the body, which reads as crooked. Draw arms with
   `limbPath`, an upper arm and forearm joined by a rounded elbow, not one curve.
+- **Holds and embraces:** for 3D figures (`body3d.js` in the Barry White film), give a hand in a hold a depth
+  (`z`) and an elbow direction (`pole`), so the arm reaches in the round and the elbow swings out to the side. Even
+  solved well, four interlocking arms read as a tangle at 1080p. Draw slow dances as an embrace instead, her hands on
+  his shoulders and his on her back, with the far arms drawn first so they hide behind the bodies.
+- **Carrying:** a carried figure lying flat across the arms looked stiff. Curl her into the carry, sitting up
+  against him with her knees bent over his arm and her head tipped in. A carry reads best with the carrier facing us.
 - **Draw order:** draw the body without arms, then the head and hair, then the arms. A hand raised to the mouth
   or hat then passes in front. Tilt heads about the base of the neck, not the eyes.
 - **Props:** work out each hand's point after every arm is posed (`handAt`), and draw props there. Drawn at the
@@ -165,6 +193,12 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   facing and side bends land where they should. Partners come from `Dance.couple` with their holds, drawn body first
   and near arm after (`pass`). Pick the move's own view: kicks and walks read in profile, arms out to the side read
   from the front, and a forward knee bend is lost from the front. `docs/dance-moves.md` has every move count by count.
+  Show the best moves big, danced by the leads, one signature move to each chapter, at an amplitude of about 1.2.
+  Cool moves left to the crowd went unnoticed, and the user said every dance looked alike. Dance a profile move side
+  by side, both facing the same way: a running man danced face to face didn't read as one. When the dances come from
+  different decades, date the story so each move lands in its own era. Keep joined hands up through the whole of a
+  spin, because hands dropping halfway read as her touching her face and the user counted one spin, not two. Dance
+  on the spot inside a frame, like a canvas, by zeroing the move's travel.
 - **Staging:** draw things on water back to front by depth. Clip figures just under the rim of whatever they sit
   in. Give standing things ground that contrasts with the sky behind, or they float.
 
@@ -180,6 +214,19 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   `createRadialGradient` and stops the whole render.
 - A figure solved only in the picture plane can't put a hand to its ear. Place the elbow by hand, in front of the
   chest and foreshortened.
+- Add colour to a pencil or charcoal film as light accents on the charcoal colour layer, scene by scene, rather than
+  restyling the whole film. The user dropped a full Schiele restyle after one draft. Make every light source glow a
+  soft light yellow: lamps, hanging globes, the sun, the moon, a few city windows (light blue there) switching with
+  the music. Have each glow flicker on as its scene draws in, then breathe with the bass. Use pastel washes for
+  flowers, bunting and window panes, and the red pencil's own red for reds. Not everything takes colour: the user
+  took it off a guitar, a photo booth's curtain and jars on a shelf.
+- Keep colours light. The charcoal finish thins colour in the paper's tooth, so a deep wash looks grainy.
+- The colour layer sits over everything, so a wash behind a figure tints it. Draw background washes before the
+  figures and have each figure clear the colour layer under its solid shapes.
+- Turn a page by curling it from a corner: the lifted part shows its back with the drawing faint through it, a
+  highlight runs along the curl, and its shadow falls on the page beneath. A flap squashing up toward the binding
+  read as distracting.
+- Draw wind as a few long lines curling into swirls at their ends. Many short streaks read as clutter.
 - `js/beads.js` strings each frame in glass seed beads, like Maasai beadwork. The worked example is
   `~/Source/pixel-films/roots-wormhole`. It needs `js/gl.js`, so render with `shoot.js`. Draw text and study labels
   after `frame()`, or the beads scramble them. Push in with `zoom` and `zc`, never by scaling the strung frame.
@@ -231,6 +278,10 @@ CROP=900:560:510:300 .claude/skills/music-video/crops.sh film/film.json /tmp/pos
 - Crop the middle of every transition, like a swipe between photos or the dissolve at a cut, as well as its ends.
 - When the user asks for "more", "less" or says "too much", render two or three labelled levels side by side, as
   stills and as a short looping clip, and let them pick. Don't guess a single value.
+- For a look the user is unsure of, render labelled options: a sheet of each at three moments, or a 2×2 clip when
+  it moves. Switch each option with a tiny script that sets `self.X` before `film.js` in a copy of `film.json`. The
+  user picked quickly from sheets for a night sky, a clock face and a rewind effect. This `ffmpeg` has no `drawtext`
+  filter, so label tiles with `@napi-rs/canvas`.
 - Show options at the size the film shows them, and over the film's own background. A gap between two arms that
   read clearly in a big study looked like one arm at film size, and the user rejected two values chosen from studies
   before picking one from a sheet at film size.
@@ -240,11 +291,16 @@ CROP=900:560:510:300 .claude/skills/music-video/crops.sh film/film.json /tmp/pos
 - Push in by laying the shot out again closer, not by scaling up the finished picture. Scaling a 1080p frame up
   smeared its beads into streaks, and the user couldn't read the aging face it was pushing in on.
 - Light characters in night shots with a key light in front of them, or they read as silhouettes.
+- Hold the camera wide until an action and its red pencil mark have finished. A close-up that began mid-spin cropped
+  that spin's ring off the frame. Give every close-up an obvious subject: a cut to their feet left the user unsure
+  what it was for. In a big crowd scene, push in on the leads for a while, then pull back to the room for a reveal.
 - Hold each story beat, like a sign or a reveal, for at least a second and a half.
 - Keep flashes and sparkles subtle. Bright white blocks and strobing lines read as noise.
 - Things that fall off a moving character keep its speed until they land.
 - When the user says it feels less smooth, count repeated frames and single-frame jolts against the previous
   render before changing anything. If they match, the cause is timing, not the render.
+- When the user says something feels faster, compare the frame count and each scene's start time with the
+  previous draft before changing anything. They matched, and nothing in the timing had changed.
 
 ## 6. Render and deliver
 
@@ -262,6 +318,8 @@ python3 player/build.py film/film.json && node js/pix.js check film/dist/film.ht
 - Every render is a numbered draft. `pix video` and `shoot.js video` write the next free `film-vN.mp4` beside
   the `--out` name and never overwrite one. Play and hand over the path the render prints, and tell the user
   which version it is and what changed since the last one.
+- When a render is stopped to restart it with a change, delete its partial `-vN.mp4` so the next one reuses the
+  number.
 - Before changing a film after a draft, copy all its source files to `versions/vN/`, named for the draft they made.
   When the user asks to undo something ("change the land back"), diff against the draft they liked and restore
   exactly that, rather than rewriting it from memory.

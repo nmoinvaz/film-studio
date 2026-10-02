@@ -16,6 +16,7 @@ film-studio/
 │   ├── three-pixel.js   three.js bridge: a pixel pane, shards along the cracks, a pixelate/palette pass
 │   ├── limbs.js         drawn figures: arms solved in 3D, jointed arm outlines, hand points, aiming at mouths
 │   ├── hands.js         drawn figures: slender hands posed relaxed, open, point, fist, hold or pinch
+│   ├── face2d.js        drawn figures: heads modelled in the round, so the features keep their anatomy as they turn
 │   ├── people.js        drawn figures: jointed charcoal figures in profile, posed by joint angles or hand targets
 │   ├── body3d.js        drawn figures: People's skeleton built in the round and drawn from any side, clothes and all
 │   ├── walk.js          drawn figures: walks and runs on planted feet, routes with starts, stops, turns and stairs
@@ -188,6 +189,11 @@ These are for canvas-drawn films with painted figures rather than pixel sprites.
 - **`limbPath(shoulder, pose)`** outlines the arm as an upper arm and forearm joined by a rounded elbow. **`handAt`** gives the grip point and the hand's angle, so props are drawn in the hand.
 - **`bring`** aims what the hand holds, such as a grape at the fingertips, at a point like a mouth from **`mouthOf`**. **`arcLerp`** moves a hand between poses round the outside of its shoulder, never across the face.
 - **`Hands.create(env, { skin }).hand(g, x, y, scale, angle, flip, pose)`** draws a slender hand as `relaxed`, `open`, `point`, `fist`, `hold` or `pinch`. Flip the hands on one side of the body so they aren't both the same hand.
+
+### face2d.js: faces that turn
+For flat figures lit as solids (see `Paint.flat`). The head is a small model in the round: level slices with the brow ridge, nose, cheekbones, lips and chin raised on its front, and the features laid on that surface as curves. Turned and projected, the far eye narrows, the nose crosses the far cheek and the mouth foreshortens of its own accord.
+- **`Face2D.create(env)`** returns **`head(layers, look, face, { yaw, s, id, z, prop, neck, light })`** and **`hair(layers, look, 'short' | 'bun', { yaw, s, id, z, prop })`**. `yaw` is in degrees: 90 shows the right side facing +x, 45 is three-quarter, 0 faces the viewer. `layers` holds `{ alb, dat, loose, prims, headTo }` already placed in the head's frame (ear at the origin, x toward the face, centimetres). `head` returns where the eye, far eye, mouth, nose and chin are.
+- `face` takes `blink`, `wide`, `browUp`, `browDown`, `sad`, `smile`, `frown` and `open` from 0 to 1, and `lookDown` and `lookSide` from -1 to 1. **`PROPS`** holds a person's proportions (eye, lips, nose, ear, jaw, chin, brow, lashes and more), 1 for an average man.
 
 ### people.js and body3d.js: the figures the movement modules pose
 The movement modules below give poses in these figures' terms, and these draw them in charcoal. Load `charcoal.js`, `people.js` and `body3d.js` in that order, before the modules. `examples/movement` shows every module drawn this way. A man who walks in, stops and waves is this much:

@@ -11,7 +11,8 @@
 //
 //   const P = Handle.pick({ prop: 'crate', from: 'floor', start: 0, end: 4 });   // a heavy crate: a squat
 //   const F = P.at(t);
-//   // F.pose goes to the figure; F.prop is { kind, at: [x, y, z], angle, ...sizes } to draw the prop at;
+//   // F.pose goes to the figure; F.prop is { kind, at: [x, y, z], angle, roll, ...sizes } to draw the prop at
+//   // (Handle.world(F.prop, q) places a point q of the prop's own frame);
 //   // F.hands are [far, near], each { shape, grip: [x, y, z] or null, palm } with the hand's shape
 //   B3.draw(g, look, F.pose, x, y, s, yaw, { pass: 'body' }); drawProp(F.prop); B3.draw(..., { pass: 'front' });
 //
@@ -28,21 +29,30 @@
 //   Handle.carry(base, kind, o)   an overlay: changes the arms and lean of any base pose (People.stand, People.walk
 //     or another module's pose) to carry a prop. kind is 'front' (a box in both arms, leaning back against it),
 //     'side' (a bucket or bag hanging in one hand, the body leaning away and the free arm out), 'shoulder' (a sack on
-//     the far shoulder), 'head' (a basket or water pot on the head, steadied by the far hand, or o.hands: 0 for none)
-//     or 'cradle' (a baby across the arms). o: { body, prop, heavy, hand, hands, swing }
+//     the far shoulder behind the head, held by the far hand, or both with o.hands: 2), 'head' (a basket or water
+//     pot on the head, steadied by the far hand, or o.hands: 0 for none) or 'cradle' (a baby across the arms, its head
+//     in the crook of the far elbow). o: { body, prop, heavy, hand, hands }. It leaves the legs alone, so the base's
+//     feet stay where its own module put them.
 //   Handle.push(t, o), Handle.pull(t, o)   pushing a cart or a heavy door, pulling a rope or a handcart, as a stride
 //     cycle (t in strides of two steps) with planted feet, the lean into it, the arms locked or bent and the back
-//     leg driving. o: { body, kind, heavy, step }. The frame's travel is how far the figure has gone.
+//     leg driving. o: { body, kind, heavy, step }. The frame's travel is how far the figure has gone. A door swings
+//     away on its hinge as the hands go forward with it; past about 45 degrees the hands come off and the figure
+//     straightens and walks through, so a door push runs about a stride and a half.
 //   Handle.stand(o)   a standing frame with the feet planted, to carry on.
 //   Handle.check(src, o)   how far each hand misses its grip point on the prop, and how far the feet slide, sink
 //     or hover, over a plan, a list of frames or a function of t, in units.
 //   Handle.project(p, yaw, elev)   a point in figure units seen as Body3D draws it, for drawing props in the round.
+//   Handle.world(prop, q), Handle.outline(prop), Handle.joints(frame), Handle.PROPS, Handle.BODY   helpers and tables.
 //
 // A frame is { phase, u, pose, hands: [far, near], prop, planted: [far, near], travel, layer, body }. Hand shapes are
 // 'relaxed', 'open', 'hold', 'fist' and 'pinch', as js/hands.js draws them. layer says where to draw the prop for a
 // figure facing right: 'back' before the figure, 'between' after Body3D's 'body' pass and before its 'front' pass
 // (the far arm behind the prop, the near arm over it), 'front' after the figure. grip is where the hand holds the
 // prop, palm how far past the wrist along the hand that is (Body3D draws the hand 1 to 10 past the wrist).
+//
+// pose.side is a lean to the figure's own right (+), drawn by rolling the whole figure about its feet as Dance.place
+// does (roll = -side * sin(yaw)). Draw the prop inside that same roll. A prop hanging from one hand carries the
+// opposite roll in prop.roll, so it still hangs plumb.
 //
 // Body3D's hand can't bend at the wrist, so it points along the forearm: a palm flat on a door shows as the fingers
 // against it. People draws arms in the profile plane, so a hand target with a depth (z) reaches the same wrist in
@@ -99,7 +109,14 @@
     baby: { kind: 'baby', l: 44, r: 8, heavy: 0.2, carry: 'cradle' },
     cup: { kind: 'cup', r: 3.5, h: 9, heavy: 0, carry: 'hand' },
   };
-  const propOf = p => (typeof p === 'string' ? Object.assign({ name: p }, PROPS[p]) : Object.assign({}, PROPS[p && (p.name || p.kind)] || PROPS.box, p || {}));
+  // A preset is sized for a man and scales with the figure (a child's box is a child's size); sizes given in the
+  // prop object are kept as they are.
+  const SIZES = ['w', 'd', 'h', 'r', 'l', 'bail', 'strap'];
+  function propOf(p, B) {
+    const k = B ? sizeOf(B) : 1, base = PROPS[typeof p === 'string' ? p : p && (p.name || p.kind)] || PROPS.box, out = Object.assign({ name: typeof p === 'string' ? p : base.name }, base);
+    for (const n of SIZES) if (out[n] != null) out[n] *= k;
+    return typeof p === 'string' ? out : Object.assign(out, p || {});
+  }
   const ONE = { bucket: 1, bag: 1, cup: 1 };
   const SOLID = { box: 1, bucket: 1, bag: 1, basket: 1, pot: 1, sack: 1, baby: 1, cup: 1 };
   // a prop's outline in its own frame (x along it, y down), for the floor and the knees; standing props have their
@@ -131,9 +148,10 @@
       case 'bag': return one([0, -(P.h + P.strap), 0], hand);
       case 'cup': return one([0, -P.h * 0.55, 0], hand);
       case 'sack':
-        // hugged round its upper middle as it stands on end; on the shoulder, held by its front end
+        // hugged round its upper middle as it stands on end; on the far shoulder, held by its front end with the far
+        // hand (and the near one across the chest only when asked for two)
         if (phase === 'lift') return [-1, 1].map(s => [P.l * 0.14, 0, s * (P.r + PAD)]);
-        return o.hands === 1 ? [null, [P.l * 0.36, -P.r - 1, 0]] : [[P.l * 0.4, P.r + 1, 0], [P.l * 0.3, -P.r - 1, 0]];
+        return o.hands === 2 ? [[P.l * 0.4, P.r + 1, 0], [P.l * 0.3, -P.r - 1, 0]] : [[P.l * 0.38, P.r * 0.6, -P.r * 0.3], null];
       case 'basket': case 'pot': {
         const side = [-1, 1].map(s => [0, -P.h * 0.5, s * (P.r + PAD)]);
         if (phase === 'lift') return side;
@@ -143,7 +161,7 @@
       case 'baby':
         // lying across in front, the head to the far side: scooped with a hand under the shoulders and one under the
         // bottom, then cradled with the head in the crook of the far elbow
-        if (phase === 'lift') return [[0, P.r + PAD, -P.l * 0.28], [0, P.r + PAD, P.l * 0.2]];
+        if (phase === 'lift') return [[0, P.r * 0.55, -P.l * 0.28], [0, P.r * 0.55, P.l * 0.2]];
         return [[0, P.r + 2, P.l * 0.14], [P.r * 0.3, P.r + 2, -P.l * 0.06]];
     }
     return [null, null];
@@ -358,8 +376,8 @@
     return { at: [p[0], p[1], 0], angle: lean * 0.8 };
   }
   function carry(base, kind, o = {}) {
-    const B = bodyOf(o.body), P = propOf(o.prop || DEFAULT_PROP[kind]), heavy = clamp(o.heavy ?? P.heavy, 0, 1);
-    const hand = o.hand ?? 1, hands = o.hands ?? (kind === 'head' ? 1 : kind === 'side' || kind === 'hand' ? 1 : 2);
+    const B = bodyOf(o.body), P = propOf(o.prop || DEFAULT_PROP[kind], B), heavy = clamp(o.heavy ?? P.heavy, 0, 1);
+    const hand = o.hand ?? 1, hands = o.hands ?? (kind === 'head' || kind === 'shoulder' || kind === 'side' || kind === 'hand' ? 1 : 2);
     const lean = carryLean(kind, heavy, hand), pose = Object.assign({}, base);
     pose.arms = base.arms.slice();
     pose.armOut = (base.armOut || [0, 0]).slice();
@@ -367,7 +385,7 @@
     if (lean.upright) pose.tilt = 0;
     if (kind === 'cradle') { pose.tilt = 0.3; pose.face = 'glad'; }
     pose.side = (base.side || 0) + lean.side;
-    const T = trunk(B, pose), out = { pose, prop: null, hands: [{ shape: 'relaxed', grip: null, palm: PALM }, { shape: 'relaxed', grip: null, palm: PALM }], layer: 'between', body: B.name };
+    const T = trunk(B, pose), out = { phase: 'carry', u: 0, pose, prop: null, hands: [{ shape: 'relaxed', grip: null, palm: PALM }, { shape: 'relaxed', grip: null, palm: PALM }], planted: o.planted || [true, true], travel: 0, layer: 'between', body: B.name };
     if (kind === 'side' || kind === 'hand') {
       // the carrying arm hangs nearly still, out a little to clear the leg; the prop hangs plumb from the hand
       const i = hand, j = 1 - i, sw = Array.isArray(base.arms[i]) ? base.arms[i][0] * 0.2 : 0;
@@ -391,7 +409,13 @@
     }
     const pl = carryPlace(kind, B, T, P, { heavy, pad: o.pad });
     out.prop = Object.assign({}, P, pl);
-    const grips = gripsOf(P, 'carry', { hand, hands });
+    const grips = gripsOf(P, 'carry', { hand, hands }), palm0 = palmOf(P), Lh = (B.up + B.fore) * 0.97 + palm0 * 0.9;
+    if (kind === 'head') grips.forEach((g, i) => {
+      // a short arm steadies the pot lower down its side
+      if (!g) return;
+      for (let n = 0; n < 12 && len(sub(world(out.prop, g), T.shoulders[i])) > Lh; n++) g[1] += P.h * 0.08;
+    });
+    else out.prop.at = add(out.prop.at, inReach(B, T, out.prop, grips, palm0));
     grips.forEach((g, i) => {
       if (!g) return;
       const sg = i ? 1 : -1, G = world(out.prop, g), palm = palmOf(P);
@@ -461,7 +485,8 @@
   }
 
   // ---------- picking up and putting down ----------
-  const SURF = { floor: 0, table: -74, shelf: -172 };
+  // surface heights for a man; they scale with the figure unless top is given
+  const SURF = { floor: 0, table: -74, shelf: -180 };
   // How the body goes down for it. Each style is a cost over the lean, the hip's drop (scaled to the body) and the
   // heels raised onto the toes (phi): a hinge spends lean before knees, a squat knees before lean (its back
   // straight and fairly upright, the head up), a reach to a table leans a little, and a reach up rises onto the toes.
@@ -470,7 +495,7 @@
     hinge: { lean: [0.2, 1.4], drop: [4, 46], phi: [0, 0], cost: (l, d) => 8 * l + d + 40 * max(0, l - 1.25) ** 2, tilt: l => -0.15 - 0.15 * l },
     squat: { lean: [0.3, 1.15], drop: [20, 62], phi: [0, 0], cost: (l, d) => 40 * (l - 0.7) ** 2 + 0.03 * (d - 44) ** 2, tilt: l => -0.55 * l },
     reach: { lean: [0, 1.1], drop: [1, 20], phi: [0, 0], cost: (l, d) => 10 * l + 2 * d, tilt: l => 0.1 * l },
-    up: { lean: [-0.06, 0.3], drop: [0, 0], phi: [0, 0.6], cost: (l, d, f) => f + 1.5 * abs(l), tilt: () => -0.4 },
+    up: { lean: [-0.06, 0.45], drop: [0, 0], phi: [0.2, 0.7], cost: (l, d, f) => f + 5 * abs(l), tilt: () => -0.4 },
   };
   const GRID = {};
   function gridOf(name) {
@@ -511,10 +536,10 @@
   }
 
   function plan(o, putting) {
-    const B = bodyOf(o.body), P = propOf(o.prop), heavy = clamp(o.heavy ?? P.heavy, 0, 1);
+    const B = bodyOf(o.body), P = propOf(o.prop, B), heavy = clamp(o.heavy ?? P.heavy, 0, 1);
     const kind = o.carry || P.carry, hand = o.hand ?? 1, hands = o.hands ?? (ONE[P.kind] ? 1 : 2);
-    const surf = (putting ? o.onto : o.from) || 'floor', top = o.top ?? SURF[surf], xs = o.feet || [-6, 5], toe = max(...xs) + TOE;
-    const palm = palmOf(P), copt = { hand, hands: kind === 'head' ? (o.carryHands ?? 1) : hands };
+    const surf = (putting ? o.onto : o.from) || 'floor', top = o.top ?? SURF[surf] * sizeOf(B), xs = o.feet || [-6, 5], toe = max(...xs) + TOE;
+    const palm = palmOf(P), copt = { hand, hands: kind === 'head' || kind === 'shoulder' ? (o.carryHands ?? 1) : hands };
     // the end of a pick (the start of a put): standing with it in its carry
     const E = carryStand(B, xs, kind, P, heavy, copt);
     // where it rests, and the front edge of the table or shelf under it
@@ -649,6 +674,7 @@
           const rel = polar(relMid, sub(carryP.at.slice(0, 2), Tend.neck), ease(u, 0, 0.75), P.kind === 'sack' ? 6 : 12);
           prop = Object.assign({}, P, { at: [T.neck[0] + rel[0], T.neck[1] + rel[1], lerp(mid.at[2], carryP.at[2], ease(u, 0, 0.4))], angle: lerp(mid.angle, carryP.angle, ease(u, 0.1, 0.8)) });
           prop.at[0] += clearBody(B, T, prop)[0];
+          prop.at = add(prop.at, inReach(B, T, prop, liftG.map((g, i) => (g && gripsOf(P, 'carry', copt)[i] ? mix(g, gripsOf(P, 'carry', copt)[i], ease(u, 0.55, 0.95)) : g)), palm));
         } else prop = Object.assign({}, carryP, { at: add(carryP.at, [0, 2 * heavy * sin(PI * u), 0]) });
         Object.assign(out, { phase: 'settle', u });
       }

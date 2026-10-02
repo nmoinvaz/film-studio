@@ -127,9 +127,9 @@ void main() {
 
   // ---------- pen and ink ----------
   const HATCH = DRAW + `
-// a layer of hatching that comes in as the tone climbs from lo to hi: its strokes start as thin broken dashes and
-// thicken and join up, each dash drawn once the tone passes its own threshold, so a smooth gradient deepens
-// smoothly with no seam where a layer begins
+// a layer of hatching that comes in as the tone climbs from lo to hi. Each stroke has its own threshold, so the
+// strokes join one by one at staggered ends, and they thicken as the tone deepens, so a smooth gradient deepens
+// smoothly with no seam where a layer begins.
 float layer(vec2 p, float s, float a, float w, float v, float lo, float hi) {
   float u = smoothstep(lo, hi, v);
   vec2 q = rot2(p, -a) / k;
@@ -137,8 +137,8 @@ float layer(vec2 p, float s, float a, float w, float v, float lo, float hi) {
   q.y += (noise(vec2(q.x * .015 + jit * 3.1, n * 3.7)) - .5) * s * .3;
   float d = abs(fract(q.y / s) - .5) * s, aa = .6 / k, ww = w * mix(.5, 1., u);
   float line = 1. - smoothstep(ww * .5 - aa, ww * .5 + aa, d);
-  float dash = noise(vec2(q.x * .045 + n * 11.3, n * 1.7)) * .8 + h21(vec2(n, floor(q.x * .25))) * .2;
-  return line * step(dash, u * 1.15 - .08);
+  float th = .8 * h21(vec2(n, a * 7.)) + .2 * noise(vec2(q.x * .03 + n * 11.3, n * 1.7));
+  return line * smoothstep(th - .03, th + .03, u * 1.1 - .05);
 }
 void main() {
   vec2 p = px(), w = wobble(p, 1.5);
@@ -190,22 +190,28 @@ void main() {
   });
 
   // ---------- line art ----------
-  // One weight of line wherever the colour changes, and nothing else. The line sits on the darker side of each edge,
-  // so a thin dark stripe draws as one line rather than two, and where lines crowd, as in a ploughed field, they
-  // thin and lighten so the ground reads as a few light strokes.
+  // One weight of line wherever the colour changes, and nothing else. Of two edges a few px apart, as on a thin
+  // stripe, only one is drawn, so a stripe reads as one line rather than two. Where lines still crowd, as in a
+  // ploughed field, they lighten and break, so the ground reads as a few light strokes.
   const LINEART = DRAW + `
-float lineAt(vec2 q) {
-  float e = smoothstep(.06, .13, edges(q, 2. * k));
-  float side = smoothstep(-.004, .004, value(blur(q, 3. * k)) - value(S(q)));
-  return e * side;
-}
+float edgeAt(vec2 q) { return smoothstep(.06, .13, edges(q, 1.5 * k)); }
 void main() {
   vec2 p = px(), q = p + wobble(p, 1.);
-  float ln = lineAt(q);
-  float crowd = 0.;
-  for (int i = 0; i < 8; i++) { float a = float(i) * .785398 + .2; crowd += lineAt(q + vec2(cos(a), sin(a)) * 7. * k); }
-  crowd = smoothstep(.3, .6, crowd / 8.);
-  ln *= mix(1., .4, crowd) * mix(1., step(.35, noise(q / k * vec2(.06, .6))), crowd * .6);
+  float ln = edgeAt(q);
+  if (ln > 0.) {
+    // the normal across the edge, toward its darker side; the edge facing down the page is the one kept
+    vec2 gr = grad(q, 2. * k);
+    vec2 n = dot(gr, gr) > 1e-8 ? -normalize(gr) : vec2(0., 1.);
+    float pair = 0., crowd = 0.;
+    for (int i = 0; i < 4; i++) {
+      float d = (4.5 + 2. * float(i)) * k, e = max(edgeAt(q + n * d), edgeAt(q - n * d));
+      pair = max(pair, e);
+      crowd += e;
+    }
+    if (dot(n, normalize(vec2(.37, 1.))) < 0.) ln *= 1. - pair;
+    crowd = smoothstep(1.5, 3., crowd + max(edgeAt(q + n * 13. * k), edgeAt(q - n * 13. * k)));
+    ln *= mix(1., .45 * step(.4, noise(q / k * vec2(.05, .5))), crowd);
+  }
   ln = max(ln, smoothstep(.3, .6, subjectEdge(q, 1.5 * k)));
   vec3 sheet = mix(vec3(.935, .92, .885), vec3(.97, .96, .935), paper(p, 1.3));
   o = vec4(mix(sheet, vec3(.17, .16, .15), ln), 1.);

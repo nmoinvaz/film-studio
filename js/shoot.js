@@ -118,7 +118,7 @@ ${scripts}
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
-  page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning' || process.env.SHOOT_LOG) console.error('[page]', m.text()); });
+  page.on('console', m => { if (m.type() === 'error' || m.type() === 'warn' || process.env.SHOOT_LOG) console.error('[page]', m.text()); });
   await page.setViewport({ width: W, height: H });
   await page.goto('file://' + pagePath);
   await page.waitForFunction('window.ready === true', { timeout: 120000 }).catch(() => {});

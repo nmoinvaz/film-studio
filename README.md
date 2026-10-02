@@ -31,7 +31,7 @@ film-studio/
 │   ├── dance.js         fifty dance moves as keyed body elements on the beat, solo or with a partner in hold
 │   ├── charcoal.js      drawn films: charcoal on toothy paper, smudged tone, pressure strokes, the eraser
 │   ├── beads.js         drawn films: strung in glass seed beads, like Maasai beadwork, with a scene light and relief
-│   ├── paint.js         three.js films painted in oil: brushstrokes anchored to surfaces over a Kuwahara underpainting
+│   ├── paint.js         films painted in oil: three.js scenes, or flat drawings lit as solids, in layered brushstrokes
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
 │   ├── restyle.js       one flat scene rendered in many styles: post shaders, figure paints, backdrops, dressing
 │   ├── restyle/         the styles by family: print, design, comics, painting, modern, masters, drawing, ancient,
@@ -341,11 +341,14 @@ For films that look strung in glass seed beads, like Maasai beadwork. Draw each 
 - **Fills:** **`edges(g, path, colours)`** outlines a shape in rows of beads, and **`rows(...)`** lays a pattern on the bead grid.
 - **`paint`** fills a figure's parts in beads, with skin strung in browns, stone in white and silver, and a crescent of shadow on each form. **`maskPaint`** draws a figure solid onto the relief mask.
 
-### paint.js: three.js films painted in oil
+### paint.js: films painted in oil
 For three.js films that look painted in oil, with a warm key on a dark ground, strokes that follow the forms, flecks of broken colour and dry-brush edges that flick into the dark. Renders with `shoot.js`. The worked example is the Focus study in `~/Source/pixel-films/focus`.
 - **`Paint.create(THREE, renderer, W, H)`** sets up the passes. **`addStrokes(scene)`** scatters stroke anchors over every mesh once, after the scene is built. A mesh's `userData.stroke` sets its stroke width in metres, `userData.calm` how much its strokes vary in colour, and `userData.noStrokes` skips it. Mark glows and beams `userData.noPos` to keep them out of the depth pass.
 - **`render(scene, camera, look)`** paints the frame to the renderer's canvas. `look` takes one of **`Paint.LOOKS`** (`oil`, `brushed`, `loose`, or `raw` for the plain render), plus `focus`, a point kept in detail while the rest loosens, `exposure`, and an `overlay` scene drawn over the painting, like specks of dust.
 - Strokes ride on their surfaces, so they move with things rather than swimming over them. Neighbouring strokes share a mix of paint, so colour varies in patches rather than confetti.
+- **`Paint.flat(THREE, renderer, W, H)`** paints a 2D canvas drawing instead, rendered with `shoot.js`. **`render(canvas, mask, look)`** takes the drawing and a mask whose black areas stay crisp. The worked example is the Focus film (`film2d.js`).
+- With `look.lit`, the canvas is the colour of each thing (albedo) and the mask a data canvas: red the object's number (255 for unlit things such as a bulb or the sky), green its shine and blue a skin flag. `lit.prims` lists each object's solids as capsules and spheres (`{ a, b, r0, r1, z, id, k }`, `k` blending them into one form), from which the surface is built and lit by a `lamp` with marched shadows, up to three more `lamps` without, a `moon`, `ambient` and `fill`. `warmEdge`, `coolShadow`, `shadowFade` and `loseEdges` shape the light the way a painter does: a red edge where skin turns from the light, olive and teal cloth shadows, shadows fading with distance, edges lost into the dark. `debug` 1 to 5 shows the heights, normals, shadow, objects and depth.
+- `look.layered` lays strokes in three sizes, coarse to fine: broad soft strokes over big loose masses, medium ones on the forms and small ones only at detail and the `focus`. `look.loose` takes a canvas whose red says how loosely each area is painted, 0 for crisp features with no strokes at all. Strokes never paint over anything nearer than where they start, and on a body they follow its rounded form.
 
 ### gl.js: shaders in a 2D-canvas film
 **`Gl.create(env, w, h)`** makes a WebGL2 canvas for full-screen fragment shaders: skies, water, tunnels and post passes that a 2D canvas can't draw. **`program(source)`** compiles a shader that starts with **`Gl.LIB`** (the uniforms `res` and `t`, the output `o`, noise, fbm, a cosine palette, hue rotation and sRGB conversions). **`draw(program, uniforms)`** renders it and returns the canvas to `drawImage` into the film. A uniform given a canvas binds it as a texture. Films that use it render with `shoot.js`.

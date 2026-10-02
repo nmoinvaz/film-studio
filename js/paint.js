@@ -143,7 +143,7 @@
     uniform vec2 res; uniform vec2 aspect; uniform float pxScale; uniform vec2 focusUv; uniform float focusDepth;
     uniform float size; uniform float ratio; uniform float jitterV; uniform float jitterH; uniform float fleck;
     uniform float keep; uniform float shrink; uniform float angle; uniform float minPx;
-    varying vec2 vQ; varying vec3 vCol; varying vec4 vRnd; varying float vWid;
+    varying vec2 vQ; varying vec3 vCol; varying vec4 vRnd; varying float vWid; varying float vH;
     #include <skinning_pars_vertex>
     ${FLOW}
     ${AWAY}
@@ -156,7 +156,7 @@
       return vec3(0.55, 0.62, 0.85);
     }
     void main() {
-      vRnd = aRnd; vQ = position.xy;
+      vRnd = aRnd; vQ = position.xy; vH = 0.0;
       // an anchor on a skinned mesh moves with the bones that move the vertex it sits on
       vec4 ap = vec4(aPos, 1.0); vec3 an = aNrm;
       #ifdef USE_SKINNING
@@ -224,17 +224,20 @@
     }`;
 
   const STROKE_FRAG = `
-    uniform float dry; varying vec2 vQ; varying vec3 vCol; varying vec4 vRnd; varying float vWid;
+    uniform float dry; uniform float softBig; uniform float useH; uniform sampler2D tH; uniform vec2 resF;
+    varying vec2 vQ; varying vec3 vCol; varying vec4 vRnd; varying float vWid; varying float vH;
     float h11(float x) { return fract(sin(x * 127.1 + 311.7) * 43758.5453); }
     float n1(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h11(i), h11(i + 1.0), f); }
     void main() {
+      // a stroke never paints over something nearer than the surface it started on
+      if (useH > 0.5 && texture2D(tH, gl_FragCoord.xy / resF).r > vH + 2.5) discard;
       float u = vQ.x * 0.5 + 0.5, v = vQ.y, s = vRnd.x * 97.0;
       // a rounded head, a body whose edges wobble, and a tail that thins
       float w = (0.72 + 0.28 * n1(u * 4.0 + s)) * smoothstep(0.0, 0.14, u) * (1.0 - 0.55 * smoothstep(0.55, 1.0, u));
       if (abs(v) > w) discard;
       // bristle streaks, with gaps opening toward the tail where the brush runs dry
       // small strokes are laid smooth, since bristles and dry gaps only read on a stroke big enough to show them
-      float big = smoothstep(8.0, 22.0, vWid);
+      float big = smoothstep(8.0, 22.0, vWid) * (1.0 - softBig * 0.75 * smoothstep(30.0, 60.0, vWid));
       float br = mix(0.5, 0.6 * n1(v * 7.0 + s) + 0.4 * n1(v * 19.0 + s * 1.7), big);
       if (br < dry * big * smoothstep(0.35, 1.0, u) - 0.05) discard;
       // the head carries the most paint, and a ridge of it builds along each edge
@@ -245,9 +248,14 @@
 
   // the finish adds a canvas weave, deep blue-brown blacks and a soft vignette
   const FINISH = `
-    uniform sampler2D tSrc; uniform vec2 res; uniform vec2 aspect; varying vec2 vUv;
+    uniform sampler2D tSrc; uniform vec2 res; uniform vec2 aspect; uniform float contrast; uniform float saturation; varying vec2 vUv;
     void main() {
       vec3 c = texture2D(tSrc, vUv).rgb;
+      if (contrast != 1.0 || saturation != 1.0) {
+        float l = dot(c, vec3(0.299, 0.587, 0.114));
+        c = mix(vec3(l), c, saturation);
+        c = clamp(0.5 + (c - 0.5) * contrast, 0.0, 1.0);
+      }
       vec2 p = vUv * res;
       c *= 0.985 + 0.03 * (sin(p.x * 1.9) * sin(p.y * 1.9) * 0.5 + 0.5);
       c = mix(vec3(0.05, 0.045, 0.06), vec3(1.0), c);
@@ -292,7 +300,7 @@
         focusUv, focusDepth, focusR, rMin: { value: 4 }, rMax: { value: 10 }, hardness: { value: 8 }, sharp: { value: 8 },
       }),
       copy: mat(COPY, { tSrc: { value: kw.texture } }),
-      finish: mat(FINISH, { tSrc: { value: canvasRT.texture }, res: { value: res }, aspect: { value: aspect } }),
+      finish: mat(FINISH, { tSrc: { value: canvasRT.texture }, res: { value: res }, aspect: { value: aspect }, contrast: { value: 1 }, saturation: { value: 1 } }),
     };
     const strokeU = {
       tColor: { value: kw.texture }, tTensor: { value: ta.texture }, tPos: { value: pos.texture }, res: { value: res }, aspect: { value: aspect },
@@ -455,5 +463,351 @@
     return { render, addStrokes, LOOKS };
   }
 
-  return { create, LOOKS };
+  // ---------- flat: painting a drawn 2D frame ----------
+  // Strokes for a flat frame sit on a jittered grid on the screen, re-laid for every drawing (`seed`), so the paint
+  // boils a little from one drawing to the next as in painted animation. A mask, painted alongside the frame, keeps
+  // strokes off what should stay smooth (skin): red 1 lays no strokes there.
+  const FLAT_VERT = `
+    attribute vec2 aUv; attribute vec4 aRnd;
+    uniform sampler2D tColor; uniform sampler2D tTensor; uniform sampler2D tMask; uniform sampler2D tLoose; uniform float hasLoose;
+    uniform vec2 res; uniform vec2 aspect; uniform vec2 focusUv; uniform float focusR; uniform vec2 cell; uniform float seed;
+    uniform float size; uniform float ratio; uniform float jitterV; uniform float jitterH; uniform float fleck;
+    uniform float shrink; uniform float angle; uniform float minPx; uniform float maskBlue; uniform float level; uniform float sizeK; uniform float layered;
+    uniform sampler2D tH; uniform float useH; uniform float kpxF;
+    varying vec2 vQ; varying vec3 vCol; varying vec4 vRnd; varying float vWid; varying float vH;
+    ${FLOW}
+    ${NOISE}
+    float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    vec3 accent(float r) {
+      if (r < 0.22) return vec3(0.31, 0.64, 0.65);
+      if (r < 0.44) return vec3(0.89, 0.45, 0.36);
+      if (r < 0.66) return vec3(0.85, 0.66, 0.27);
+      if (r < 0.83) return vec3(0.95, 0.89, 0.63);
+      return vec3(0.55, 0.62, 0.85);
+    }
+    void main() {
+      vRnd = aRnd; vQ = position.xy; vH = 0.0;
+      vec2 uv = aUv + (vec2(h21(aRnd.xy + seed), h21(aRnd.zw + seed * 1.7)) - 0.5) * cell;
+      vec4 mk = texture2D(tMask, uv);
+      float mask = maskBlue > 0.5 ? mk.b : mk.r;
+      if ((maskBlue < 0.5 && mask > 0.5) || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+      if (hasLoose > 0.5 && texture2D(tLoose, uv).r < 0.03) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+      float away = clamp(smoothstep(0.11 * focusR, focusR, length((uv - focusUv) * aspect)), 0.0, 1.0);
+      if (useH > 0.5) vH = texture2D(tH, uv).r;
+      vec3 tg = texture2D(tTensor, uv).xyz;
+      float detail = sqrt(max(tg.x + tg.y, 0.0)) * 12.0;
+      float A; vec2 t = flowOf(texture2D(tTensor, uv).xyz, A);
+      // where nothing in the picture sets a direction, broad strokes sweep the same way, bending slowly across the frame
+      float wob = layered > 0.5 ? -0.55 + (vnoise(vec3(uv * 2.5, 4.0)) - 0.5) * 0.9 : (vnoise(vec3(uv * 9.0, 2.0)) - 0.5) * 1.2;
+      vec2 sd = mat2(cos(wob), sin(wob), -sin(wob), cos(wob)) * vec2(1.0, 0.0);
+      if (useH > 0.5 && layered > 0.5) {
+        vec2 e = 2.0 / res;
+        float h0 = texture2D(tH, uv).r, hx = texture2D(tH, uv + vec2(e.x, 0.0)).r - texture2D(tH, uv - vec2(e.x, 0.0)).r;
+        float hy = texture2D(tH, uv + vec2(0.0, e.y)).r - texture2D(tH, uv - vec2(0.0, e.y)).r;
+        vec2 gh = vec2(hx, hy) * 0.5 / (e.x * 0.5 * res.x / kpxF);
+        float slope = length(gh);
+        if (slope > 0.08 && slope < 6.0) sd = normalize(mix(sd, normalize(vec2(-gh.y, gh.x)), smoothstep(0.08, 0.4, slope)));
+      }
+      if (dot(sd, t) < 0.0) sd = -sd;
+      // in layered painting only a clear edge turns a stroke off the sweep
+      t = normalize(mix(sd, t, layered > 0.5 ? smoothstep(0.25, 0.6, A) * smoothstep(0.2, 0.6, detail) : smoothstep(0.08, 0.35, A)));
+      float spin = (h21(aRnd.yx + seed * 3.1) - 0.5) * 2.0 * angle * (layered > 0.5 && level < 0.5 ? 0.4 : 1.0);
+      t = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * t;
+      // how loose the paint is here: tight on the background's far planes, broad and broken on cloth
+      float loose = hasLoose > 0.5 ? texture2D(tLoose, uv).r : 0.5;
+      // coarse to fine: broad strokes only on loose masses; small ones only where there is detail or near the focus
+      if (layered > 0.5) {
+        bool keep = level < 0.5 ? loose > 0.3 && detail < 1.2
+                  : level < 1.5 ? loose > 0.15 && (detail > 0.3 || loose < 0.6 || fract(aRnd.z * 7.31 + aRnd.w) < 0.05)
+                  : detail > 0.7 || (away < 0.25 && loose < 0.6) || loose < 0.3;
+        if (!keep) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+      }
+      // 0.5 is neutral: tighter and calmer below it, broader and more broken above
+      float lk = loose < 0.5 ? mix(0.65, 1.0, loose * 2.0) : mix(1.0, 2.1, loose * 2.0 - 1.0);
+      float spread = mix(0.5, 1.4, clamp(loose * 2.0 - 1.0, 0.0, 1.0));
+      float wid = size * 12.0 * (layered > 0.5 ? sizeK * mix(0.8, 1.2, loose) : lk) * mix(shrink, 1.0, away) * (1.0 - spread * 0.5 + spread * aRnd.w) * res.y / 1080.0;
+      if (layered > 0.5 && level < 0.5) wid *= exp((fract(aRnd.w * 13.7 + aRnd.y) - 0.45) * 2.0 * smoothstep(0.5, 0.8, loose));
+      wid = max(wid, minPx);
+      vWid = wid * 1080.0 / res.y;
+      float rt = layered > 0.5 && level < 0.5 ? mix(ratio, 1.5, smoothstep(0.6, 0.9, loose) * (1.0 - smoothstep(0.85, 1.0, loose))) : ratio;
+      float len = wid * rt * (0.8 + 0.5 * fract(aRnd.w * 7.13));
+      vec2 off = t * position.x * len * 0.5 + vec2(-t.y, t.x) * position.y * wid * 0.5;
+      gl_Position = vec4(uv * 2.0 - 1.0 + off / res * 2.0, 0.0, 1.0);
+      vec3 c = texture2D(tColor, uv).rgb;
+      float lum = dot(c, vec3(0.299, 0.587, 0.114));
+      vec3 pp = vec3(uv * mix(40.0, 11.0, clamp(loose * 2.0 - 1.0, 0.0, 1.0)), 1.0);
+      float pv = mix(fract(aRnd.w * 31.7), vnoise(pp + 3.7), 0.7), ph = mix(fract(aRnd.x * 17.3), vnoise(pp + 11.3), 0.7);
+      float calm = (0.35 + 0.65 * away) * mix(0.6, 1.3, loose) * (layered > 0.5 && level < 0.5 ? 0.55 : 1.0);
+      float skinK = maskBlue > 0.5 ? mk.b : 0.0;
+      c *= 1.0 + (pv - 0.5) * 2.6 * jitterV * calm * (1.0 + 0.6 * skinK);
+      float y = dot(c, vec3(0.299, 0.587, 0.114)), i = dot(c, vec3(0.596, -0.274, -0.322)), q = dot(c, vec3(0.211, -0.523, 0.312));
+      float h = (ph - 0.5) * 2.6 * jitterH * calm * (1.0 + 1.6 * skinK);
+      vec2 iq = mat2(cos(h), sin(h), -sin(h), cos(h)) * vec2(i, q) * (1.0 + 0.4 * jitterH);
+      c = vec3(y + 0.956 * iq.x + 0.621 * iq.y, y - 0.272 * iq.x - 0.647 * iq.y, y - 1.106 * iq.x + 1.703 * iq.y);
+      // loose paint (cloth) breaks into slabs of accent colour far more often than calm paint
+      float slabs = loose > 0.5 ? mix(1.0, 3.0, loose * 2.0 - 1.0) : 1.0;
+      if (fract(aRnd.z * 13.37 + aRnd.x) < fleck * calm * slabs) {
+        vec3 ac = accent(fract(aRnd.y * 5.31));
+        ac = mix(vec3(0.2, 0.27, 0.42), ac, smoothstep(0.05, 0.4, lum));
+        // accents keep the value of what they sit on and only lean toward their colour, so they read as broken colour,
+        // not confetti
+        vec3 tinted = ac * (lum / max(dot(ac, vec3(0.299, 0.587, 0.114)), 0.04));
+        c = mix(c, mix(vec3(dot(tinted, vec3(0.333))), tinted, 0.7), 0.45);
+      }
+      vCol = clamp(c, 0.0, 1.0);
+    }`;
+
+  // ---------- lit: lighting a drawn frame from simple solids ----------
+  // A drawn frame comes as an albedo canvas (flat colours and textures) and a data canvas whose red is an object's
+  // number (1 to 254, 0 the background, 255 lit by nothing), green its shine and blue 1 where no strokes go (skin).
+  // Each object also lists solids in the picture (capsules, a sphere when both ends meet), in centimetres, x right,
+  // y down, z toward us. The surface of an object is the smooth union of its solids, clipped to where the drawing puts
+  // that object, so drawn outlines keep their detail and light falls on round forms.
+  const PRIM_MAX = 384;
+  const HEIGHT_FRAG = `
+    uniform sampler2D tData; uniform sampler2D tPrims; uniform float count; uniform vec2 res; uniform vec2 camC; uniform float kpx;
+    varying vec2 vUv;
+    vec4 prim(float i, float j) { return texture2D(tPrims, vec2((i * 3.0 + j + 0.5) / ${PRIM_MAX * 3}.0, 0.5)); }
+    void main() {
+      float id = floor(texture2D(tData, vUv).r * 255.0 + 0.5);
+      vec2 p = camC + (vec2(vUv.x, 1.0 - vUv.y) * res - res * 0.5) / kpx;
+      float h = -1e5, base = -1e5;
+      if (id > 0.5 && id < 254.5) {
+        for (int i = 0; i < ${PRIM_MAX}; i++) {
+          if (float(i) >= count) break;
+          vec4 a = prim(float(i), 0.0), b = prim(float(i), 1.0), c = prim(float(i), 2.0);
+          if (abs(b.w - id) > 0.5) continue;
+          vec2 ab = a.zw - a.xy; float t = clamp(dot(p - a.xy, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+          float r = mix(b.x, b.y, t), d = length(p - (a.xy + ab * t));
+          // a flat solid (radius 0) sets a level; a round one rises as a dome over its radius and carries on down at
+          // the slope it reached at its edge, so solids blend into one another without rings or cliffs
+          if (r < 1e-4) { base = max(base, b.z); continue; }
+          float u = d / r, hi = u < 1.0 ? b.z + r * (1.0 - u * u) : b.z - 2.0 * (d - r);
+          float k = c.x, q = max(k - abs(h - hi), 0.0) / k;
+          h = max(h, hi) + q * q * k * 0.25;
+        }
+      }
+      if (base > -1e4) h = max(h, base);
+      if (h < -1e4) h = 0.0;
+      gl_FragColor = vec4(h, id, 0.0, 1.0);
+    }`;
+  const LIGHT_FRAG = `
+    uniform sampler2D tAlb; uniform sampler2D tData; uniform sampler2D tH; uniform vec2 res; uniform vec2 camC; uniform float kpx; uniform vec2 px;
+    uniform vec3 lampPos; uniform vec3 lampCol; uniform float lampRange; uniform vec3 moonDir; uniform vec3 moonCol;
+    uniform vec3 ambUp; uniform vec3 ambDown; uniform float shadowLen; uniform float exposure; uniform float debug; uniform vec3 fillDir; uniform vec3 fillCol; uniform float warmEdge; uniform float shadowFade; uniform float loseEdges; uniform float coolShadow;
+    uniform vec3 xPos[3]; uniform vec3 xCol[3]; uniform float xRange[3];
+    varying vec2 vUv;
+    vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
+    float hAt(vec2 uv) { return texture2D(tH, uv).r; }
+    void main() {
+      vec3 alb = texture2D(tAlb, vUv).rgb; vec4 d = texture2D(tData, vUv);
+      float id = floor(d.r * 255.0 + 0.5);
+      if (id > 254.5) { gl_FragColor = vec4(alb, 1.0); return; }
+      vec2 sp = vec2(vUv.x, 1.0 - vUv.y) * res;
+      vec3 P = vec3(camC + (sp - res * 0.5) / kpx, hAt(vUv));
+      // the surface's slope from the heights either side, only across pixels of the same object
+      float c = P.z, step = 2.0;
+      vec2 ox = vec2(px.x * step, 0.0), oy = vec2(0.0, px.y * step);
+      vec4 hr = texture2D(tH, vUv + ox), hl = texture2D(tH, vUv - ox), hu = texture2D(tH, vUv + oy), hd = texture2D(tH, vUv - oy);
+      float gx = 0.0, gy = 0.0, wx = 0.0, wy = 0.0;
+      if (abs(hr.g - id) < 0.5) { gx += hr.r - c; wx += 1.0; } if (abs(hl.g - id) < 0.5) { gx += c - hl.r; wx += 1.0; }
+      if (abs(hu.g - id) < 0.5) { gy += c - hu.r; wy += 1.0; } if (abs(hd.g - id) < 0.5) { gy += hd.r - c; wy += 1.0; }
+      gx = wx > 0.0 ? gx / wx * kpx / step : 0.0; gy = wy > 0.0 ? gy / wy * kpx / step : 0.0;
+      vec3 n = normalize(vec3(-clamp(gx, -6.0, 6.0), -clamp(gy, -6.0, 6.0), 1.0));
+      vec3 a = lin(alb);
+      // the lamp: wrapped diffuse light falling off with distance, and its shadow cast across the heights
+      vec3 L = lampPos - P; float dist = length(L); vec3 l = L / dist;
+      float diff = clamp((dot(n, l) + 0.25) / 1.25, 0.0, 1.0);
+      float att = 1.0 / (1.0 + pow(dist / lampRange, 2.0));
+      vec2 lsp = (lampPos.xy - camC) * kpx + res * 0.5, toL = lsp - sp; float span = length(toL);
+      float shadow = 1.0;
+      if (id > 0.5 && span > 1.0) {
+        // march toward the lamp over the heights; only other objects cast shadows, an object's own round form
+        // already shades it. The steps are jittered per pixel so their spacing shows as grain, not bands.
+        float maxPx = min(span, shadowLen * kpx), jit = fract(sin(dot(sp, vec2(12.9898, 78.233))) * 43758.5453);
+        for (int i = 0; i < 48; i++) {
+          float s = maxPx * (float(i) + jit) / 48.0;
+          vec2 q = sp + toL / span * s;
+          vec4 hs = texture2D(tH, vec2(q.x / res.x, 1.0 - q.y / res.y));
+          if (abs(hs.g - id) < 0.5 || hs.g < 0.5) continue;
+          float hr2 = P.z + (lampPos.z - P.z) * s / span, gap = max(hs.r - P.z, 0.0);
+          float occ = clamp((hs.r - hr2 - 0.5) / (1.5 + s / kpx * 0.25), 0.0, 1.0) * exp(-gap / shadowFade);
+          shadow = min(shadow, 1.0 - occ);
+        }
+      }
+      // views for checking the lighting and for guiding other tools: 1 height bands, 2 normals, 3 shadow, 4 each
+      // object in its own flat colour, 5 depth toward the viewer (near is light)
+      if (debug > 0.5) {
+        if (debug < 1.5) gl_FragColor = vec4(vec3(fract(P.z / 4.0)), 1.0);
+        else if (debug < 2.5) gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);
+        else if (debug < 3.5) gl_FragColor = vec4(vec3(shadow), 1.0);
+        else if (debug < 4.5) gl_FragColor = vec4(fract(vec3(id * 0.6180339, id * 0.3819660, id * 0.7548776)), 1.0);
+        else gl_FragColor = vec4(vec3(clamp((P.z + 60.0) / 95.0, 0.0, 1.0)), 1.0);
+        return;
+      }
+      vec3 col = a * lampCol * diff * att * mix(0.25, 1.0, shadow);
+      // skin lets the light through: a red glow along the edge where it turns into shadow
+      float nl = dot(n, l), band = smoothstep(-0.35, 0.1, nl) * (1.0 - smoothstep(0.1, 0.55, nl));
+      col += a * lampCol * att * mix(0.4, 1.0, shadow) * vec3(0.95, 0.32, 0.16) * band * d.b * warmEdge;
+      // the moon from the window, a cool rim, and the room's dim light from above and below
+      col += a * moonCol * max(dot(n, normalize(moonDir)), 0.0);
+      // more lamps, lit the same way but casting no shadows
+      for (int i = 0; i < 3; i++) {
+        vec3 Lx = xPos[i] - P; float dx = length(Lx); vec3 lx = Lx / max(dx, 1e-3);
+        float ax = 1.0 / (1.0 + pow(dx / max(xRange[i], 1e-3), 2.0));
+        col += a * xCol[i] * clamp((dot(n, lx) + 0.25) / 1.25, 0.0, 1.0) * ax;
+      }
+      // a soft fill from the camera's side, wrapped broadly round the forms
+      col += a * fillCol * clamp((dot(n, normalize(fillDir)) + 0.6) / 1.6, 0.0, 1.0);
+      col += a * mix(ambDown, ambUp, n.y * -0.5 + 0.5);
+      // shine: skin and metal catch the lamp
+      float lit = diff * att * mix(0.25, 1.0, shadow);
+      col *= mix(vec3(1.0), vec3(0.96, 0.84, 0.86), (1.0 - smoothstep(0.0, 0.5, lit)) * d.b * 0.7);
+      float coreS = 1.0 - smoothstep(0.0, 0.45, lit), halfL = smoothstep(0.15, 0.45, lit) * (1.0 - smoothstep(0.45, 0.8, lit));
+      vec3 coolT = mix(vec3(0.7, 0.9, 0.78), vec3(0.62, 0.86, 0.92), fract(sin(dot(floor(P.xy / 9.0), vec2(12.9, 78.2))) * 43758.5));
+      col *= mix(vec3(1.0), coolT, coreS * (1.0 - d.b) * coolShadow);
+      col *= mix(vec3(1.0), vec3(1.08, 0.98, 0.78), halfL * (1.0 - d.b) * coolShadow * 0.6);
+      float rim = 1.0 - clamp(n.z, 0.0, 1.0);
+      col *= 1.0 - loseEdges * rim * rim * (1.0 - smoothstep(0.0, 0.35, lit));
+      vec3 hv = normalize(l + vec3(0.0, 0.0, 1.0));
+      col += lampCol * att * shadow * d.g * pow(max(dot(n, hv), 0.0), 28.0) * 0.6;
+      col *= exposure;
+      col = col / (1.0 + col * 0.35);
+      gl_FragColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+    }`;
+
+  // Paint a 2D canvas: P = Paint.flat(THREE, renderer, W, H); P.render(canvas, mask, { ...LOOKS.oil, focus: [x, y] in
+  // pixels, focusR, seed }). The painting lands on the renderer's canvas. With look.lit = { prims, cam, k, lamp, moon,
+  // ambient } the canvas is an albedo and the mask a data canvas, and the frame is lit from solids first (see above).
+  function flat(THREE, renderer, W, H) {
+    const rt = (opts = {}) => new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, ...opts });
+    const ldr = rt(), ta = rt(), tb = rt(), kw = rt(), canvasRT = rt();
+    const px = new THREE.Vector2(1 / W, 1 / H), aspect = new THREE.Vector2(W / H, 1), res = new THREE.Vector2(W, H);
+    const pos = new THREE.DataTexture(new Float32Array([0, 0, 0, 1]), 1, 1, THREE.RGBAFormat, THREE.FloatType); pos.needsUpdate = true;
+    const src = new THREE.CanvasTexture(document.createElement('canvas')), maskTex = new THREE.CanvasTexture(document.createElement('canvas'));
+    src.colorSpace = THREE.NoColorSpace; src.flipY = true;
+    const mat = (frag, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false });
+    const focusUv = { value: new THREE.Vector2(0.5, 0.5) }, focusDepth = { value: 1 }, focusR = { value: 0.45 };
+    const M = {
+      copyIn: mat(COPY, { tSrc: { value: src } }),
+      tensor: mat(TENSOR, { tSrc: { value: ldr.texture }, px: { value: px } }),
+      blur: mat(BLUR, { tSrc: { value: null }, dir: { value: new THREE.Vector2() }, sigma: { value: 2.5 } }),
+      kuwahara: mat(KUWAHARA, { tSrc: { value: ldr.texture }, tTensor: { value: ta.texture }, tPos: { value: pos }, px: { value: px }, aspect: { value: aspect },
+        focusUv, focusDepth, focusR, rMin: { value: 3 }, rMax: { value: 8 }, hardness: { value: 8 }, sharp: { value: 8 } }),
+      copy: mat(COPY, { tSrc: { value: kw.texture } }),
+      finish: mat(FINISH, { tSrc: { value: canvasRT.texture }, res: { value: res }, aspect: { value: aspect }, contrast: { value: 1 }, saturation: { value: 1 } }),
+    };
+    // Strokes in layers from coarse to fine, as a painter works: broad strokes on a coarse grid over the big masses,
+    // medium ones over the forms, and small ones only where the picture has detail or near the focus. Each layer's
+    // strokes sit on its own grid, each with its own random numbers, laid in a random order.
+    const strokeU = {
+      tColor: { value: kw.texture }, tTensor: { value: ta.texture }, tMask: { value: maskTex }, res: { value: res }, aspect: { value: aspect },
+      focusUv, focusR, seed: { value: 0 },
+      size: { value: 1 }, ratio: { value: 3 }, jitterV: { value: 0.1 }, jitterH: { value: 0.2 }, fleck: { value: 0.05 }, shrink: { value: 0.5 },
+      angle: { value: 0.2 }, minPx: { value: 6 }, dry: { value: 0.4 }, maskBlue: { value: 0 }, tLoose: { value: null }, hasLoose: { value: 0 },
+      layered: { value: 0 }, softBig: { value: 0 }, useH: { value: 0 }, tH: { value: null }, resF: { value: res }, kpxF: { value: 1 },
+    };
+    const LAYERS = [{ cell: 22, size: 3.0, level: 0 }, { cell: 10, size: 1.5, level: 1 }, { cell: 6, size: 1.0, level: 2 }];
+    const sScene = new THREE.Scene();
+    let sd = 7; const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+    const quad = new THREE.PlaneGeometry(2, 2);
+    LAYERS.forEach((Lr, li) => {
+      const CELL = Lr.cell * H / 1080, nx = Math.ceil(W / CELL), ny = Math.ceil(H / CELL), n = nx * ny;
+      const aUv = new Float32Array(n * 2), aRnd = new Float32Array(n * 4);
+      for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
+        aUv[k * 2] = (i + 0.5) / nx; aUv[k * 2 + 1] = (j + 0.5) / ny;
+        for (let c = 0; c < 4; c++) aRnd[k * 4 + c] = rnd();
+      }
+      const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => aRnd[a * 4 + 2] - aRnd[b * 4 + 2]);
+      const uvS = new Float32Array(n * 2), rS = new Float32Array(n * 4);
+      order.forEach((o, k) => { uvS[k * 2] = aUv[o * 2]; uvS[k * 2 + 1] = aUv[o * 2 + 1]; for (let c = 0; c < 4; c++) rS[k * 4 + c] = aRnd[o * 4 + c]; });
+      const ig = new THREE.InstancedBufferGeometry();
+      ig.index = quad.index; ig.attributes.position = quad.attributes.position;
+      ig.setAttribute('aUv', new THREE.InstancedBufferAttribute(uvS, 2));
+      ig.setAttribute('aRnd', new THREE.InstancedBufferAttribute(rS, 4));
+      ig.instanceCount = n;
+      const uniforms = { ...strokeU, cell: { value: new THREE.Vector2(1 / nx, 1 / ny) }, level: { value: Lr.level }, sizeK: { value: Lr.size } };
+      const m = new THREE.Mesh(ig, new THREE.ShaderMaterial({ vertexShader: FLAT_VERT, fragmentShader: STROKE_FRAG, uniforms, depthTest: false, depthWrite: false }));
+      m.frustumCulled = false; m.renderOrder = li; m.userData.layer = Lr.level;
+      sScene.add(m);
+    });
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), M.copyIn); q.frustumCulled = false;
+    const qScene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); qScene.add(q);
+    const pass = (m, target) => { q.material = m; renderer.setRenderTarget(target); renderer.render(qScene, cam); };
+    // the lit pass: heights from the solids, then light
+    const hRT = rt({ type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    const primData = new Float32Array(PRIM_MAX * 3 * 4), primTex = new THREE.DataTexture(primData, PRIM_MAX * 3, 1, THREE.RGBAFormat, THREE.FloatType);
+    primTex.minFilter = primTex.magFilter = THREE.NearestFilter;
+    const dataTex = new THREE.CanvasTexture(document.createElement('canvas')); dataTex.minFilter = dataTex.magFilter = THREE.NearestFilter; dataTex.colorSpace = THREE.NoColorSpace;
+    const looseTex = new THREE.CanvasTexture(document.createElement('canvas')); looseTex.colorSpace = THREE.NoColorSpace;
+    const camC = { value: new THREE.Vector2() }, kpx = { value: 1 };
+    M.height = mat(HEIGHT_FRAG, { tData: { value: dataTex }, tPrims: { value: primTex }, count: { value: 0 }, res: { value: res }, camC, kpx });
+    M.light = mat(LIGHT_FRAG, {
+      tAlb: { value: src }, tData: { value: dataTex }, tH: { value: hRT.texture }, res: { value: res }, camC, kpx, px: { value: px },
+      lampPos: { value: new THREE.Vector3() }, lampCol: { value: new THREE.Vector3(1, 0.8, 0.6) }, lampRange: { value: 80 },
+      moonDir: { value: new THREE.Vector3(-1, -0.6, 0.6) }, moonCol: { value: new THREE.Vector3(0.05, 0.07, 0.12) },
+      ambUp: { value: new THREE.Vector3(0.05, 0.06, 0.09) }, ambDown: { value: new THREE.Vector3(0.05, 0.035, 0.025) },
+      shadowLen: { value: 40 }, exposure: { value: 1 }, debug: { value: 0 }, fillDir: { value: new THREE.Vector3(0.2, -0.3, 1) }, fillCol: { value: new THREE.Vector3(0, 0, 0) }, warmEdge: { value: 0 }, shadowFade: { value: 1e4 }, loseEdges: { value: 0 }, coolShadow: { value: 0 },
+      xPos: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, xCol: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, xRange: { value: [1, 1, 1] },
+    });
+    // light a drawing into ldr: albedo and data canvases, solids [{ a: [x, y], b: [x, y], r0, r1, z, id, k }] (k, in
+    // centimetres, how broadly an object's solids blend into one another), and lights
+    function light(albedo, data, prims, L) {
+      src.image = albedo; src.needsUpdate = true;
+      dataTex.image = data; dataTex.needsUpdate = true;
+      const n = Math.min(PRIM_MAX, prims.length);
+      for (let i = 0; i < n; i++) {
+        const p = prims[i], o = i * 12;
+        primData[o] = p.a[0]; primData[o + 1] = p.a[1]; primData[o + 2] = p.b[0]; primData[o + 3] = p.b[1];
+        primData[o + 4] = p.r0; primData[o + 5] = p.r1 ?? p.r0; primData[o + 6] = p.z; primData[o + 7] = p.id;
+        primData[o + 8] = p.k || 1.6;
+      }
+      primTex.needsUpdate = true;
+      camC.value.set(L.cam[0], L.cam[1]); kpx.value = L.k;
+      M.height.uniforms.count.value = n;
+      pass(M.height, hRT);
+      const U = M.light.uniforms;
+      U.lampPos.value.set(...L.lamp.pos); U.lampCol.value.set(...L.lamp.color); U.lampRange.value = L.lamp.range;
+      if (L.moon) { U.moonDir.value.set(...L.moon.dir); U.moonCol.value.set(...L.moon.color); }
+      if (L.ambient) { U.ambUp.value.set(...L.ambient.up); U.ambDown.value.set(...L.ambient.down); }
+      if (L.fill) { U.fillDir.value.set(...L.fill.dir); U.fillCol.value.set(...L.fill.color); } else U.fillCol.value.set(0, 0, 0);
+      U.warmEdge.value = L.warmEdge ?? 0; U.shadowFade.value = L.shadowFade ?? 1e4; U.loseEdges.value = L.loseEdges ?? 0; U.coolShadow.value = L.coolShadow ?? 0;
+      for (let i = 0; i < 3; i++) { const x = (L.lamps || [])[i]; U.xPos.value[i].set(...(x ? x.pos : [0, 0, 0])); U.xCol.value[i].set(...(x ? x.color : [0, 0, 0])); U.xRange.value[i] = x ? x.range : 1; }
+      U.shadowLen.value = L.shadowLen ?? 40; U.exposure.value = L.exposure ?? 1; U.debug.value = L.debug || 0;
+      pass(M.light, ldr);
+    }
+
+    function render(canvas, mask, look) {
+      const L = { ...LOOKS.oil, ...look };
+      if (L.lit) light(canvas, mask, L.lit.prims, L.lit);
+      else { src.image = canvas; src.needsUpdate = true; pass(M.copyIn, ldr); }
+      if (mask) { maskTex.image = mask; maskTex.needsUpdate = true; }
+      if (L.raw) { M.finish.uniforms.tSrc.value = ldr.texture; pass(M.finish, null); return; }
+      pass(M.tensor, ta);
+      M.blur.uniforms.sigma.value = 2.5 * H / 1080;
+      M.blur.uniforms.tSrc.value = ta.texture; M.blur.uniforms.dir.value.set(px.x, 0); pass(M.blur, tb);
+      M.blur.uniforms.tSrc.value = tb.texture; M.blur.uniforms.dir.value.set(0, px.y); pass(M.blur, ta);
+      const f = L.focus || [W / 2, H / 2];
+      focusUv.value.set(f[0] / W, 1 - f[1] / H); focusR.value = L.focusR || 0.45;
+      const K = M.kuwahara.uniforms, k = H / 1080;
+      K.rMin.value = L.rMin * k; K.rMax.value = L.rMax * k; K.hardness.value = L.hardness; K.sharp.value = L.sharp;
+      pass(M.kuwahara, kw);
+      pass(M.copy, canvasRT);
+      for (const key of ['size', 'ratio', 'jitterV', 'jitterH', 'fleck', 'shrink', 'angle', 'dry']) strokeU[key].value = L[key];
+      strokeU.minPx.value = (L.minPx || 6) * k; strokeU.seed.value = L.seed || 0;
+      strokeU.tMask.value = mask ? maskTex : pos; strokeU.maskBlue.value = L.lit ? 1 : 0;
+      // without layering only the finest grid paints, as it always has
+      strokeU.layered.value = L.layered ? 1 : 0; strokeU.softBig.value = L.layered ? 1 : 0;
+      strokeU.useH.value = L.lit ? 1 : 0; strokeU.tH.value = L.lit ? hRT.texture : pos; strokeU.kpxF.value = L.lit ? L.lit.k : 1;
+      for (const m of sScene.children) m.visible = !!L.layered || m.userData.layer === 2;
+      if (L.loose) { looseTex.image = L.loose; looseTex.needsUpdate = true; strokeU.tLoose.value = looseTex; strokeU.hasLoose.value = 1; } else { strokeU.tLoose.value = pos; strokeU.hasLoose.value = 0; }
+      renderer.autoClear = false; renderer.setRenderTarget(canvasRT); renderer.render(sScene, cam); renderer.autoClear = true;
+      M.finish.uniforms.tSrc.value = canvasRT.texture;
+      M.finish.uniforms.contrast.value = L.contrast ?? 1; M.finish.uniforms.saturation.value = L.saturation ?? 1;
+      pass(M.finish, null);
+    }
+    return { render };
+  }
+
+  return { create, flat, LOOKS };
 });

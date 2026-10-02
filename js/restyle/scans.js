@@ -100,8 +100,12 @@ void main() {
   // ---------- xray ----------
   // A scanner's negative. Empty space is dark, and everything else glows by how dense it looks, darker colours
   // denser and thicker toward the middle of each shape, with rims brightest where the beam crosses the most. The
-  // subject's flesh is a pale haze, and its bones shine along the middle of its shape. The first pass measures how
-  // far each point of the subject lies from its edge, and the bones are the ridge of that distance.
+  // subject's flesh is a pale haze, and a skeleton shines through it, placed from the subject's shape. The first
+  // pass measures how far each point of the subject lies from its edge. The second finds the figure in that depth:
+  // the head is the first swell from the top, the neck the narrows under it, the spine runs down the torso's
+  // deepest line, the leg follows the ridge from the hip to the toe, and the knee is at the leg's outermost bend.
+  // The skull's eye socket goes where the figure's paint drew the eye, when the figure is drawn through it.
+  // Those landmarks go into the second pass's first row of pixels, and the last pass draws the bones from them.
   const XRAY_DEPTH = `
 // the subject swelled by 7 px, which closes the small gaps inside it, like the space between a hand and a knee, so
 // the bones don't ring round them
@@ -126,13 +130,333 @@ void main() {
   }
   o = vec4(d / 60., 0., 0., 1.);
 }`;
+  const XRAY_MARKS = `
+float DA(vec2 p) { return texture(prev, uvOf(p)).r * 60. * k; }
+// a point in px packed into a pixel's three bytes, twelve bits each way
+vec4 enc2(vec2 v) { vec2 q = clamp(floor(v + .5), 0., 4095.); return vec4(floor(q.x / 16.), mod(q.x, 16.) * 16. + floor(q.y / 256.), mod(q.y, 256.), 255.) / 255.; }
+// across the row at y, n samples either side of cx, s px apart: the deepest depth in x, and in y the centre of the
+// deep part, weighted to the deepest, which moves smoothly as the shape moves
+vec2 row(float y, float cx, int n, float s) {
+  float rm = 0., sw = 0., sx = 0.;
+  for (int i = -40; i <= 40; i++) {
+    if (abs(i) > n) continue;
+    float x = cx + float(i) * s, d = DA(vec2(x, y)), w = d * d * d * d;
+    rm = max(rm, d); sw += w; sx += w * x;
+  }
+  return vec2(rm, sw > 0. ? sx / sw : cx);
+}
+// the point where two lines cross, the first through a along u and the second through b along v, or m when they
+// run nearly parallel
+vec2 cross2(vec2 a, vec2 u, vec2 b, vec2 v, vec2 m) {
+  float den = u.x * v.y - u.y * v.x;
+  if (abs(den) < .15) return m;
+  float t = ((b.x - a.x) * v.y - (b.y - a.y) * v.x) / den;
+  return a + u * t;
+}
+void main() {
+  ivec2 q = ivec2(gl_FragCoord.xy);
+  if (q.y != 0 || q.x >= 16) { o = texelFetch(prev, q, 0); return; }
+  // the top of the subject: the first row from the top with depth in it, then halved down to the edge
+  vec2 T = vec2(-1.);
+  float sx = res.x / 160.;
+  for (int j = 0; j < 400; j++) {
+    float y = float(j) * 6. * k;
+    if (y >= res.y) break;
+    float bd = 0., bx = 0.;
+    for (int i = 0; i < 160; i++) { float x = (float(i) + .5) * sx, d = DA(vec2(x, y)); if (d > bd) { bd = d; bx = x; } }
+    if (bd > 1.5 * k) { T = vec2(bx, y); break; }
+  }
+  if (T.x < 0.) { o = vec4(0., 0., 0., 1.); return; }
+  float ylo = T.y - 6. * k;
+  for (int i = 0; i < 6; i++) { float m = .5 * (ylo + T.y); if (row(m, T.x, 30, 3. * k).x > .2 * k) T.y = m; else ylo = m; }
+  // down from the top, row by row: the head is the first swell of depth, and the neck the narrowest row after it
+  float cx = T.x, best = 0., mn = 1e9, r0 = 0., r1 = 0., yN = T.y;
+  vec2 Hc = T, N = T;
+  int stage = 0;
+  for (int j = 0; j < 160; j++) {
+    float y = T.y + float(j) * 3. * k;
+    if (y >= res.y) break;
+    vec2 r = row(y, cx, 30, 3. * k);
+    if (stage == 0) {
+      if (r.x > best) { best = r.x; Hc = vec2(r.y, y); }
+      else if (r.x < .72 * best) { stage = 1; mn = r.x; N = vec2(r.y, y); }
+    } else {
+      if (r.x < mn) { mn = r.x; N = vec2(r.y, y); r0 = r1; }
+      else {
+        // the neck's height between rows, from a parabola through the narrowest row and its neighbours
+        float a = j > 1 ? r0 : mn, c = r.x, den = a - 2. * mn + c;
+        if (den > 1e-4) N.y += clamp(.5 * (a - c) / den, -.5, .5) * 3. * k;
+        if (r.x > mn * 1.3 + 2. * k) break;
+      }
+    }
+    r1 = r.x;
+    cx = mix(cx, r.y, .5);
+  }
+  // the head's centre, smoothed as the depth's weighted centre round its deepest point
+  float sw = 0.;
+  vec2 sc = vec2(0.);
+  for (int j = -6; j <= 6; j++) for (int i = -6; i <= 6; i++) {
+    vec2 x = Hc + vec2(i, j) * .1 * best;
+    float d = DA(x) / max(best, 1e-3), w = pow(max(d, 0.), 12.);
+    sw += w; sc += w * x;
+  }
+  if (sw > 0.) Hc = sc / sw;
+  float rh = max(DA(Hc), 4. * k);
+  // down the torso from the neck along the deep line of each row, until the rows narrow under the hips or the
+  // torso has run its usual three and a half heads; the end falls between rows where the depth crosses half
+  vec2 tor[64];
+  float tw[64];
+  int nt = 0;
+  float x = N.x, wt = 0., st = max(4. * k, 3.6 * rh / 60.), lastY = N.y, lastR = 0.;
+  vec2 Hp = N;
+  for (int j = 0; j < 64; j++) {
+    float y = N.y + float(j) * st;
+    if (y - N.y > 3.6 * rh || y >= res.y) { Hp = vec2(x, min(N.y + 3.6 * rh, y)); break; }
+    vec2 r = row(y, x, 16, 3. * k);
+    wt = max(wt, r.x);
+    if (j > 4 && r.x < .5 * wt) { Hp = vec2(x, lastY + st * clamp((lastR - .5 * wt) / max(lastR - r.x, 1e-3), 0., 1.)); break; }
+    x = mix(x, r.y, .35);
+    tor[nt] = vec2(x, y); tw[nt] = r.x; nt++;
+    lastY = y; lastR = r.x; Hp = vec2(x, y);
+  }
+  if (nt < 2) { o = vec4(0., 0., 0., 1.); return; }
+  // the leg: from the hip, the way that holds the most depth, then along the ridge to the toe. A run stops where the
+  // depth falls under half the deepest it has passed, so it never cuts across a seat or a gap the mask's swelling
+  // has closed.
+  float th = .3 * DA(Hp), bs = -1.;
+  vec2 dir = vec2(0., 1.);
+  for (int i = 0; i <= 28; i++) {
+    float a = radians(-15. + float(i) * 210. / 28.), s = 0., top = 0.;
+    vec2 v = vec2(cos(a), sin(a));
+    for (int j = 1; j <= 30; j++) { float d = DA(Hp + v * float(j) * 6. * k); top = max(top, d); if (d < max(th, .5 * top)) break; s += d; }
+    if (s > bs) { bs = s; dir = v; }
+  }
+  vec2 path[64];
+  int np = 1;
+  vec2 pos = Hp;
+  path[0] = pos;
+  float wl = 0.;
+  for (int j = 0; j < 63; j++) {
+    float bd = -1e9;
+    vec2 bv = dir;
+    for (int i = -4; i <= 4; i++) {
+      vec2 v = rot2(dir, float(i) * .2);
+      float d = DA(pos + v * 6. * k) + 1.5 * k * dot(v, dir);
+      if (d > bd) { bd = d; bv = v; }
+    }
+    vec2 nx = pos + bv * 6. * k;
+    float lim = max(1.2 * k, .5 * th);
+    if (DA(nx) < lim) {
+      // the toe, halved down to where the depth runs out
+      float lo = 0., hi = 6. * k;
+      for (int i = 0; i < 5; i++) { float m = .5 * (lo + hi); if (DA(pos + bv * m) >= lim) lo = m; else hi = m; }
+      path[np] = pos + bv * lo; np++;
+      break;
+    }
+    dir = normalize(mix(dir, bv, .6));
+    pos = nx;
+    path[np] = pos; np++;
+    if (j > 3 && j < 10) wl = max(wl, DA(pos));
+  }
+  vec2 Toe = path[np - 1], ch = Toe - Hp;
+  float cl = max(length(ch), 1e-3), f = abs(ch.x) > .5 * rh ? sign(ch.x) : 1., legw = max(wl, 3. * k);
+  // the knee: the leg's outermost point on the side it bends toward (up and forward), between a quarter and most of
+  // the way from the hip to the toe, found softly so it moves smoothly, then set in by half the thigh's width
+  vec2 cu = ch / cl, cn = vec2(-cu.y, cu.x);
+  if (dot(cn, vec2(f, -1.)) < 0.) cn = -cn;
+  vec2 lo2 = min(Hp, Toe) - 1.6 * rh, hi2 = max(Hp, Toe) + 1.6 * rh;
+  float bk = -1e9;
+  for (int j = 0; j < 72; j++) for (int i = 0; i < 72; i++) {
+    vec2 x = mix(lo2, hi2, (vec2(i, j) + .5) / 72.);
+    float u = dot(x - Hp, cu) / cl;
+    if (u < .25 || u > .85 || x.y < Hp.y - .2 * rh || DA(x) < k) continue;
+    bk = max(bk, dot(x - Hp, cn));
+  }
+  float kw = 0.;
+  vec2 Ko = vec2(0.);
+  for (int j = 0; j < 72; j++) for (int i = 0; i < 72; i++) {
+    vec2 x = mix(lo2, hi2, (vec2(i, j) + .5) / 72.);
+    float u = dot(x - Hp, cu) / cl;
+    if (u < .25 || u > .85 || x.y < Hp.y - .2 * rh || DA(x) < k) continue;
+    float w = exp((dot(x - Hp, cn) - bk) / (3. * k));
+    kw += w; Ko += w * x;
+  }
+  Ko = kw > 0. ? Ko / kw : Hp + ch * .5;
+  // a leg that hardly bends keeps its knee halfway down
+  vec2 K = mix(Hp + ch * .5, Ko - cn * legw, smoothstep(.1, .5, (bk - legw) / rh));
+  // the ankle: back along the path from the toe, a head's half-width short of it
+  vec2 A = Hp + ch * .8;
+  for (int i = 62; i >= 1; i--) {
+    if (i >= np) continue;
+    float d0 = distance(path[i], Toe), d1 = distance(path[i - 1], Toe);
+    if (d1 > 1. * rh) { A = mix(path[i], path[i - 1], clamp((1. * rh - d0) / max(d1 - d0, 1e-3), 0., 1.)); break; }
+  }
+  // the hip joint sits on the thigh's line, half its width under where the torso ends
+  Hp += vec2(0., .5 * legw);
+  int i = q.x;
+  if (i == 0) o = enc2(Hc);
+  else if (i == 1) o = enc2(N);
+  else if (i == 2) o = enc2(Hp);
+  else if (i == 3) o = enc2(K);
+  else if (i == 4) o = enc2(A);
+  else if (i == 5) o = enc2(Toe);
+  else if (i == 6) o = enc2(vec2(rh, wt));
+  else if (i == 7) o = enc2(vec2(max(wl, 3. * k), f > 0. ? 2. : 1.));
+  else {
+    // the spine: eight points down the torso's line, from the neck to the hip, set back toward the back by four
+    // tenths of its width
+    float u = float(i - 8) / 7. * float(nt - 1);
+    int j = int(floor(u));
+    vec2 c = i == 15 ? Hp : mix(tor[j], tor[min(j + 1, nt - 1)], u - float(j));
+    float w = mix(tw[j], tw[min(j + 1, nt - 1)], u - float(j));
+    o = enc2(c - vec2(f, 0.) * .42 * w);
+  }
+}`;
   const XRAY_POST = `
+uniform vec3 eyeAt;
 float D0(vec2 p) { return texture(prev, uvOf(p)).r * 60.; }
-// the depth, softened more where it is deeper, so its ridge runs clean through the body's thick middle too
+// the depth, softened more where it is deeper, for the flesh's haze
 float D(vec2 p) {
   float r = max(2.5, .18 * D0(p)) * k, s = D0(p) * 2.;
   for (int i = 0; i < 8; i++) { float a = float(i) * .785398; s += D0(p + vec2(cos(a), sin(a)) * r) + D0(p + vec2(cos(a + .39), sin(a + .39)) * r * .5); }
   return s / 18.;
+}
+vec2 M(int i) { vec3 c = floor(texelFetch(prev, ivec2(i, 0), 0).rgb * 255. + .5); return vec2(c.r * 16. + floor(c.g / 16.), mod(c.g, 16.) * 256. + c.b); }
+// the bones' density, laid over itself so where bones cross is denser, and the holes in the skull
+float sk = 0., hole = 0.;
+void lay(float b) { sk = sk + b - sk * b; }
+// a long bone from a to b with a shaft r wide: heads flaring at both ends, and a bright cortex along its walls
+float bone(vec2 p, vec2 a, vec2 b, float r) {
+  vec2 ba = b - a, pa = p - a;
+  float L = max(length(ba), 1e-3), h = clamp(dot(pa, ba) / (L * L), 0., 1.), u = min(h, 1. - h) * L;
+  float rr = r * (1. + .8 * exp(-u / (1.3 * r))), d = length(pa - ba * h);
+  return (1. - smoothstep(rr - k, rr + k, d)) * mix(.62, 1., smoothstep(rr * .35, rr * .9, d));
+}
+// a slender bone of even width from a to b, like a rib or a jaw, with the same bright walls
+float rod(vec2 p, vec2 a, vec2 b, float r) {
+  vec2 ba = b - a, pa = p - a;
+  float d = length(pa - ba * clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0., 1.));
+  return (1. - smoothstep(r - k, r + k, d)) * mix(.65, 1., smoothstep(r * .3, r * .9, d));
+}
+// a flat bone, an ellipse at c with radii r turned by a: a bright rim w thick and a fainter fill
+float plate(vec2 p, vec2 c, vec2 r, float a, float w, float fill) {
+  vec2 q = rot2(p - c, -a);
+  float e = length(q / r), m = min(r.x, r.y), d = (e - 1.) * m;
+  float inside = 1. - smoothstep(-k, k, d);
+  return inside * max(fill, 1. - smoothstep(w - k, w + k, -d));
+}
+float rbox(vec2 q, vec2 b, float r) { vec2 d = abs(q) - b + r; return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - r; }
+// vertebrae along a to b, each per px long and w wide
+float vertebrae(vec2 p, vec2 a, vec2 b, float per, float w) {
+  vec2 ba = b - a;
+  float L = max(length(ba), 1e-3);
+  vec2 t = ba / L, n = vec2(-t.y, t.x);
+  float s = dot(p - a, t), c = dot(p - a, n);
+  if (s < 0. || s > L) return 0.;
+  float u = (fract(s / per) - .5) * per, d = rbox(vec2(u, c), vec2(per * .38, w), w * .3);
+  return (1. - smoothstep(-k, k, d)) * mix(.7, 1., smoothstep(-per * .12, 0., d));
+}
+// the point along the spine's polyline at s px from its top
+vec2 along(vec2 sp[8], float s) {
+  for (int i = 0; i < 7; i++) { float l = length(sp[i + 1] - sp[i]); if (s <= l || i == 6) return sp[i] + (sp[i + 1] - sp[i]) * clamp(s / max(l, 1e-3), 0., 1.); s -= l; }
+  return sp[7];
+}
+void skeleton(vec2 p) {
+  vec2 Hc = M(0), N = M(1), Hp = M(2), K = M(3), A = M(4), Toe = M(5), sc = M(6), lf = M(7);
+  if (lf.y < .5) return;
+  float rh = sc.x, wt = sc.y, wl = lf.x, f = lf.y > 1.5 ? 1. : -1.;
+  vec2 fw = vec2(f, 0.), dn = vec2(0., 1.);
+  vec2 sp[8];
+  for (int i = 0; i < 8; i++) sp[i] = M(8 + i);
+  // a quick bound: nothing to draw far from the figure
+  float lo = min(Hc.y - 1.3 * rh, 1e9), hi = max(max(A.y, Toe.y), Hp.y) + rh;
+  if (p.y < lo || p.y > hi) return;
+  // the skull: the cranium's domed shell, the eye socket set in from the eye, the upper jaw and two rows of teeth
+  // under it, the jaw from below the ear to the chin, and the nose's opening
+  vec2 E = Hc + fw * .7 * rh + dn * .18 * rh;
+  if (eyeAt.z > .5 && distance(eyeAt.xy, Hc) < 1.3 * rh) E = eyeAt.xy;
+  vec2 Eo = E - fw * .14 * rh;
+  lay(plate(p, Hc + fw * .04 * rh - dn * .1 * rh, vec2(.86, .78) * rh, 0., .09 * rh, .26));
+  lay(plate(p, Eo + dn * .34 * rh - fw * .02 * rh, vec2(.2, .24) * rh, 0., .03 * rh, .3));
+  vec2 tq = p - (Eo + dn * .56 * rh - fw * .02 * rh);
+  float tx = tq.x * f, ty = abs(tq.y);
+  if (abs(tx) < .18 * rh && ty > .012 * rh && ty < .1 * rh) lay(.95 * (1. - smoothstep(.26, .36, abs(fract(tx / (.07 * rh)) - .5))));
+  vec2 J0 = Hc - fw * .04 * rh + dn * .34 * rh, J1 = Hc + fw * .06 * rh + dn * .8 * rh, J2 = Eo + fw * .1 * rh + dn * .86 * rh;
+  lay(rod(p, J0, J1, .05 * rh) * .9);
+  lay(rod(p, J1, J2, .065 * rh) * .9);
+  lay(rod(p, J2, J2 - dn * .2 * rh + fw * .02 * rh, .055 * rh) * .9);
+  lay(rod(p, Eo + dn * .2 * rh, Hc - fw * .02 * rh + dn * .26 * rh, .035 * rh) * .7);
+  hole = max(hole, 1. - smoothstep(-k, k, (length((p - Eo) / vec2(.16, .14) / rh) - 1.) * .14 * rh));
+  lay(plate(p, Eo, vec2(.16, .14) * rh, 0., .035 * rh, 0.));
+  vec2 nz = Eo + fw * .12 * rh + dn * .24 * rh;
+  hole = max(hole, (1. - smoothstep(-k, k, rbox(rot2(p - nz, -f * .35), vec2(.035, .08) * rh, .025 * rh))) * .8);
+  // the neck's vertebrae, from the skull's base to the top of the spine
+  vec2 Bs = Hc - fw * .1 * rh + dn * .7 * rh;
+  lay(vertebrae(p, Bs, sp[0], .2 * rh, .13 * rh) * .9);
+  // the spine, a column of vertebrae down the torso
+  for (int i = 0; i < 7; i++) lay(vertebrae(p, sp[i], sp[i + 1], .26 * rh, .19 * rh));
+  // the ribs: arcs from the spine sweeping forward and down round the chest, fading where they turn to cartilage
+  float Ls = 0.;
+  for (int i = 0; i < 7; i++) Ls += length(sp[i + 1] - sp[i]);
+  for (int r = 0; r < 7; r++) {
+    float s = Ls * (.1 + float(r) * .065);
+    vec2 B = along(sp, s), F = B + fw * 1.05 * wt + dn * (.5 + .03 * float(r)) * wt, Cc = B + fw * .55 * wt - dn * .14 * wt;
+    if (p.y < B.y - .3 * wt || p.y > F.y + .2 * wt) continue;
+    vec2 a = B;
+    for (int j = 1; j <= 8; j++) {
+      float u = float(j) / 8.;
+      vec2 b = mix(mix(B, Cc, u), mix(Cc, F, u), u);
+      lay(rod(p, a, b, .045 * rh) * mix(1., .45, u));
+      a = b;
+    }
+  }
+  // the shoulder: a clavicle, the shoulder blade faint behind the ribs
+  vec2 Sh = along(sp, Ls * .1) + fw * .4 * wt;
+  lay(bone(p, Sh, sp[0] + fw * .8 * wt + dn * .12 * wt, .045 * rh) * .8);
+  lay(plate(p, along(sp, Ls * .22) + fw * .12 * wt, vec2(.3, .5) * wt, 0., .04 * rh, .14) * .45);
+  // the pelvis: the wing of the ilium above the hip, the ischium behind and below, the socket round the hip joint
+  lay(plate(p, Hp - dn * .48 * wt + fw * .04 * wt, vec2(.5, .33) * wt, -f * .3, .06 * rh, .22) * .85);
+  lay(plate(p, Hp + dn * .14 * wt - fw * .3 * wt, vec2(.26, .15) * wt, f * .5, .05 * rh, .2));
+  lay(rod(p, Hp + fw * .1 * wt + dn * .1 * wt, Hp + fw * .42 * wt - dn * .02 * wt, .05 * rh) * .8);
+  // the arm, lying along the body to the lap: humerus, then the radius and ulna side by side, and the hand
+  vec2 El = along(sp, Ls * .62) + fw * .5 * wt, Wr = mix(Hp, K, .45) - dn * .55 * wl;
+  vec2 df = normalize(Wr - El), nf = vec2(-df.y, df.x);
+  lay(bone(p, Sh + df * .02 * rh, El - normalize(El - Sh) * .06 * rh, .1 * rh));
+  lay(bone(p, El + df * .07 * rh + nf * .045 * rh, Wr + nf * .03 * rh, .05 * rh));
+  lay(bone(p, El + df * .05 * rh - nf * .045 * rh, Wr - nf * .035 * rh, .045 * rh));
+  float cs = dot(nf, dn) > 0. ? 1. : -1.;
+  for (int i = 0; i < 4; i++) {
+    vec2 sp2 = rot2(df, (float(i) - 1.5) * .22);
+    vec2 w0 = Wr + df * .1 * rh + nf * (float(i) - 1.5) * .05 * rh, w1 = w0 + sp2 * .26 * rh, w2 = w1 + rot2(sp2, cs * .5) * .2 * rh;
+    lay(plate(p, Wr + df * .05 * rh + nf * (float(i) - 1.5) * .045 * rh, vec2(.045, .04) * rh, 0., .01 * rh, .8));
+    lay(rod(p, w0, w1, .026 * rh) * .9);
+    lay(rod(p, w1 + (w2 - w1) * .15, w2, .02 * rh) * .85);
+  }
+  // the legs: the near one, and the far one a little behind and fainter
+  for (int l = 0; l < 2; l++) {
+    vec2 o2 = l == 0 ? vec2(0.) : -fw * .14 * rh - dn * .08 * rh;
+    float wgt = l == 0 ? 1. : .5;
+    vec2 h = Hp + o2, kn = K + o2, an = A + o2, to = Toe + o2;
+    vec2 dF = normalize(kn - h), dT = normalize(an - kn), dP = normalize(to - an);
+    lay(plate(p, h, vec2(.2, .2) * rh, 0., .05 * rh, .85) * wgt);
+    lay(bone(p, h + dF * .1 * rh, kn - dF * .1 * rh, .15 * rh) * wgt);
+    vec2 out_ = dF - dT;
+    out_ = length(out_) > .2 ? normalize(out_) : fw;
+    lay(plate(p, kn + out_ * .2 * rh, vec2(.11, .08) * rh, atan(out_.y, out_.x), .02 * rh, .8) * wgt);
+    vec2 nT = vec2(-dT.y, dT.x);
+    if (dot(nT, fw) > 0.) nT = -nT;
+    lay(bone(p, kn + dT * .12 * rh, an - dT * .07 * rh, .12 * rh) * wgt);
+    lay(bone(p, kn + dT * .2 * rh + nT * .2 * rh, an - dT * .1 * rh + nT * .14 * rh, .045 * rh) * wgt);
+    // the foot: the heel bone, and the long bones and toes fanning to the toe
+    lay(plate(p, an - dP * .1 * rh + dn * .1 * rh, vec2(.17, .11) * rh, atan(dP.y, dP.x), .03 * rh, .7) * wgt);
+    float Lf = length(to - an);
+    for (int i = 0; i < 3; i++) {
+      vec2 fd = rot2(dP, (float(i) - 1.) * .08);
+      vec2 m0 = an + dP * .14 * rh + fd * .02 * rh, m1 = m0 + fd * (Lf * .62 - .14 * rh);
+      lay(bone(p, m0, m1, .03 * rh) * .85 * wgt);
+      lay(bone(p, m1 + fd * .04 * rh, m1 + fd * Lf * .26, .022 * rh) * .8 * wgt);
+    }
+  }
 }
 void main() {
   vec2 p = px();
@@ -140,32 +464,31 @@ void main() {
   float sky = smoothstep(.03, .12, c.b - max(c.r, c.g)) * smoothstep(.35, .6, luma(c));
   float dens = mix(clamp(1.1 - luma(c), .18, 1.), .03, sky);
   float a = dens * (.22 + .45 * inside(p, 12. * k)) + .5 * edges(p, 1.8 * k) + .12 * edges(p, 6. * k);
-  // the body: a haze of flesh thickening toward its middle, and the bones along the ridge of its depth
+  // the body: a haze of flesh thickening toward its middle, and the skeleton within it
   float d = D(p), body = blurSubject(p, 1.5 * k);
-  float rid = 0.;
-  if (d > 3.) {
-    float e = max(2.5, .3 * d) * k;
-    for (int i = 0; i < 4; i++) {
-      vec2 v = vec2(cos(float(i) * .785398), sin(float(i) * .785398)) * e;
-      rid = max(rid, (d - .5 * (D(p + v) + D(p - v))) / (e / k));
-    }
-  }
-  float bone = smoothstep(.22, .5, rid) * smoothstep(3., 6., d);
-  a = mix(a, .16 + .3 * smoothstep(0., 30., d) + .3 * subjectEdge(p, 2. * k), body);
+  a = mix(a, .14 + .26 * smoothstep(0., 30., d) + .3 * subjectEdge(p, 2. * k), body);
   vec3 col = mix(vec3(.012, .025, .06), vec3(.45, .68, .88), clamp(a, 0., 1.2));
-  col = mix(col, vec3(.92, .98, 1.), bone * .95);
-  col += vec3(.35, .65, 1.) * .18 * smoothstep(.05, .4, rid) * body;
+  if (blurSubject(p, 6. * k) > .01) skeleton(p);
+  float bones = clamp(sk, 0., 1.) * (1. - .8 * hole) * smoothstep(.05, .5, blurSubject(p, 3. * k));
+  col = mix(col, vec3(.86, .95, 1.), bones * .9);
+  col = mix(col, vec3(.04, .08, .15), hole * .55 * body);
   // the detector's faint banding and noise
   col *= .97 + .03 * sin(p.y * .9 / k);
   col += grain(p) * .03;
   col *= vignette(p, .4);
   o = vec4(col, 1.);
 }`;
+  // the eyes the figure's paint draws, where it draws them, for the skull's eye sockets
+  const EYES = [];
   Restyle.add({
     name: 'xray', title: 'X-ray scanner', family: 'scans',
     defaults: { lane: 2, scan: 4172, kv: 160, ma: 0.8, view: 'LATERAL' },
-    post: [XRAY_DEPTH, XRAY_POST],
-    paint: { line: 0 },
+    post: [XRAY_DEPTH, XRAY_MARKS, XRAY_POST],
+    paint: {
+      line: 0,
+      eye(g, pts, pupil) { const m = g.getTransform(); EYES.push([m.a * pupil[0] + m.c * pupil[1] + m.e, m.b * pupil[0] + m.d * pupil[1] + m.f]); },
+    },
+    uniforms() { const e = EYES[0]; EYES.length = 0; return { eyeAt: e ? [e[0], e[1], 1] : [0, 0, 0] }; },
     dress(g, t, o, ctx) {
       const { W, H, S } = ctx, cy = '#9fd8ff';
       g.save();

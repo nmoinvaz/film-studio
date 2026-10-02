@@ -18,7 +18,7 @@ film-studio/
 │   ├── hands.js         drawn figures: slender hands posed relaxed, open, point, fist, hold or pinch
 │   ├── walk.js          drawn figures: walks and runs on planted feet, routes with starts, stops, turns and stairs
 │   ├── stand.js         drawn figures: standing that breathes and shifts its weight, moods, turns on the spot, leans
-│   ├── seat.js          drawn figures: seated side-view poses, hips on the seat and feet on the floor
+│   ├── seat.js          drawn figures: seated side-view poses, sitting down and standing up, on seats and the floor
 │   ├── ground.js        drawn figures: kneeling, crouching and lying poses on the floor, and blends between them
 │   ├── flight.js        figures flying into and out of portals and tunnels, and the camera diving after them
 │   ├── jump.js          figures jumping as an animator draws it: anticipation, pop, tuck, reach and landing
@@ -190,11 +190,14 @@ Pose every figure that stands for more than a moment through this. A figure froz
 - **`Stand.draw(B3, g, look, p, x, y, s, base)`** draws through Body3D, or use **`Stand.place`** with `B3.draw`. The pose carries `travel`, `yaw` and `side` (a roll about the feet, for leaning on a post beside), and for films that can draw them `turn` (the head's yaw), `weight`, `breath`, `hands` and `noHands` (hands in pockets).
 - **`Stand.check(src, o)`** runs a pose, a list of poses or a function of time through the joints Body3D builds and reports in units how far planted feet slide, sink or hover and how far a lean misses its contact.
 
-### seat.js: sitting side-view figures
-Pose every seated figure through this rather than guessing a hip height. A guessed height floats the hips above the seat or sinks them into it, and leaves the feet under the floor.
+### seat.js: sitting, sitting down and standing up
+Pose every seated figure through this rather than guessing a hip height. A guessed height floats the hips above the seat or sinks them into it, and leaves the feet under the floor. A cut or a straight slide from standing to sitting looks just as wrong, so sit figures down and stand them up through it too.
 - **`Seat.sit(body, { top, edge, floor }, o)`** rests the hips on the seat and solves both legs as two-bone chains, knees forward. The feet land on the floor, or hang if the seat is too high. Put the figure's origin at the seat's front edge on the floor. `o.reach` moves the feet forward or tucks them under, and `o.feet` plants them elsewhere, like on bike pegs.
 - **`Seat.floor(body, y, { knees })`** sits a figure on the floor, a mattress or a truck bed, from legs out (`0`) to knees hugged (`1`).
 - Both return joints, `[thigh angle, knee bend]` pairs for the legs (from straight down, + forward), the hip placement (`seat`, `dx`) and a `lap` point for resting hands. **`Seat.check`** reports in units how far a pose sinks, floats, misses the floor or leaves the knee behind the seat's edge.
+- **`Seat.sitDown(body, seat, u, o)`** sits a figure down from standing in front of the seat with its back to it. It glances back, the chest leans over the knees as the hips go back and down, the near hand finds the seat, and at `u = 1` it is exactly in `Seat.sit`'s pose. **`Seat.standUp(body, seat, u, o)`** scoots to the edge, draws the feet under, leans until the nose is over the toes, lifts off and straightens. `u` runs from 0 to 1, and the pose's `secs` says how long the move wants. `o` takes `Seat.sit`'s options, `age`, `tired` or `effort` (slower, leaning further, the hands pushing), and `hands`: `'seat'`, `'arms'` (on armrests at `seat.arms`), `'thighs'` or `'none'`. Standing up also takes `scoot`, `tuck` and `rock`, a rock forward and back before the real go.
+- **`Seat.floorDown(body, y, u, o)`** sits down on the floor through a squat, the hands reaching back to the floor, into `Seat.floor`'s pose. **`Seat.floorUp(body, y, u, o)`** draws the feet in, leans back on the hands, pushes the hips up and rocks forward into a squat (an old body pushes up off its knees instead), and rises. The feet never move.
+- A move's pose is seated (`seated`, `seat`, `dx`), so the hips are placed directly and the feet stay where they are planted. It has `legs`, `feet`, `arms` as hand targets, its `phase`, and `turn` for the glance back. **`Seat.checkMove(body, seat, at, o)`** runs a move from end to end and reports in units how far the hips sink or float, a planted foot or hand slides, a foot leaves the floor, a hand falls short, the end misses `Seat.sit`'s pose, a joint pops, and the body's weight tips past its feet.
 - Draw benches and chairs end-on for figures in profile. A long bench seen from the front means the people on it face the camera.
 
 ### ground.js: kneeling, crouching and lying side-view figures

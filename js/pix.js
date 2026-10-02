@@ -190,7 +190,7 @@ async function newFilm(o) {
   const loop = +(bars * 4 * 60 / bpm).toFixed(4), title = o.title || path.basename(dir), js = path.relative(dir, path.join(repo, 'js'));
   const lib = ['pixelkit', 'scenery', 'timeline', 'transitions', 'particles', 'level'].map(n => `${js}/${n}.js`);
   fs.writeFileSync(path.join(dir, 'film.json'), JSON.stringify({
-    title, credit: 'made with the movie-studio tools', alt: `${title}: a looping pixel-art film.`, art: { width: W, height: H }, loop,
+    title, credit: 'made with the film-studio tools', alt: `${title}: a looping pixel-art film.`, art: { width: W, height: H }, loop,
     film: { global: 'Film', scripts: [...lib, 'film.js'], texts: { SPRITES: 'sprites.sprites' } },
     audio: { src: 'score.flac', embed: true }, sections: [{ name: 'Intro', from: 0, to: loop / 2, color: '#ff944d' }, { name: 'Outro', from: loop / 2, to: loop, color: '#9c3a5a' }],
     cells: Math.min(24, Math.round(loop)), poster: loop / 2, accent: '#ff7e29', out: 'dist/index.html',

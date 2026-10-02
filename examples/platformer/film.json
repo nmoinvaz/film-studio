@@ -1,6 +1,6 @@
 {
   "title": "Block Run",
-  "credit": "an example loop made with the movie-studio tools",
+  "credit": "an example loop made with the film-studio tools",
   "alt": "A pixel hero runs a short level at dusk, bonks two blocks, reaches a goal pole with fireworks, and the screen cracks.",
   "art": { "width": 320, "height": 180 },
   "loop": 12,

@@ -1,5 +1,5 @@
 {
-  "name": "movie-studio",
+  "name": "film-studio",
   "version": "0.1.0",
   "private": true,
   "description": "Tools for making looping pixel-art films with music: a raster kit, scenery, timelines, transitions, a synth, a player page and a CLI.",

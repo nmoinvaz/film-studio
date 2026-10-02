@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // movecheck: runs every movement module's own check over its presets and fails when a figure misses its contacts.
 //
-//   node js/movecheck.js                 every module: walk, stand, seat, handle, throw, gesture, pair
+//   node js/movecheck.js                 every module: walk, stand, seat, handle, throw, gesture, pair, grasp
 //   node js/movecheck.js walk pair       just these
 //   node js/movecheck.js --table         every case's worst numbers, not only the failures
 //
@@ -18,6 +18,8 @@ const LIMIT = {
   slide: 0.5, sink: 0.5, hover: 0.5, scuff: 0.5, miss: 0.5, float: 0.5, floor: 0.5, reach: 0.5, ends: 0.5,
   hand: 0.5, hands: 0.5, back: 0.5, mouth: 0.5, prop: 0.5, knee: 0.5, body: 0.5, depth: 0.5,
   held: 0.5, release: 0.5, catch: 0.5, touch: 0.5,
+  // an elbow past the body's middle, a hand inside the face, two working hands too close in the picture
+  cross: 0.5, face: 0.5, apart: 0.5,
   // a hand or forearm laid on the body; a man's sleeve overlaps his coat's edge by about 1 at rest
   sunk: 1.5,
   over: 1,
@@ -101,6 +103,34 @@ const CASES = {
       return w;
     };
     return [{ body: 'man', hat: 'bowler' }, { body: 'woman', hair: 'long' }].flatMap(look => G.GESTURES.map(id => [`${look.body} ${id}`, plan(id, look)]));
+  },
+  grasp() {
+    const G = J('grasp'), at = lean => ({ lean, hip: [0, -92] }), S = lean => G.body(at(lean)).shoulders;
+    // a thing on a bench 80 high, in front and to the hand's side, picked up into a carry and put down again
+    const small = ['marble', 'domino', 'pencil', 'spool', 'can', 'mug', 'apple', 'book', 'handle'];
+    const bench = (thing, side) => { const T = G.THINGS[thing], h = T.size[1] / 2; return { thing, at: [30, -80 - h, side === 'r' ? 26 : -26], rests: 'on', surface: -80 }; };
+    const pick = (thing, side, to) => () => G.check(G.pick({ shoulder: S(0.35)[side], side, body: at(0.35), object: bench(thing, side), to, start: 0, contact: 1, lift: 1.3, end: 2.4 }), { body: at(0.35) });
+    const put = (thing, side) => () => { const o = bench(thing, side); return G.check(G.put({ shoulder: S(0.35)[side], side, body: at(0.35), object: o, from: 'chest', to: { at: o.at, rests: 'on', surface: -80 }, start: 0, lower: 0.2, set: 1.2, release: 1.4, end: 2.4 }), { body: at(0.35) }); };
+    // a fallen domino leaning on the next, stood back up about its foot
+    const stand = lean => () => {
+      const P0 = [24.9, -83.5, 28], c = [-0.9, -5], r = [c[0] * Math.cos(lean) - c[1] * Math.sin(lean), c[0] * Math.sin(lean) + c[1] * Math.cos(lean)];
+      return G.check(G.plan({ shoulder: S(0.42).r, side: 'r', body: at(0.42), object: { shape: 'box', size: [1.8, 10, 4.6], at: [P0[0] + r[0], P0[1] + r[1], 28], turn: lean, rests: 'on', surface: -83.5, hold: [0, -0.75, 0] },
+        to: { at: [24, -88.5, 28], turn: 0, rests: 'up' }, path: 'pivot', pivot: P0, start: 0, contact: 1, lift: 1.2, set: 2, release: 2.2, end: 3 }), { body: at(0.42) });
+    };
+    const hold = (thing, where, side = 'r', o = {}) => () => G.check(G.hold(Object.assign({ shoulder: S(0.1)[side], shoulders: S(0.1), side, body: at(0.1), object: thing, at: where }, o)), { body: at(0.1) });
+    return [
+      ...small.flatMap(t => ['r', 'l'].map(s => [`pick ${t} to the chest, ${s}`, pick(t, s, 'chest')])),
+      ...['spool', 'can', 'domino'].map(t => [`pick ${t} to the waist`, pick(t, 'r', 'waist')]),
+      ...['can', 'book', 'mug'].map(t => [`put ${t} on the bench`, put(t, 'r')]),
+      ...[0.9, 1.1, 1.3].map(l => [`stand a domino leaning ${l}`, stand(l)]),
+      ['hold a can at the waist', hold('can', 'waist')], ['hold a card to read', hold({ thing: 'card', turn: Math.PI / 2 }, 'look')], ['hold a can at the chest, l', hold('can', 'chest', 'l')],
+      ['hold a crystal to look at', hold('crystal', 'look')], ['hold a drill handle', hold({ thing: 'handle', size: [3.4, 11, 3.4] }, [44, -130, 22])],
+      ['hold a truck in two hands', hold('truck', [40, -100, 0], 'r', { hands: 2 })],
+      ['lift a truck onto a ramp in two hands', () => G.check(G.plan({ hands: 2, shoulders: S(0.45), body: at(0.45), object: { thing: 'truck', at: [38, -86.3, 0], rests: 'on', surface: -80 },
+        to: { at: [44, -102.3, 0], turn: -0.3, rests: 'on' }, start: 0, contact: 0.3, lift: 0.38, set: 0.72, release: 0.8, end: 1 }), { body: at(0.45) })], ['hold a box against the belly', hold({ thing: 'box', size: [24, 18, 26] }, 'belly', 'r', { hands: 2 })],
+      ...['hang', 'hip', 'belly'].map(on => [`rest a hand, ${on}`, () => G.check(G.rest({ shoulder: S(0.1).l, side: 'l', body: at(0.1), on }), { body: at(0.1) })]),
+      ['spool and string', () => G.check(G.task({ shoulders: S(0.12), body: at(0.12), work: { side: 'r', at: [44, -150, 4] }, hold: { side: 'l', object: 'spool' } }), { body: at(0.12), apart: 17 })],
+    ];
   },
   pair() {
     const P = J('pair');

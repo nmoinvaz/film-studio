@@ -1,0 +1,21 @@
+{
+  "title": "Grasp study: reaching, gripping, holding, carrying and setting down",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 10,
+  "film": {
+    "global": "GraspStudy",
+    "scripts": [
+      "../../js/charcoal.js",
+      "../../js/people.js",
+      "../../js/body3d.js",
+      "../../js/handle.js",
+      "../../js/grasp.js",
+      "grasp-study.js"
+    ]
+  },
+  "out": "dist/grasp.html"
+}

@@ -411,33 +411,61 @@ vec3 curved(vec2 p, vec3 c, float gloss) {
   return c * body + vec3(1., .96, .9) * hl;
 }
 `;
-  // Black-figure: what is dark or solid in the scene is glaze; the sky, pale things and wide fields stay clay,
-  // drawn in fine black relief lines. Inside the glaze, every edge between colours is incised back to the clay.
-  // Strong reds become added red. The picture runs round the pot between a meander and a band of rays.
+  // Black-figure: everything that stands in the scene is a silhouette in black glaze, and the ground, the sky and
+  // the bands of landscape that run right across the frame stay bare clay, drawn in a few fine relief lines, as are
+  // pale things in the sky (clouds, snow) and the sun. Inside the glaze, the details are incised through to the
+  // clay in hairlines: the paint's own seams on a figure, and elsewhere the edges between colours. Where a silhouette
+  // overlaps another, a hairline is cut round the one in front. Strong reds are added purple-red and the
+  // palest parts of a figure added white, painted over the glaze.
   const BF_POST = BOXED + VASE + `
-const vec3 CLAY = ${vec3(GR.clay)}, GLAZE = ${vec3(GR.glaze)}, ADDED = ${vec3(GR.red)};
+const vec3 CLAY = ${vec3(GR.clay)}, GLAZE = ${vec3(GR.glaze)}, ADDED = ${vec3(GR.red)}, WHITE = ${vec3(GR.white)};
+float same(vec3 a, vec2 q) { return step(length(S(q) - a), .06); }
+// how far a colour lies from glaze toward clay, 0 glaze .. 1 clay, so an antialiased incision still counts
+float toClay(vec3 c) { vec3 d = CLAY - GLAZE; return clamp(dot(c - GLAZE, d) / dot(d, d), 0., 1.) * step(length(c - mix(GLAZE, CLAY, clamp(dot(c - GLAZE, d) / dot(d, d), 0., 1.))), .12); }
+// whether the scene at q is a silhouette in glaze (1) or bare clay (0)
+float glaze(vec2 q) {
+  vec3 c = S(q);
+  if (subject(q) > .02) return 1.;
+  if (sky(c) > .5 || glowing(q) > .5) return 0.;
+  // a band of landscape: its colour covers a fifth of the row or more
+  float n = 0.;
+  for (int i = 0; i < 16; i++) n += same(c, vec2((float(i) + .5) / 16. * res.x, q.y));
+  if (n > 2.5) return 0.;
+  // a pale thing in the sky
+  if (luma(c) > .6) {
+    float sk = 0.;
+    for (int i = 0; i < 8; i++) { float a = float(i) * .785; sk += sky(S(q + vec2(cos(a), sin(a)) * 90. * k)); }
+    if (sk > 2.5) return 0.;
+  }
+  return 1.;
+}
 void main() {
   vec2 p = px();
   vec3 col; float gl = 0.;
   if (inPic(p) > .5) {
     vec2 q = toSrc(p);
     vec3 c = S(q);
-    float sub = subject(q), l = luma(c);
-    float red = step(.42, c.r) * step(c.g * 1.6, c.r) * step(c.b * 1.6, c.r);
-    float isClay = step(length(c - CLAY), .12);
-    float black = sub > .5 ? 1. - isClay : (1. - sky(c)) * step(l, .45) * (1. - step(.5, glowing(q)));
-    float e = edges(q, 1.2 * k);
-    if (black > .5) {
-      // incised through the glaze, and the subject cut round where it meets other glaze
-      float inc = max(smoothstep(.1, .25, e) * (1. - isClay), smoothstep(.3, .6, subjectEdge(q, 1.2 * k)));
-      col = mix(GLAZE, ADDED, red * (1. - isClay));
-      gl = 1. - red * .6;
-      col = mix(col, CLAY * .92, max(inc, isClay));
-      gl *= 1. - max(inc, isClay);
+    // the subject's antialiased rim counts as the subject, so its silhouette stays clean
+    float sub = step(.02, subject(q)), r = 1.2 * k;
+    float here = glaze(q);
+    float nb = glaze(q + vec2(r, 0.)) + glaze(q - vec2(r, 0.)) + glaze(q + vec2(0., r)) + glaze(q - vec2(0., r));
+    float red = step(.4, c.r) * step(c.g * 2., c.r) * step(c.b * 2., c.r);
+    if (here > .5) {
+      col = GLAZE; gl = 1.;
+      if (red > .5) { col = ADDED; gl = .4; }
+      if (sub > .5 && luma(c) > .8 && toClay(c) < .5) { col = WHITE; gl = .4; }
+      // hairlines: the paint's seams on the subject, the edges between colours deep in a silhouette, and a cut
+      // round the subject where it overlaps glaze behind it
+      // an incision is a hairline, so a filled patch near the clay's colour stays glaze
+      float inc = sub > .5 ? smoothstep(.2, .55, toClay(c)) * step(toClay(blur(q, 6. * k)), .5) : step(3.5, nb) * smoothstep(.15, .3, edges(q, .8 * k));
+      if (sub < .5) inc = max(inc, step(.02, blurSubject(q, 1.8 * k)));
+      col = mix(col, CLAY * .9, inc);
+      gl *= 1. - inc;
     } else {
+      // bare clay, with a relief line between clay areas but never round a silhouette
       col = CLAY;
-      if (glowing(q) > .5) col = mix(CLAY, CLAY * .82, .6);
-      col = mix(col, GLAZE, smoothstep(.22, .45, e) * .95);
+      if (glowing(q) > .5) col = CLAY * .9;
+      col = mix(col, GLAZE, smoothstep(.22, .45, edges(q, r)) * step(nb, .5) * .95);
     }
   } else {
     vec4 oc = ornAt(p);
@@ -469,8 +497,8 @@ void main() {
     name: 'blackfigure', title: 'Greek black-figure pottery', family: 'ancient',
     post: BF_POST,
     paint: {
-      ink: GR.clay, line: 1.3, mark: GR.clay,
-      fill: (c) => { const [r, g, b] = Restyle.hex(/^#/.test(c) ? c : '#000000'); return r > 110 && r > g * 1.6 && r > b * 1.6 ? GR.red : GR.glaze; },
+      ink: GR.clay, line: 1.6, mark: GR.clay,
+      fill: (c) => { const [r, g, b] = Restyle.hex(/^#/.test(c) ? c : '#000000'); return r > 100 && r > g * 2 && r > b * 2 ? GR.red : r + g + b > 650 ? GR.white : GR.glaze; },
     },
     uniforms(o, t, ctx) {
       const { W, H, S } = ctx;

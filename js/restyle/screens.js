@@ -4,7 +4,7 @@
 //   terminal   a green-phosphor terminal: the frame typed in characters by brightness, with glow and scanlines
 //   ascii      plain ASCII art: denser characters for darker tones, and edges drawn in slashes and bars
 //   macpaint   a 1-bit paint program: dither patterns and pixel outlines in a window with tools and patterns
-//   pixel      an 8-bit platformer: a coarse grid, a small fixed palette, bricks, a pipe, clouds and a score line
+//   pixel      an 8-bit platformer: one coarse grid and a small fixed palette, the subject a sprite, with a score line
 //   voxel      the scene built from little cubes lit from above, the subject standing out from the wall
 //   vhs        a VHS camcorder tape: smeared colour, tracking noise, scanlines, PLAY and a blocky date stamp
 //   crt50s     a 1950s television: a glowing grey picture on a rounded tube, in a wooden cabinet with knobs
@@ -606,12 +606,16 @@ void main() {
   // a small fixed palette in the manner of the 8-bit consoles, with a muted green, navy and lavender for scenes
   const PIXEL_PAL = ['#000000', '#fcfcfc', '#7c7c7c', '#bcbcbc', '#5c94fc', '#a4e4fc', '#1d2b53', '#00a800', '#58d854', '#b8f818',
     '#005800', '#c84c0c', '#fc9838', '#f8d878', '#7c3c00', '#83769c'];
-  // Each cell of the coarse grid takes the frame's colour at its centre, snapped to the palette by brightness and
-  // hue together, so a green stays green rather than going grey. The subject gets a black outline a pixel wide.
+  // the size of a screen pixel, in px at 1080p; the world, the sprite and the score line all sit on this one grid
+  const PIX = 8;
+  // Each cell of the coarse grid takes the palette colour most of five points in it snap to, by brightness and hue
+  // together, so a green stays green and soft edges never leave odd colours behind. The subject is a sprite: a
+  // black line a pixel wide wherever two of its colours meet, and a black outline round it.
   const PIXEL_POST = `
 uniform float cell;
 vec3 yiqOf(vec3 c) { return vec3(dot(c, vec3(.299, .587, .114)), dot(c, vec3(.596, -.274, -.322)), dot(c, vec3(.211, -.523, .312))); }
 vec3 snap(vec3 c) {
+  c = saturation(c, 1.4);
   vec3 a = yiqOf(c), b = c;
   float bd = 1e9;
   for (int i = 0; i < 16; i++) {
@@ -622,11 +626,40 @@ vec3 snap(vec3 c) {
   }
   return b;
 }
+// in a cell of the subject only the points on the subject vote, so the world behind never shows through its edge
+vec3 cellColour(vec2 c) {
+  vec3 v[5];
+  float w[5];
+  bool sub = subject(c) > .5;
+  for (int i = 0; i < 5; i++) {
+    vec2 q = c + (i == 0 ? vec2(0.) : vec2(i == 1 || i == 3 ? -.3 : .3, i < 3 ? -.3 : .3)) * cell;
+    v[i] = snap(S(q));
+    w[i] = sub ? step(.5, subject(q)) : 1.;
+  }
+  vec3 col = v[0];
+  float best = 0.;
+  for (int i = 0; i < 5; i++) {
+    float n = 0.;
+    for (int j = 0; j < 5; j++) n += w[j] * step(distance(v[i], v[j]), .01);
+    if (w[i] > .5 && n > best + .5) { best = n; col = v[i]; }
+  }
+  return col;
+}
 void main() {
   vec2 p = px(), c = (floor(p / cell) + .5) * cell;
-  vec3 col = (S(c) * 2. + S(c + vec2(-.25, -.25) * cell) + S(c + vec2(.25, .25) * cell)) / 4.;
-  col = snap(saturation(col, 1.4));
-  if (subject(c) < .5) {
+  vec3 col = cellColour(c);
+  if (subject(c) > .5) {
+    // the line between two colours goes on the darker side, so a stripe a pixel wide keeps its colour
+    float l = luma(col);
+    for (int i = 0; i < 4; i++) {
+      vec2 d = i == 0 ? vec2(0., -1.) : i == 1 ? vec2(-1., 0.) : i == 2 ? vec2(0., 1.) : vec2(1., 0.);
+      vec2 q = c + d * cell;
+      if (subject(q) < .5) continue;
+      vec3 n = cellColour(q);
+      float ln = luma(n);
+      if (distance(n, col) > .01 && (l < ln - .005 || (abs(l - ln) <= .005 && i < 2))) { col = vec3(0.); break; }
+    }
+  } else {
     float s = max(max(subject(c + vec2(cell, 0.)), subject(c - vec2(cell, 0.))), max(subject(c + vec2(0., cell)), subject(c - vec2(0., cell))));
     if (s > .5) col = vec3(0.);
   }
@@ -634,68 +667,87 @@ void main() {
 }`;
   Restyle.add({
     name: 'pixel', title: '8-bit platformer', family: 'screens',
-    defaults: { score: 4200, coins: 7, stage: '2-3' },
+    defaults: { score: 4200, gems: 7, level: 3, lives: 3 },
     palette: PIXEL_PAL,
     post: PIXEL_POST,
-    uniforms: (o, t, ctx) => ({ cell: 6 * ctx.S }),
-    paint: { line: 0, shade: 0.3, dark: '#000000' },
-    // the level: sky, rolling hills and bushes, drifting clouds, a row of bricks with a bonus block and spinning
-    // coins, a pipe, and the ground in brick tiles, all on the coarse grid
+    uniforms: (o, t, ctx) => ({ cell: PIX * ctx.S }),
+    // a sprite: flat colours, the far limbs and the torso a shade darker so a line falls between them and the near
+    // arm, and the eye a single black pixel
+    paint: {
+      ink: '#000000', line: 0, shade: 0, mark: '#000000',
+      fill: (c, i) => i.far ? Restyle.mix(c, '#000000', 0.45) : i.name === 'torso' ? Restyle.mix(c, '#000000', 0.3) : c,
+      eye(g, pts, pupil) {
+        const m = g.getTransform(), s = 1.9 * PIX * g.canvas.height / 1080 / Math.hypot(m.a, m.b);
+        g.fillStyle = '#000000';
+        g.fillRect(pupil[0] - s / 2, pupil[1] - s / 2, s, s);
+      },
+    },
+    // the level, in screen pixels: far peaks, a green ridge with stepped pines, drifting clouds, a stone ledge with
+    // a chest and bobbing gems, a pipe, flowers, and grass-topped earth blocks for ground
     backdrop(f, t, o, ctx) {
-      const { W, H, S } = ctx, c = 6 * S, VW = Math.ceil(W / c), VH = Math.ceil(H / c), gy = Math.round((o.floor ?? H * 0.84) / c);
+      const { W, H, S } = ctx, c = PIX * S, VW = Math.ceil(W / c), VH = Math.ceil(H / c), gy = Math.round((o.floor ?? H * 0.84) / c);
       const R = (x, y, w, h, col) => { f.fillStyle = col; f.fillRect(Math.round(x) * c, Math.round(y) * c, Math.round(w) * c, Math.round(h) * c); };
       R(0, 0, VW, VH, '#5c94fc');
-      // a dome of rows, each as wide as the round top allows
-      const dome = (cx, w, h, base, fill, edge) => {
+      // far peaks in stepped rows, lavender with pale caps
+      for (const [cx, h, w] of [[30, 34, 70], [92, 26, 60], [165, 40, 80], [222, 28, 56]]) {
         for (let y = 0; y < h; y++) {
-          const hw = Math.round(w / 2 * Math.sqrt(1 - ((h - y) / h) ** 2));
-          R(cx - hw, base - y - 1, hw * 2, 1, fill);
-          if (edge) { R(cx - hw - 1, base - y - 1, 1, 1, edge); R(cx + hw, base - y - 1, 1, 1, edge); }
+          const hw = Math.round(w / 2 * (y + 1) / h);
+          R(cx - hw, gy - 22 - h + y, hw * 2, 1, y < h * 0.22 ? '#bcbcbc' : '#83769c');
         }
-        if (edge) R(cx - Math.round(w / 2 * Math.sqrt(1 - 1 / h)), base - h - 1, Math.round(w * Math.sqrt(1 - 1 / h)), 1, edge);
-      };
-      dome(40, 96, 40, gy, '#00a800', '#005800');
-      for (const [x, y] of [[30, gy - 30], [48, gy - 22], [36, gy - 12], [56, gy - 34]]) R(x, y, 2, 4, '#005800');
-      dome(275, 70, 24, gy, '#00a800', '#005800');
-      for (const [x, y] of [[268, gy - 16], [284, gy - 10]]) R(x, y, 2, 4, '#005800');
-      for (const bx of [92, 200]) for (let i = 0; i < 3; i++) dome(bx + i * 10, 14, 8 + (i % 2) * 3, gy, '#b8f818', '#005800');
-      // clouds drift a cell at a time
-      for (const [x0, y, n] of [[30, 26, 3], [150, 32, 2], [250, 44, 1]]) {
-        const x = ((x0 + Math.floor(t * 2)) % (VW + 50)) - 30;
-        for (let i = 0; i < n + 1; i++) dome(x + 6 + i * 9, 14, 8 + (i % 2) * 3, y + 10, '#fcfcfc');
-        R(x + 2, y + 10, n * 9 + 9, 3, '#fcfcfc'); R(x + 3, y + 12, n * 9 + 7, 1, '#a4e4fc');
       }
-      // floating bricks with a bonus block marked with a star
-      const brick = (x, y) => { R(x, y, 16, 16, '#c84c0c'); R(x, y, 16, 1, '#fc9838'); R(x, y + 15, 16, 1, '#000'); R(x, y + 7, 16, 1, '#000'); R(x + 7, y, 1, 7, '#000'); R(x + 15, y + 8, 1, 7, '#000'); R(x + 3, y + 8, 1, 7, '#000'); };
-      const by = gy - 58;
-      for (const x of [40, 56, 88]) brick(x, by);
-      R(72, by, 16, 16, '#fc9838'); R(72, by + 15, 16, 1, '#000'); R(87, by, 1, 16, '#000');
-      for (const [x, y, w, h] of [[79, by + 3, 2, 3], [75, by + 6, 10, 2], [77, by + 8, 6, 3], [76, by + 11, 2, 2], [82, by + 11, 2, 2]]) R(x, y, w, h, '#7c3c00');
-      for (const cx of [60, 96]) {
-        const w = Math.max(1, Math.round(6 * Math.abs(Math.cos(t * 3 + cx)))), cy = by - 14;
-        R(cx - Math.floor(w / 2), cy, w, 10, '#fc9838'); if (w > 2) R(cx - Math.floor(w / 2) + 1, cy + 2, 1, 6, '#f8d878');
+      // a green ridge with stepped pines along it
+      for (let x = 0; x < VW; x++) { const top = gy - 18 - Math.round(4 * Math.sin(x / 13) + 3 * Math.sin(x / 5.3)); R(x, top, 1, gy - top, '#005800'); }
+      for (const px0 of [8, 26, 51, 140, 176, 205, 232]) {
+        const base = gy - 18 - Math.round(4 * Math.sin(px0 / 13) + 3 * Math.sin(px0 / 5.3));
+        for (let i = 0; i < 5; i++) R(px0 - i - 1, base - 16 + i * 3, 2 * i + 3, 3, i % 2 ? '#00a800' : '#005800');
+        R(px0, base - 1, 1, 2, '#7c3c00');
+      }
+      // clouds drift a pixel at a time
+      for (const [x0, y, w] of [[20, 20, 22], [118, 12, 30], [190, 30, 18]]) {
+        const x = ((x0 + Math.floor(t * 1.5)) % (VW + 40)) - 20;
+        R(x, y + 4, w, 4, '#fcfcfc'); R(x + 3, y + 1, Math.round(w * 0.4), 3, '#fcfcfc'); R(x + Math.round(w * 0.45), y - 1, Math.round(w * 0.35), 5, '#fcfcfc');
+        R(x + 1, y + 8, w - 2, 1, '#a4e4fc');
+      }
+      // a stone ledge with a chest on it, and gems bobbing above
+      const lx = 26, ly = gy - 40;
+      for (let i = 0; i < 5; i++) { R(lx + i * 8, ly, 8, 8, '#7c7c7c'); R(lx + i * 8, ly, 8, 1, '#bcbcbc'); R(lx + i * 8, ly, 1, 8, '#bcbcbc'); R(lx + i * 8 + 7, ly, 1, 8, '#000'); R(lx + i * 8, ly + 7, 8, 1, '#000'); }
+      R(lx + 14, ly - 7, 11, 7, '#7c3c00'); R(lx + 14, ly - 7, 11, 1, '#000'); R(lx + 14, ly - 4, 11, 1, '#f8d878'); R(lx + 19, ly - 5, 2, 3, '#f8d878');
+      R(lx + 13, ly - 7, 1, 7, '#000'); R(lx + 25, ly - 7, 1, 7, '#000');
+      for (const [gx, ph] of [[lx + 4, 0], [lx + 34, 2]]) {
+        const gy2 = ly - 14 + Math.round(Math.sin(t * 3 + ph));
+        R(gx + 1, gy2, 1, 1, '#a4e4fc'); R(gx, gy2 + 1, 3, 1, '#a4e4fc'); R(gx - 1, gy2 + 2, 5, 1, '#5c94fc'); R(gx, gy2 + 3, 3, 1, '#1d2b53'); R(gx + 1, gy2 + 4, 1, 1, '#1d2b53');
+        R(gx - 1, gy2 + 2, 1, 1, '#fcfcfc');
       }
       // a pipe on the right
-      const px0 = 230, ph = 30;
-      R(px0 + 2, gy - ph + 8, 28, ph - 8, '#00a800'); R(px0, gy - ph, 32, 9, '#00a800');
-      R(px0 + 6, gy - ph + 9, 3, ph - 9, '#b8f818'); R(px0 + 3, gy - ph + 1, 3, 7, '#b8f818');
-      R(px0 + 24, gy - ph + 9, 4, ph - 9, '#005800'); R(px0 + 27, gy - ph + 1, 4, 7, '#005800');
-      R(px0, gy - ph, 32, 1, '#000'); R(px0, gy - ph + 8, 32, 1, '#000');
-      // the ground, in brick tiles
-      for (let y = gy; y < VH; y += 16) for (let x = 0; x < VW; x += 16) {
-        R(x, y, 16, 16, '#c84c0c'); R(x, y, 16, 1, '#fc9838'); R(x, y, 1, 16, '#fc9838'); R(x + 15, y, 1, 16, '#000'); R(x, y + 15, 16, 1, '#000');
-        R(x + 8, y + 1, 1, 6, '#000'); R(x + 1, y + 7, 14, 1, '#000'); R(x + 4, y + 8, 1, 7, '#000'); R(x + 9, y + 8, 1, 1, '#fc9838');
+      const px0 = 196, ph = 22;
+      R(px0 + 1, gy - ph + 6, 18, ph - 6, '#00a800'); R(px0, gy - ph, 20, 6, '#00a800');
+      R(px0 + 4, gy - ph + 6, 2, ph - 6, '#b8f818'); R(px0 + 2, gy - ph + 1, 2, 4, '#b8f818');
+      R(px0 + 15, gy - ph + 6, 3, ph - 6, '#005800'); R(px0 + 17, gy - ph + 1, 2, 4, '#005800');
+      R(px0, gy - ph, 20, 1, '#000'); R(px0, gy - ph + 5, 20, 1, '#000'); R(px0, gy - ph, 1, 6, '#000'); R(px0 + 19, gy - ph, 1, 6, '#000');
+      R(px0 + 1, gy - ph + 6, 1, ph - 6, '#000'); R(px0 + 18, gy - ph + 6, 1, ph - 6, '#000');
+      // flowers in the grass
+      for (const fx of [70, 86, 150, 168, 228]) { R(fx, gy - 3, 1, 3, '#00a800'); R(fx - 1, gy - 5, 3, 1, '#fcfcfc'); R(fx, gy - 6, 1, 3, '#fcfcfc'); R(fx, gy - 5, 1, 1, '#f8d878'); }
+      // the ground: a grass top over earth blocks
+      R(0, gy, VW, 3, '#58d854'); R(0, gy + 3, VW, 1, '#00a800');
+      for (let x = 0; x < VW; x += 3) R(x, gy - 1, 1, 1, '#58d854');
+      for (let y = gy + 4; y < VH; y += 8) for (let x = -((y - gy) / 8 % 2) * 4; x < VW; x += 8) {
+        R(x, y, 8, 8, '#c84c0c'); R(x, y, 8, 1, '#fc9838'); R(x + 7, y, 1, 8, '#7c3c00'); R(x, y + 7, 8, 1, '#7c3c00'); R(x + 2, y + 3, 1, 1, '#7c3c00'); R(x + 5, y + 5, 1, 1, '#fc9838');
       }
     },
-    // the score line: score, coins, stage and a time that counts down
+    // the score line, on the same grid: score, gems, level and hearts for lives
     dress(g, t, o, ctx) {
-      const { S } = ctx, px = Math.round(5 * S), y = Math.round(28 * S), y2 = y + 10 * px;
-      const col = (x, a, b) => { pixText(g, a, x, y, px, '#fcfcfc'); pixText(g, b, x, y2, px, '#fcfcfc'); };
-      col(110 * S, 'SCORE', String(o.score + 100 * Math.floor(t / 3)).padStart(6, '0'));
-      g.fillStyle = '#fc9838'; g.fillRect(620 * S, y2, 4 * px, 7 * px); g.fillStyle = '#f8d878'; g.fillRect(620 * S + px, y2 + px, px, 5 * px);
-      pixText(g, '×' + two(o.coins), 620 * S + 6 * px, y2, px, '#fcfcfc');
-      col(1000 * S, 'STAGE', ' ' + o.stage);
-      col(1480 * S, 'TIME', ' ' + String(Math.max(0, 400 - Math.floor(t * 2.5))).padStart(3, '0'));
+      const { S } = ctx, px = PIX * S, y = 3 * px;
+      pixText(g, 'SCORE ' + String(o.score + 100 * Math.floor(t / 3)).padStart(6, '0'), 6 * px, y, px, '#fcfcfc');
+      const gx = 100 * px;
+      g.fillStyle = '#a4e4fc'; g.fillRect(gx + px, y + px, px, px); g.fillRect(gx, y + 2 * px, 3 * px, px);
+      g.fillStyle = '#5c94fc'; g.fillRect(gx - px, y + 3 * px, 5 * px, px);
+      g.fillStyle = '#1d2b53'; g.fillRect(gx, y + 4 * px, 3 * px, px); g.fillRect(gx + px, y + 5 * px, px, px);
+      pixText(g, '×' + two(o.gems), gx + 5 * px, y, px, '#fcfcfc');
+      pixText(g, 'LEVEL ' + o.level, 145 * px, y, px, '#fcfcfc');
+      const heart = ['01100110', '11111111', '11111111', '01111110', '00111100', '00011000'];
+      for (let l = 0; l < o.lives; l++) heart.forEach((row, ry) => [...row].forEach((b, rx) => {
+        if (b === '1') { g.fillStyle = '#d82800'; g.fillRect((200 + l * 10 + rx) * px, y + (ry + 0.5) * px, px, px); }
+      }));
     },
   });
 

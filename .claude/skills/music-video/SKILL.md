@@ -230,6 +230,12 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
 - `js/beads.js` strings each frame in glass seed beads, like Maasai beadwork. The worked example is
   `~/Source/pixel-films/roots-wormhole`. It needs `js/gl.js`, so render with `shoot.js`. Draw text and study labels
   after `frame()`, or the beads scramble them. Push in with `zoom` and `zc`, never by scaling the strung frame.
+- `js/paint.js` paints a three.js render in oil, with brushstrokes anchored to surfaces over a Kuwahara underpainting.
+  The worked example is `~/Source/pixel-films/focus`. A screen filter alone read as a glitchy smear, not paint, so
+  keep the strokes. Give each object a stroke width (`userData.stroke`) and calm big backgrounds (`userData.calm`),
+  or a wall of large angular strokes reads as shattered glass. Light the subject warm from the front. Painted
+  objects lit from behind went muddy blue. Aim `focus` at the action, so it keeps its detail while the rest loosens.
+  The user picked `oil` over `brushed` and `loose` for Focus.
 
 ## Three.js and WebGL films
 

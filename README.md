@@ -23,6 +23,7 @@ film-studio/
 │   ├── dance.js         fifty dance moves as keyed body elements on the beat, solo or with a partner in hold
 │   ├── charcoal.js      drawn films: charcoal on toothy paper, smudged tone, pressure strokes, the eraser
 │   ├── beads.js         drawn films: strung in glass seed beads, like Maasai beadwork, with a scene light and relief
+│   ├── paint.js         three.js films painted in oil: brushstrokes anchored to surfaces over a Kuwahara underpainting
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
 │   ├── pix.js           CLI: new, dev, sheet, frames, video, cues, check, svg, audition
 │   └── shoot.js         three.js films in headless Chrome: sheet, still, video, probe
@@ -243,6 +244,12 @@ For films that look strung in glass seed beads, like Maasai beadwork. Draw each 
 - **The palette:** **`Beads.C`** holds the twenty bead colours, and **`nearest`** snaps any colour to one. **`Beads.GLSL`** gives shaders the colours and two ring orders, `beadRing` (a sunset) and `collar`.
 - **Fills:** **`edges(g, path, colours)`** outlines a shape in rows of beads, and **`rows(...)`** lays a pattern on the bead grid.
 - **`paint`** fills a figure's parts in beads, with skin strung in browns, stone in white and silver, and a crescent of shadow on each form. **`maskPaint`** draws a figure solid onto the relief mask.
+
+### paint.js: three.js films painted in oil
+For three.js films that look painted in oil, with a warm key on a dark ground, strokes that follow the forms, flecks of broken colour and dry-brush edges that flick into the dark. Renders with `shoot.js`. The worked example is the Focus study in `~/Source/pixel-films/focus`.
+- **`Paint.create(THREE, renderer, W, H)`** sets up the passes. **`addStrokes(scene)`** scatters stroke anchors over every mesh once, after the scene is built. A mesh's `userData.stroke` sets its stroke width in metres, `userData.calm` how much its strokes vary in colour, and `userData.noStrokes` skips it. Mark glows and beams `userData.noPos` to keep them out of the depth pass.
+- **`render(scene, camera, look)`** paints the frame to the renderer's canvas. `look` takes one of **`Paint.LOOKS`** (`oil`, `brushed`, `loose`, or `raw` for the plain render), plus `focus`, a point kept in detail while the rest loosens, `exposure`, and an `overlay` scene drawn over the painting, like specks of dust.
+- Strokes ride on their surfaces, so they move with things rather than swimming over them. Neighbouring strokes share a mix of paint, so colour varies in patches rather than confetti.
 
 ### gl.js: shaders in a 2D-canvas film
 **`Gl.create(env, w, h)`** makes a WebGL2 canvas for full-screen fragment shaders: skies, water, tunnels and post passes that a 2D canvas can't draw. **`program(source)`** compiles a shader that starts with **`Gl.LIB`** (the uniforms `res` and `t`, the output `o`, noise, fbm, a cosine palette, hue rotation and sRGB conversions). **`draw(program, uniforms)`** renders it and returns the canvas to `drawImage` into the film. A uniform given a canvas binds it as a texture. Films that use it render with `shoot.js`.

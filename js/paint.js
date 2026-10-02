@@ -20,9 +20,9 @@
   // three treatments, from tight to loose
   const LOOKS = {
     raw: { raw: 1 },
-    oil: { rMin: 2.5, rMax: 7, size: 0.75, ratio: 2.6, jitterV: 0.07, jitterH: 0.07, fleck: 0.025, dry: 0.25, keep: 0.1, shrink: 0.45, angle: 0.15, hardness: 9, sharp: 8 },
-    brushed: { rMin: 3, rMax: 9, size: 1.0, ratio: 3.0, jitterV: 0.1, jitterH: 0.13, fleck: 0.06, dry: 0.4, keep: 0.15, shrink: 0.5, angle: 0.25, hardness: 8, sharp: 8 },
-    loose: { rMin: 4, rMax: 12, size: 1.45, ratio: 3.4, jitterV: 0.14, jitterH: 0.22, fleck: 0.12, dry: 0.55, keep: 0.25, shrink: 0.6, angle: 0.4, hardness: 7, sharp: 7 },
+    oil: { rMin: 2.5, rMax: 7, minPx: 8, size: 0.75, ratio: 2.6, jitterV: 0.07, jitterH: 0.07, fleck: 0.025, dry: 0.25, keep: 0.1, shrink: 0.45, angle: 0.15, hardness: 9, sharp: 8 },
+    brushed: { rMin: 3, rMax: 9, minPx: 8, size: 1.0, ratio: 3.0, jitterV: 0.1, jitterH: 0.13, fleck: 0.06, dry: 0.4, keep: 0.15, shrink: 0.5, angle: 0.25, hardness: 8, sharp: 8 },
+    loose: { rMin: 4, rMax: 12, minPx: 11, size: 1.45, ratio: 3.4, jitterV: 0.14, jitterH: 0.22, fleck: 0.12, dry: 0.55, keep: 0.25, shrink: 0.6, angle: 0.4, hardness: 7, sharp: 7 },
   };
 
   const NOISE = `
@@ -141,8 +141,8 @@
     uniform sampler2D tColor; uniform sampler2D tTensor; uniform sampler2D tPos;
     uniform vec2 res; uniform vec2 aspect; uniform float pxScale; uniform vec2 focusUv; uniform float focusDepth;
     uniform float size; uniform float ratio; uniform float jitterV; uniform float jitterH; uniform float fleck;
-    uniform float keep; uniform float shrink; uniform float angle;
-    varying vec2 vQ; varying vec3 vCol; varying vec4 vRnd;
+    uniform float keep; uniform float shrink; uniform float angle; uniform float minPx;
+    varying vec2 vQ; varying vec3 vCol; varying vec4 vRnd; varying float vWid;
     #include <skinning_pars_vertex>
     ${FLOW}
     ${AWAY}
@@ -176,10 +176,27 @@
         || any(lessThan(suv, vec2(-0.05))) || any(greaterThan(suv, vec2(1.05))) || aRnd.z > mix(keep, 1.0, away);
       if (hidden) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
       float A; vec2 t = flowOf(texture2D(tTensor, suv).xyz, A);
+      // where the image has no grain to follow, strokes run across the surface, level with the floor
+      vec3 across = cross(wn, vec3(0.0, 1.0, 0.0));
+      if (length(across) < 0.2) across = vec3(1.0, 0.0, 0.0);
+      vec4 cq = projectionMatrix * viewMatrix * vec4(wp.xyz + normalize(across) * 0.02, 1.0);
+      vec2 sd = cq.xy / cq.w - ndc;
+      sd = length(sd) > 1e-6 ? normalize(sd * res) : vec2(1.0, 0.0);
+      float wob = (vnoise(wp.xyz * 3.0 + 5.0) - 0.5) * 1.2;
+      sd = mat2(cos(wob), sin(wob), -sin(wob), cos(wob)) * sd;
+      if (dot(sd, t) < 0.0) sd = -sd;
+      t = normalize(mix(sd, t, smoothstep(0.08, 0.35, A)));
       float spin = (aRnd.x - 0.5) * 2.0 * angle;
       t = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * t;
       if (aRnd.y > 0.5) t = -t;
-      float wid = clamp(aSize * size * mix(shrink, 1.0, away) * (0.75 + 0.5 * aRnd.w) / (depth * pxScale), 1.5, 70.0);
+      float wid = aSize * size * mix(shrink, 1.0, away) * (0.75 + 0.5 * aRnd.w) / (depth * pxScale);
+      // far off, strokes keep a smallest brush and fewer of them are laid, so the coverage stays the same
+      if (wid < minPx) {
+        if (fract(aRnd.y * 7.77 + aRnd.x * 3.1) > (wid * wid) / (minPx * minPx)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        wid = minPx;
+      }
+      wid = min(wid, 70.0 * res.y / 1080.0);
+      vWid = wid * 1080.0 / res.y;
       float len = wid * ratio * (0.8 + 0.5 * fract(aRnd.w * 7.13));
       vec2 off = t * position.x * len * 0.5 + vec2(-t.y, t.x) * position.y * wid * 0.5;
       gl_Position = vec4((ndc + off / res * 2.0) * cp.w, cp.z, cp.w);
@@ -205,7 +222,7 @@
     }`;
 
   const STROKE_FRAG = `
-    uniform float dry; varying vec2 vQ; varying vec3 vCol; varying vec4 vRnd;
+    uniform float dry; varying vec2 vQ; varying vec3 vCol; varying vec4 vRnd; varying float vWid;
     float h11(float x) { return fract(sin(x * 127.1 + 311.7) * 43758.5453); }
     float n1(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h11(i), h11(i + 1.0), f); }
     void main() {
@@ -214,8 +231,10 @@
       float w = (0.72 + 0.28 * n1(u * 4.0 + s)) * smoothstep(0.0, 0.14, u) * (1.0 - 0.55 * smoothstep(0.55, 1.0, u));
       if (abs(v) > w) discard;
       // bristle streaks, with gaps opening toward the tail where the brush runs dry
-      float br = 0.6 * n1(v * 7.0 + s) + 0.4 * n1(v * 19.0 + s * 1.7);
-      if (br < dry * smoothstep(0.35, 1.0, u) - 0.05) discard;
+      // small strokes are laid smooth, since bristles and dry gaps only read on a stroke big enough to show them
+      float big = smoothstep(8.0, 22.0, vWid);
+      float br = mix(0.5, 0.6 * n1(v * 7.0 + s) + 0.4 * n1(v * 19.0 + s * 1.7), big);
+      if (br < dry * big * smoothstep(0.35, 1.0, u) - 0.05) discard;
       // the head carries the most paint, and a ridge of it builds along each edge
       float load = 1.04 - 0.1 * u;
       float ridge = 1.0 + 0.06 * smoothstep(0.6, 1.0, abs(v) / max(w, 1e-3));
@@ -276,7 +295,7 @@
     const strokeU = {
       tColor: { value: kw.texture }, tTensor: { value: ta.texture }, tPos: { value: pos.texture }, res: { value: res }, aspect: { value: aspect },
       pxScale: { value: 0.001 }, focusUv, focusDepth, size: { value: 1 }, ratio: { value: 3 }, jitterV: { value: 0.1 }, jitterH: { value: 0.2 },
-      fleck: { value: 0.05 }, keep: { value: 0.4 }, shrink: { value: 0.5 }, angle: { value: 0.2 }, dry: { value: 0.4 },
+      fleck: { value: 0.05 }, keep: { value: 0.4 }, shrink: { value: 0.5 }, angle: { value: 0.2 }, dry: { value: 0.4 }, minPx: { value: 6 },
     };
     const strokeMat = new THREE.ShaderMaterial({ vertexShader: STROKE_VERT, fragmentShader: STROKE_FRAG, uniforms: strokeU, depthTest: true, depthWrite: true });
     const posMat = new THREE.ShaderMaterial({ vertexShader: POS_VERT, fragmentShader: POS_FRAG, side: THREE.DoubleSide });
@@ -404,6 +423,7 @@
         pass(M.copy, canvasRT);
         strokeU.pxScale.value = 2 * Math.tan(camera.fov * Math.PI / 360) / H;
         for (const k of ['size', 'ratio', 'jitterV', 'jitterH', 'fleck', 'keep', 'shrink', 'angle', 'dry']) strokeU[k].value = L[k];
+        strokeU.minPx.value = (L.minPx || 6) * H / 1080;
         camera.layers.set(STROKE_LAYER);
         renderer.autoClear = false;
         renderer.setRenderTarget(canvasRT);

@@ -16,6 +16,8 @@ film-studio/
 │   ├── three-pixel.js   three.js bridge: a pixel pane, shards along the cracks, a pixelate/palette pass
 │   ├── limbs.js         drawn figures: arms solved in 3D, jointed arm outlines, hand points, aiming at mouths
 │   ├── hands.js         drawn figures: slender hands posed relaxed, open, point, fist, hold or pinch
+│   ├── people.js        drawn figures: jointed charcoal figures in profile, posed by joint angles or hand targets
+│   ├── body3d.js        drawn figures: People's skeleton built in the round and drawn from any side, clothes and all
 │   ├── walk.js          drawn figures: walks and runs on planted feet, routes with starts, stops, turns and stairs
 │   ├── stand.js         drawn figures: standing that breathes and shifts its weight, moods, turns on the spot, leans
 │   ├── seat.js          drawn figures: seated side-view poses, sitting down and standing up, on seats and the floor
@@ -185,6 +187,14 @@ These are for canvas-drawn films with painted figures rather than pixel sprites.
 - **`limbPath(shoulder, pose)`** outlines the arm as an upper arm and forearm joined by a rounded elbow. **`handAt`** gives the grip point and the hand's angle, so props are drawn in the hand.
 - **`bring`** aims what the hand holds, such as a grape at the fingertips, at a point like a mouth from **`mouthOf`**. **`arcLerp`** moves a hand between poses round the outside of its shoulder, never across the face.
 - **`Hands.create(env, { skin }).hand(g, x, y, scale, angle, flip, pose)`** draws a slender hand as `relaxed`, `open`, `point`, `fist`, `hold` or `pinch`. Flip the hands on one side of the body so they aren't both the same hand.
+
+### people.js and body3d.js: the figures the movement modules pose
+The movement modules below give poses in these figures' terms, and these draw them in charcoal. Load `charcoal.js`, `people.js` and `body3d.js` in that order, before the modules.
+- **`People.create(ch)`** makes jointed figures in profile, facing right with the feet at (0, 0), about 175 units tall. A pose has `lean`, `tilt`, `face`, `bob`, `legs` as `[thigh angle, knee bend]` pairs from straight down (+ forward), and `arms`, far then near, each `[shoulder angle, elbow bend]` or a hand target `{ to: [x, y], bend }`. **`solve(body, pose)`** gives the joints, and **`stand`**, **`walk(p)`**, **`run(p)`** and **`sit`** are simple poses. `BODY` holds the bone lengths of `man`, `woman`, `old`, `big` and `child`, and `LOOKS` a cast of example looks.
+- **`Body3D.create(ch, P)`** lifts People's skeleton into 3D and draws it the way an artist roughs a figure in, with a ball for the head, an egg for the ribcage and a box for the pelvis, and the clothes drawn firm over the guides. **`draw(g, look, pose, x, y, s, yaw, o)`** draws a figure at any facing, `yaw` 0 for right, PI for left and PI/2 toward us, seen from a little above (`elev`).
+- A look is `{ body, suit, trousers, dress, skin, hair ('short', 'bob' or 'long'), hairT, hat ('bowler' or 'cap'), glasses, shorts, rolled, cane, age }`.
+- Body3D also reads `legOut`, `armOut` and `armRoll` (limbs turned out of the profile plane), `feet` (+ toes down), and hands reached for in the round as `{ to, z, pole }`, so an elbow swings out to the side instead of folding in the picture plane.
+- `o` takes `seed`, `fade`, `z`, `guides`, `firm`, `spin` (a skirt flaring as she turns), `noHands` and `pass`. `pass: 'body'` draws all but the near arm and `'front'` only the near arm, so two people can hold each other, and `'far'` and `'trunk'` split an embrace. Setting **`style`** to `'schiele'` paints each part in colour as it is drawn.
 
 ### walk.js: walking and running
 Move every figure that walks or runs through this. People's own walk and run swing the limbs on sine waves, so the feet skate and nothing carries weight. Here each step has an animator's four keys (contact, down, passing and up), each planted foot rolls from heel to flat to toe and stays where it landed, and the figure's travel comes out of its legs. Geometry and poses only, in People's and Body3D's terms, and the film draws the figure.

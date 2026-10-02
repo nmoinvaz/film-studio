@@ -230,13 +230,72 @@ void main() {
   });
 
   // ---------- destijl ----------
-  // A few large rectangles between thick black bars. The frame is split like a k-d tree, at most four levels deep,
-  // each split falling where the scene's colours change most along the rectangle's longer side. A rectangle takes
-  // the colour most of it snaps to, if that is red, yellow or blue and covers most of it, and is white otherwise.
+  // A few large rectangles between thick black bars. The frame is split like a k-d tree, first along the horizon and
+  // then at most four levels deeper at places chosen by the seed, so the layout holds still while the scene moves. A rectangle under a sixth of the
+  // frame takes the colour most of it snaps to, if that is red, yellow or blue and covers most of it,
+  // and the rest are white.
   // Where the figure is, a finer grid of blocks with thinner bars draws it in blue, red and black.
   const DS = { WHITE: '#f2efe6', RED: '#c8201c', YELLOW: '#f1c40f', BLUE: '#1f3e95', BLACK: '#141414' };
   const DS_POST = HSV + consts(DS) + `
-// 0 white, 1 red, 2 yellow, 3 blue, 4 black
+// inks by index: 0 white, 1 red, 2 yellow, 3 blue, 4 black
+vec3 inkOf(int i) { return i == 1 ? RED : i == 2 ? YELLOW : i == 3 ? BLUE : i == 4 ? BLACK : WHITE; }
+// the first pass snaps every pixel once, so the counts below read an index rather than snap every sample
+int at(vec2 p) {
+  ivec2 q = ivec2(clamp(p, vec2(1.), res - 1.));
+  return int(texelFetch(prev, ivec2(q.x, int(res.y) - 1 - q.y), 0).r * 4. + .5);
+}
+void main() {
+  vec2 p = px(), lo = vec2(0.), hi = res;
+  float id = 1.;
+  // the first bar runs along the horizon; the rest of the layout comes from the seed, so it holds still while
+  // the scene moves under it
+  float hz = clamp(horizon, res.y * .25, res.y * .8);
+  if (p.y < hz) hi.y = hz; else lo.y = hz;
+  id = 2. + step(hz, p.y);
+  for (int lev = 1; lev < 5; lev++) {
+    vec2 sz = hi - lo;
+    float r = hash(vec2(id * 1.37, seed * 3.7));
+    if ((lev > 2 && r < .35) || min(sz.x, sz.y) < 140. * k) break;
+    float f = .3 + .1 * floor(hash(vec2(id * 2.11, seed + 5.3)) * 5.);
+    if (sz.x > sz.y * 1.2 || (sz.x > sz.y * .8 && r > .5)) { float m = lo.x + sz.x * f; if (p.x < m) hi.x = m; else lo.x = m; id = id * 2. + step(m, p.x); }
+    else { float m = lo.y + sz.y * f; if (p.y < m) hi.y = m; else lo.y = m; id = id * 2. + step(m, p.y); }
+  }
+  // the colour most of the rectangle snaps to, away from the figure
+  vec2 sz = hi - lo;
+  float n[5] = float[5](0., 0., 0., 0., 0.);
+  float tot = 0.;
+  for (int j = 0; j < 5; j++) for (int i = 0; i < 5; i++) {
+    vec2 q = lo + sz * (vec2(float(i), float(j)) + .5) / 5.;
+    if (subject(q) > .5) continue;
+    int c = at(q);
+    if (c == 1) n[1] += 1.; else if (c == 2) n[2] += 1.; else if (c == 3) n[3] += 1.;
+    tot += 1.;
+  }
+  // only rectangles under a sixth of the frame take colour, so most of the canvas stays white
+  int win = 0;
+  bool small = sz.x * sz.y < res.x * res.y / 6.;
+  for (int i = 1; i < 4; i++) if (small && n[i] > n[win] && n[i] > tot * .6) win = i;
+  // red is rare in a landscape, so a rectangle holding a fair patch of it turns red
+  if (small && win == 0 && n[1] > tot * .15) win = 1;
+  vec3 fill = inkOf(win);
+  vec2 f = p - lo;
+  float bw = 15. * k;
+  float bar = step(min(min(f.x, sz.x - f.x), min(f.y, sz.y - f.y)), bw * .5);
+  // the figure as blocks on a finer grid, each taking its centre's colour, the dark ones black
+  float cell = 26. * k;
+  vec2 cc = (floor(p / cell) + .5) * cell;
+  if (blurSubject(cc, cell * .35) > .45) {
+    int c = at(cc);
+    fill = c == 4 ? BLACK : c == 1 ? RED : c == 2 ? YELLOW : BLUE;
+    vec2 g = abs(p - cc);
+    bar = max(bar, step(cell * .5 - 3. * k, max(g.x, g.y)));
+  }
+  vec3 col = mix(fill, BLACK, bar);
+  // oil on canvas: a faint weave and the brush
+  col *= .96 + .04 * paper(p, .8);
+  o = vec4(col, 1.);
+}`;
+  const DS_SNAP = HSV + `
 int snap(vec3 c) {
   vec3 h = hsv(c);
   if (h.z < .3) return 4;
@@ -246,62 +305,11 @@ int snap(vec3 c) {
   if (h.x > .5 && h.x < .78) return h.z < .8 && h.y > .5 ? 3 : 0;
   return 0;
 }
-vec3 inkOf(int i) { return i == 1 ? RED : i == 2 ? YELLOW : i == 3 ? BLUE : i == 4 ? BLACK : WHITE; }
-int at(vec2 p) { return snap(S(clamp(p, vec2(1.), res - 1.))); }
-void main() {
-  vec2 p = px(), lo = vec2(0.), hi = res;
-  float id = 1.;
-  for (int lev = 0; lev < 4; lev++) {
-    vec2 sz = hi - lo;
-    bool along = sz.x > sz.y;
-    // the split goes where the colours change most, between a quarter and three quarters along
-    float best = -1., f = .5;
-    for (int i = 1; i < 10; i++) {
-      float u = .25 + .5 * float(i) / 10., ch = 0.;
-      for (int j = 0; j < 5; j++) {
-        float v = (float(j) + .5) / 5.;
-        vec2 a = along ? vec2(u - .05, v) : vec2(v, u - .05), b = along ? vec2(u + .05, v) : vec2(v, u + .05);
-        ch += at(lo + sz * a) != at(lo + sz * b) ? 1. : 0.;
-      }
-      ch += .3 * hash(vec2(id * 7. + float(i), seed));
-      if (ch > best) { best = ch; f = u; }
-    }
-    if (best < 1. && lev > 1) break;
-    if (along) { float m = lo.x + sz.x * f; if (p.x < m) hi.x = m; else lo.x = m; id = id * 2. + step(m, p.x); }
-    else { float m = lo.y + sz.y * f; if (p.y < m) hi.y = m; else lo.y = m; id = id * 2. + step(m, p.y); }
-  }
-  // the colour most of the rectangle snaps to, away from the figure
-  vec2 sz = hi - lo;
-  float n[5] = float[5](0., 0., 0., 0., 0.);
-  float tot = 0.;
-  for (int j = 0; j < 6; j++) for (int i = 0; i < 6; i++) {
-    vec2 q = lo + sz * (vec2(float(i), float(j)) + .5) / 6.;
-    if (subject(q) > .5) continue;
-    n[at(q)] += 1.; tot += 1.;
-  }
-  int win = 0;
-  for (int i = 1; i < 4; i++) if (n[i] > n[win] && n[i] > tot * .5) win = i;
-  vec3 fill = inkOf(win);
-  vec2 f = p - lo;
-  float bw = 15. * k;
-  float bar = step(min(min(f.x, sz.x - f.x), min(f.y, sz.y - f.y)), bw * .5);
-  // the figure as blocks on a finer grid, each taking its centre's colour, the dark ones black
-  float cell = 34. * k;
-  vec2 cc = (floor(p / cell) + .5) * cell;
-  if (blurSubject(cc, cell * .35) > .45) {
-    int c = at(cc);
-    fill = c == 4 ? BLACK : c == 1 ? RED : c == 2 ? YELLOW : BLUE;
-    vec2 g = abs(p - cc);
-    bar = max(bar, step(cell * .5 - 3.5 * k, max(g.x, g.y)));
-  }
-  vec3 col = mix(fill, BLACK, bar);
-  // oil on canvas: a faint weave and the brush
-  col *= .96 + .04 * paper(p, .8);
-  o = vec4(col, 1.);
-}`;
+void main() { o = vec4(float(snap(S(px()))) / 4., 0., 0., 1.); }`;
   Restyle.add({
     name: 'destijl', title: 'De Stijl', family: 'design',
-    post: DS_POST,
+    post: [DS_SNAP, DS_POST],
+    uniforms: setU,
     paint: { line: 0 },
   });
 

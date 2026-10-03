@@ -28,9 +28,12 @@ const LIMIT = {
   fingertip: 0.15, offkey: 0.3, stray: 0.1, deck: 0.1,
   // a turn going the wrong way round, in degrees, and a turned figure at +-90 off the profile it cuts to, in centimetres
   wrong: 0.5, cut: 2,
-  // a hand or an elbow jumping between frames by more than a swing's speed explains, in centimetres
-  pop: 0.5,
 };
+
+// Limits that hold in one module only, where the same name in another module only describes a move. A swing's pop is a
+// hand or an elbow jumping between frames by more than the swing's speed explains, in centimetres. Grasp's and
+// Typing's pop is the largest step of a wrist between frames, which a fast reach makes large.
+const LIMIT_IN = { swing: { pop: 0.5 } };
 
 // ---------- the cases ----------
 // each module gives [name, fn] pairs; fn returns its check's numbers
@@ -249,8 +252,9 @@ for (const mod of only.length ? only : Object.keys(CASES)) {
     let r;
     try { r = fn(); } catch (e) { bad.push(`${name}: throws ${e.message}`); continue; }
     const nums = Object.entries(r || {}).filter(([k, v]) => typeof v === 'number' && k !== 'frames' && k !== 'arm');
-    const over = nums.filter(([k, v]) => LIMIT[k] != null && Math.abs(v) > LIMIT[k]);
-    if (over.length) bad.push(`${name}: ${over.map(([k, v]) => `${k} ${fmt(v)} (limit ${LIMIT[k]})`).join(', ')}`);
+    const limit = k => (LIMIT_IN[mod] && LIMIT_IN[mod][k]) ?? LIMIT[k];
+    const over = nums.filter(([k, v]) => limit(k) != null && Math.abs(v) > limit(k));
+    if (over.length) bad.push(`${name}: ${over.map(([k, v]) => `${k} ${fmt(v)} (limit ${limit(k)})`).join(', ')}`);
     if (table) console.log(`  ${mod.padEnd(8)} ${name.padEnd(30)} ${nums.filter(([, v]) => v).map(([k, v]) => `${k} ${fmt(v)}`).join('  ') || 'all 0'}`);
   }
   total += n; failed += bad.length;

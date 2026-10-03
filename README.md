@@ -569,6 +569,7 @@ Recordings beat the synth for anything that strikes something, such as a footste
 | [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) and [#2](https://opengameart.org/content/100-cc0-sfx-2) | 200 assorted recordings |
 | [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | things breaking, falling and being hit |
 | [37 hits/punches](https://opengameart.org/content/37-hitspunches) | blows |
+| [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack) | 13 short swishes of air, for a leap, a swing or a throw |
 | [40 CC0 water / splash / slime SFX](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | water and splashes |
 | [25 CC0 bang / firework SFX](https://opengameart.org/content/25-cc0-bang-firework-sfx) | bangs and fireworks |
 | [80 CC0 creature SFX](https://opengameart.org/content/80-cc0-creature-sfx) | creatures |

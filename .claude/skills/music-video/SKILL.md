@@ -105,6 +105,9 @@ ffmpeg -i film/song/edit/song.wav -c:a aac -b:a 256k film/song/song.mp4
   subject is fully in frame, at least a fifth of the frame tall, standing or running, with no cut for the whole
   event. A tracking camera moves fast while the subject holds still on screen, so find cuts by the box jumping.
 - Snap event times to the nearest eighth note, and the staggered parts of one event to sixteenths.
+- When `band.json`'s kick or clap onsets come out sparse, fold the drum stem's onset strength over the bar in 32 steps
+  to see which steps carry the hits. A club mix's claps sat on the off-beats after 1 and 3, and the action moved onto
+  them where they came in.
 - For the song's credit, put the title and artist in a small `song.json` text global and draw them in thin type.
   napi-rs canvas only loads the first weight of each macOS font collection, so use `"Hiragino Sans"` at weight 200,
   which has real thin weights.
@@ -155,6 +158,14 @@ ffmpeg -i film/song/edit/song.wav -c:a aac -b:a 256k film/song/song.mp4
   were added.
 - The user loves dance scenes with many people. Fill crowds with different steps at once, each dancer one of the
   era's dances.
+- Try a new story idea as one frame before building it. For the Good Log film's ending a grown tree, floating wood, a
+  bird and a girl were each built as ten seconds of film and each was turned down. The user kept the first and
+  simplest, a light and flowers, and asked for "a frame" themselves when the next idea came. Offer three to five ideas
+  in a line each, render the one they pick as a still, and build it once that reads.
+- Keep each alternative behind a `--define`, such as `ENDING=bird`, so going back to an earlier one is a flag and not a
+  rewrite.
+- Lengthen a film only for something the user has already picked. The Good Log went from 33 s to 40 s to "see more
+  magic" and back to 33 s once the simple ending won.
 
 ## 4. Characters that act
 
@@ -194,6 +205,8 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   shoulder (`arcLerp`), never across the face. Chain dance moves so the arms don't drop between them.
 - **Eyes:** ease the gaze to a new spot every few bars, and make glances eased windows. A gaze that switches
   every bar reads as rapid flicking. Look down, with the lids lowered, at a book or at busy hands.
+  When the story is a glance, give the figure bigger eyes (Face2D's `prop.eye` at about 1.3) and show the glance in a
+  close-up, the eyes going to the corner while the head stays on the work. In a wide shot a side glance doesn't read.
 - **Lip-sync:** run `uv run --with librosa --with soundfile py/mouth.py film/song/edit/stems/vocals.wav film/song/mouth.json`
   and pass the result as a text global. Shape the mouth from `open`, `round` and `wide` at frame `(t + 1/30) * fps`.
 - **Sitting:** pose every seated figure with `Seat.sit` or `Seat.floor` from `js/seat.js`. Take the seat's top,
@@ -207,6 +220,9 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   way. Spins in the Barry White film needed 3D mannequins (`body3d.js`); the chair swivel in the Focus film worked with
   a Face2D head and the body's sections and limbs projected from one yaw (`turning()` in its launch2d.js). Plan any
   turn when choosing the figure system, and show the user a short clip of it before the full render.
+  The same holds for animals and anything that flies. A bird whose side view was narrowed and flipped as it wheeled
+  was "that rotational/swivel problem" again. Build it in its own frame (forward, down, to its right) and project it
+  by its heading, far wing first.
 - **Kneeling, crouching, lying:** pose these with `Ground.kneel`, `Ground.crouch`, `Ground.lie` and `Ground.stand` from
   `js/ground.js`, and move between them with `Ground.blend`, which keeps every knee, foot and hand on the floor. A
   blend between two poses measured from different places made a figure pop as he lay down, and eyeballed kneels sank
@@ -215,6 +231,15 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   `Swing.plan().target` says, about a metre ahead of him. A mark close to his feet leaves no room for the handle. His
   face is clear of his arms only at the top of a swing and just after a blow, so put a glance there, and stretch the
   hold at the top with the film's own clock (a film time to plan time map between the blows) to give it time to read.
+- **Lit 2D figures:** dress and build a `Turn` figure through its `look` (`sleeves`, `plaid`, `suspenders`, `boots`,
+  `gloves`, `beard`), `hat` and `body`, and pass `girdle: 1` whenever an arm reaches or lifts, so the shoulders ride
+  with it. Crop the shoulders and the neck at full size at the deepest bend and at the top of a reach. Over three
+  rounds the user saw shoulders that "don't blend into his body", "a bump on his back" and "a hole in his neck", all in
+  the bent-over frames of a chop.
+- **Size:** size a creature or a prop from its real measurements, and check it beside the figure at film size. A
+  songbird drawn 30 cm long was "huge" and at 15 cm still too big; 10 cm was right.
+- **A new figure:** its costume and its movement can be built by two subagents at once while the set and the story
+  are built here. Give each its own files, name the calls the other code will make, and set a render budget.
 - **Flying into portals:** move every figure that flies into or out of a portal with `js/flight.js`. Give the
   tunnel one held flying pose at one held spot, and have every way in (`Flight.takeoff`) end there. Ride on into the
   heart (`Flight.away`) and dive the camera after him (`Flight.dive`), then start the next shot pulling back out of
@@ -277,6 +302,10 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   or a wall of large angular strokes reads as shattered glass. Light the subject warm from the front. Painted
   objects lit from behind went muddy blue. Aim `focus` at the action, so it keeps its detail while the rest loosens.
   The user picked `oil` over `brushed` and `loose` for Focus.
+- Paint whatever is added to an oil film as paint. A bird made of a few flat shapes read as a cut-out ("make the bird
+  more oil painting-esque"). Lay it in as a stroke for every feather, in broken colour with a lighter stroke along
+  each, shade the body, run a few dry flicks past the tips, and set its looseness to about 0.5 so the painter strokes
+  it too.
 
 ## Three.js and WebGL films
 
@@ -308,6 +337,9 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - Render a film shorter than a minute or two with `--chunk 5`, from its first draft. `--reuse` copies whole chunks,
   and at the default 30 s a fix nearly anywhere touches most of a short film, so every draft renders in full. The
   user expected only the changed part to render and asked why it was slow.
+- To change a finished film's length, keep the longer edit's `band.json`, trim the audio with ffmpeg and give the
+  film its length in bars (`bars` in its `song.json`). Every earlier frame is then the same, and `--reuse` copies
+  those chunks even though the film ends sooner.
 - Keep film grain off, because it doubles the bitrate.
 - `--define KEY=value` sets `self.KEY` in the page, so one render can try a variant without editing the film. A
   value can hold commas, so a list or JSON works.
@@ -325,6 +357,11 @@ CROP=900:560:510:300 .claude/skills/music-video/crops.sh film/film.json /tmp/pos
 - Before changing how a character looks or moves (new moves, hands, outfits), make a study, like a side-by-side
   sheet or a short video on the song's beat. Show it to the user, and let them pick.
 - Before refactoring working code, render a sheet, refactor, render it again, and `cmp` the two PNGs.
+- When adding an option to a drawing module, keep its `save`, `clip` and `restore` inside the option's own branch.
+  One extra `save` and `restore` round the old path changed pixels under napi-rs, and the `cmp` against the module's
+  study caught it.
+- On a figure at work, hold a close-up near one place and follow the head only part of the way, about 0.6, or hold it
+  still. Locked to his head, the frame swung with every blow of the axe.
 - When the user names a timestamp, grab that frame and zoom in before guessing at the cause.
 - Crop every effect too, not only the characters. A row of small feather marks behind a truck read as a stray
   antenna, and papers thrown across a shot covered the face they were meant to frame.
@@ -376,6 +413,7 @@ python3 player/build.py film/film.json && node js/pix.js check film/dist/film.ht
   which version it is and what changed since the last one.
 - When a render is stopped to restart it with a change, delete its partial `-vN.mp4` so the next one reuses the
   number.
+  Do the same with a finished draft the user never saw, so the numbers match what they watched.
 - Before changing a film after a draft, copy all its source files to `versions/vN/`, named for the draft they made.
   When the user asks to undo something ("change the land back"), diff against the draft they liked and restore
   exactly that, rather than rewriting it from memory.

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // movecheck: runs every movement module's own check over its presets and fails when a figure misses its contacts.
 //
-//   node js/movecheck.js                 every module: walk, stand, seat, handle, throw, gesture, pair, grasp, typing, turn, swing
+//   node js/movecheck.js                 every module: walk, jump, stand, seat, handle, throw, gesture, pair, grasp, typing, turn, swing
 //   node js/movecheck.js walk pair       just these
 //   node js/movecheck.js --table         every case's worst numbers, not only the failures
 //
@@ -51,6 +51,33 @@ const CASES = {
       ['turn onto stairs', R([{ gait: 'walk', dist: 300 }, { gait: 'brisk', dist: 200, turn: 90 }, { stop: true }, { stand: 1.5 }, { gait: 'run', steps: 12 }],
         [{ at: 500, rise: 17, run: 28, count: 8 }])],
       ['child run', R([{ gait: 'run', dist: 400 }, { stop: true }], undefined, 'child')],
+    ];
+  },
+  jump() {
+    const Jp = J('jump');
+    // a run over roofs [x0, x1, height], leapt from the last step before each gap, some way into that step
+    const run = (roofs, into = 0.3, body) => () => {
+      const R = Jp.runner({ body, ground: x => { for (const [a, b, h] of roofs) if (x >= a && x < b) return h; return null; } });
+      // the last foot before an edge comes down with the hips this far short of it
+      const back = R.contact[0].lead + 24 * (R.bones.thigh + R.bones.shin) / 85 + 0.5;
+      let n = 0;
+      for (let t = 0; t < 20 && n < roofs.length - 1; t += 1 / 240) {
+        const p = R.at(t);
+        if (p.phase === 'fall') break;
+        if (p.stride && roofs[n][1] - p.hip[0] < back && p.stride.tau >= into * R.period / 2) { R.press(t); n++; }
+      }
+      const c = Jp.check(R, { to: 20 });
+      // a run that should clear every gap and didn't is a miss
+      if (c.leaps < roofs.length - 1) c.miss = Math.max(c.miss, 99);
+      return c;
+    };
+    const flat = [[-400, 1000, 0], [1150, 2000, 0], [2155, 3000, 0], [3150, 9000, 0]], steps = [[-400, 1000, 0], [1160, 2000, 25], [2230, 3000, -40], [3250, 4000, -110], [4160, 9000, -85]];
+    return [
+      ['leap as the foot comes down', run(flat, 0.02)], ['leap with the weight over the foot', run(flat, 0.3)], ['leap as the toe leaves', run(flat, 0.58)],
+      ['leap with both feet off the floor', run(flat, 0.7)], ['roofs higher and lower', run(steps)],
+      ['woman', run(flat.map(([a, b, h]) => [a * 0.95, b * 0.95, h]), 0.3, 'woman')], ['child', run(flat.map(([a, b, h]) => [a * 0.7, b * 0.7, h]), 0.3, 'child')],
+      ['leaps one after another', () => { const R = Jp.runner({}); for (const t of [1, 1.2, 1.9, 2.1, 2.4]) R.press(t); return Jp.check(R, { to: 5 }); }],
+      ['a run off an edge onto a roof lower down', () => Jp.check(Jp.runner({ ground: x => (x < 1000 ? 0 : x < 1040 ? null : -60) }), { to: 5 })],
     ];
   },
   stand() {

@@ -1,0 +1,21 @@
+{
+  "title": "Leap study",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 400,
+  "film": {
+    "global": "LeapStudy",
+    "scripts": [
+      "../../js/charcoal.js",
+      "../../js/people.js",
+      "../../js/body3d.js",
+      "../../js/walk.js",
+      "../../js/jump.js",
+      "leap-study.js"
+    ]
+  },
+  "out": "dist/leap.html"
+}

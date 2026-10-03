@@ -34,7 +34,8 @@ film-studio/
 │   ├── turn.js          drawn figures: turning round in the round, in a swivel chair or stepping on the spot, lit
 │   ├── swing.js         drawn figures: swinging an axe, a maul or a sledge overhead, each blow landing on its hit
 │   ├── flight.js        figures flying into and out of portals and tunnels, and the camera diving after them
-│   ├── jump.js          figures jumping as an animator draws it: anticipation, pop, tuck, reach and landing
+│   ├── jump.js          figures jumping as an animator draws it: anticipation, pop, tuck, reach and landing,
+│   │                    and a run that leaps gaps when it is told to, for a chase or a game
 │   ├── dance.js         fifty dance moves as keyed body elements on the beat, solo or with a partner in hold
 │   ├── charcoal.js      drawn films: charcoal on toothy paper, smudged tone, pressure strokes, the eraser
 │   ├── beads.js         drawn films: strung in glass seed beads, like Maasai beadwork, with a scene light and relief
@@ -338,7 +339,7 @@ Swing every two-handed tool through this. An axe posed by eye lands beside the w
 - **`Swing.check(plan)`** measures the plan through `Turn.pose`, 30 times a second. In centimetres it reports the bit off its mark at each hit (`miss`), a hand off the handle (`held`), a limb short of its target (`reach`), the planted feet's `slide`, `sink` and `hover`, the tool passing into his head or torso (`body`) and a hand, an elbow or a knee jumping between frames (`pop`), and in degrees a wrist bent more than 45 from its forearm (`over`). `bend`, `level`, `top` and `speed` describe the swing.
 
 ### movecheck.js: checking the movement modules
-**`node js/movecheck.js`** runs every movement module's own check over its presets: every gait and route, mood, sitting move, pick-up, throw, gesture, grasp, pair, typing performance, turn and swing. A planted foot that slides, sinks or hovers, or a hand, ball or touch that misses, by more than half a unit fails, and it exits 1, so CI catches a pose that breaks. Name modules to run only those, and pass `--table` for every case's worst numbers.
+**`node js/movecheck.js`** runs every movement module's own check over its presets: every gait and route, leap, mood, sitting move, pick-up, throw, gesture, grasp, pair, typing performance, turn and swing. A planted foot that slides, sinks or hovers, or a hand, ball or touch that misses, by more than half a unit fails, and it exits 1, so CI catches a pose that breaks. Name modules to run only those, and pass `--table` for every case's worst numbers.
 
 ### examples/movement: seeing the moves
 Each movement module has a study film here that draws its moves on a man, a woman or a child in profile, at three-quarters and from the front, with red ticks where planted feet and hands should stay. The time picks the board, as each study's header explains, so one sheet command shows any move. Keep `--zoom` at 0.5 or below, since the default of 2 makes 3840-pixel frames.
@@ -349,6 +350,7 @@ node js/pix.js sheet examples/movement/grasp.json --times 2.5,106.5 --zoom 0.5 -
 node js/pix.js sheet examples/movement/typing.json --times 4.3,201.2 --zoom 0.5 --out typing.png   # a flourish, the keys from above
 node js/shoot.js examples/movement/turn.json sheet --times 100,101 --cols 1 --zoom 0.5 --out turn.png  # the swivel, the turn round
 node js/pix.js sheet examples/movement/swing.json --times 100,200.75 --zoom 0.5 --out swing.png    # a blow's keys, the hit from three sides
+node js/pix.js sheet examples/movement/leap.json --times 100,200,303 --zoom 0.5 --out leap.png      # a leap's keys, its arc, a fall
 ```
 
 ### flight.js: flying into and out of portals
@@ -361,6 +363,11 @@ Move every figure that flies into or out of a portal or tunnel through this. A f
 
 ### jump.js: jumping
 Move every figure that jumps through this. A jump that just moves a standing figure along an arc reads as floating; an animator sinks the figure into its knees first, pops it off with the legs straight, tucks it in the air, reaches the feet down and takes the landing in the knees. Geometry and poses only, in People's terms, and the film draws the figure.
+- **`Jump.runner({ body, gait, ground, start, from, height, gravity })`** is a figure that runs on and leaps when it is told to, for a run over gaps or a game. The run is Walk's, so load `walk.js` first. `ground(x)` gives the floor's height at `x`, or `null` over a gap. **`press(t)`** asks for a leap and gives the time it starts, or `null`. A leap pushes off the floor, so it starts at once while a foot is down or has only just left, and otherwise as the next foot lands. **`at(t)`** is a pure function of the presses so far. It gives a pose in Walk's terms with `phase` (`'run'`, `'leap'`, `'land'` or `'fall'`), `up` (the hips' height) and `roll` (a falling figure's turn about its hips, for the film to draw).
+  - The hips leave on their arc the moment the leap starts. A foot that is down stays planted, rolling onto its toes until the leg can reach no further. The lead knee drives up, the legs split at the top, and the lead foot lands in the run's own contact with the knee giving.
+  - On each floor the strides stretch or shorten a little, by their flight alone, so a foot comes down just before the edge, as a long jumper's does. A leap off the last step then goes from the same place every time.
+  - A foot that comes down over a gap drops, and lands only on a floor it reaches from above. A leap that meets a wall, or a drop that finds no floor, is a fall, and **`fell()`** gives when it began. **`leaps`** lists each leap's times and where the feet left and met the floor, for dust.
+  - **`Jump.check(R)`** reports in units how far planted feet slide, sink or hover and how far a leg is out of reach.
 - **`Jump.plan({ from, to, start, pop, land, end, height, scale, yaw })`** plans a jump: the crouch runs `start` to `pop`, the flight `pop` to `land` and the landing and recovery `land` to `end`, in any one unit of time. `height` is how far the arc rises above the line from `from` to `to`, `scale` grows or shrinks the figure along the way (as when it jumps toward us out of a picture), and `yaw` gives the facing as it crouches, as it pops and as it lands.
 - **`at(t)`** gives the figure's place, size, facing and pose at `t`, its `phase` ('crouch', 'air' or 'land') and a `flare` for a skirt. **`arc(u)`** is the flight path, for a red pencil line along it. **`keys()`** gives the deepest crouch, the top of the flight and the landing, for faint onion-skin drawings left along the arc.
 

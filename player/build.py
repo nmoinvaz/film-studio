@@ -24,6 +24,7 @@ Config (paths are relative to the config file):
       "smooth": true,                          scale the picture smoothly (line art) instead of by whole pixels
       "game": { "keys": { "Space": "jump" },   a game: the page has no player deck, and tells the film what is
                 "background": "#e9e4d8" },     pressed (see the README); loop is then only where pix check looks
+      "sounds": { "step": "sfx/step.wav" },    a game's sound effects by name, put into the page
       "accent": "#ff6600",
       "out": "dist/skyline.html"               default: <config name>.html beside the config
     }
@@ -88,6 +89,7 @@ def main():
                 .replace('/*@ACCENT@*/', cfg.get('accent', '#ff6600'))
                 .replace('/*@CONFIG@*/', json.dumps(page_cfg))
                 .replace('/*@AUDIO@*/', audio_b64)
+                .replace('/*@SOUNDS@*/', json.dumps({k: base64.b64encode(open(rel(v), 'rb').read()).decode() for k, v in (cfg.get('sounds') or {}).items()}))
                 .replace('<!--@SCRIPTS@-->', tags))
     if not a.artifact:
         html = wrap(html)

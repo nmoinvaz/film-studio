@@ -70,14 +70,63 @@ function drawFrame(t) {
   if (CONFIG.smooth) cg.imageSmoothingQuality = 'high';
   cg.drawImage(art, 0, 0, cv.width, cv.height);
 }
+// ---------- sound: the game says what sounded since the last frame, and the page plays it ----------
+// The sounds are in the page by name. The game's sounds(from, to) gives { t, name, gain, rate, pan } for each
+// that began between two times, and the config's ambience loops under them. Nothing sounds before the first press,
+// which is when browsers allow it. M mutes.
+const SOUNDS = /*@SOUNDS@*/;
+const A = { ctx: null, out: null, bufs: {}, last: null, muted: false, played: [] };
+// the sounds are made ready as the page loads, so the first press has only to let them through
+function unlock() {
+  if (!A.ctx) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* not supported */ }
+  if (A.ctx.state !== 'running' && !document.hidden) { const p = A.ctx.resume(); if (p && p.catch) p.catch(() => {}); }
+}
+(function () {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx || !Object.keys(SOUNDS).length) return;
+  A.ctx = new Ctx();
+  A.out = A.ctx.createGain();
+  A.out.gain.value = GAME.volume ?? 0.8;
+  A.out.connect(A.ctx.destination);
+  for (const [name, b64] of Object.entries(SOUNDS)) {
+    const bin = atob(b64), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    A.ctx.decodeAudioData(bytes.buffer, buf => {
+      A.bufs[name] = buf;
+      for (const a of GAME.ambience || []) if (a.sound === name) sound({ name, gain: a.gain, loop: true });
+    }, () => {});
+  }
+})();
+function sound(e) {
+  const buf = A.bufs[e.name];
+  if (!A.ctx || !buf) return;
+  const src = A.ctx.createBufferSource(), g = A.ctx.createGain();
+  src.buffer = buf;
+  src.loop = !!e.loop;
+  src.playbackRate.value = e.rate || 1;
+  g.gain.value = e.gain ?? 1;
+  src.connect(g);
+  if (e.pan && A.ctx.createStereoPanner) { const p = A.ctx.createStereoPanner(); p.pan.value = e.pan; g.connect(p); p.connect(A.out); } else g.connect(A.out);
+  src.start();
+  A.played.push(e.name);
+  if (A.played.length > 400) A.played.shift();
+}
+document.addEventListener('visibilitychange', () => { if (A.ctx) { const p = document.hidden ? A.ctx.suspend() : A.ctx.resume(); if (p && p.catch) p.catch(() => {}); } });
 function tick() {
-  if (game && !document.hidden) drawFrame(now());
+  if (game && !document.hidden) {
+    const t = now();
+    drawFrame(t);
+    // only what began in the last quarter second sounds, so a tab that was away does not play it all at once
+    if (A.ctx && A.ctx.state === 'running' && game.sounds && C.fixed == null && A.last != null) for (const e of game.sounds(Math.max(A.last, t - 0.25), t)) sound(e);
+    A.last = t;
+  }
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
 
 // ---------- input: keys by the names the config gives them, and the pointer in the game's own units ----------
-const send = e => { if (game && game.input) game.input(Object.assign({ t: now() }, e)); };
+const send = e => { if (e.type === 'press') unlock(); if (game && game.input) game.input(Object.assign({ t: now() }, e)); };
 const at = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
 const root = document.documentElement;
 function toggleFullscreen() {
@@ -88,6 +137,7 @@ function toggleFullscreen() {
 const held = new Set();
 document.addEventListener('keydown', e => {
   if (e.code === 'KeyF' && !KEYS.KeyF && !e.repeat) { toggleFullscreen(); return; }
+  if (e.code === 'KeyM' && !KEYS.KeyM && !e.repeat) { A.muted = !A.muted; if (A.out) A.out.gain.value = A.muted ? 0 : GAME.volume ?? 0.8; return; }
   const key = KEYS[e.code];
   if (!key || e.metaKey || e.ctrlKey || e.altKey) return;
   e.preventDefault();
@@ -106,7 +156,7 @@ for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, e => se
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
 // hooks for `pix check`, and for a script to play the game: hold the clock at t, press a key at a time
-window.PLAYER = { loop: CONFIG.loop, filmError: gameError, game };
+window.PLAYER = { loop: CONFIG.loop, filmError: gameError, game, played: A.played };
 window.seek = t => { C.fixed = t; if (game) drawFrame(t); return true; };
 window.press = (key, t, type = 'press') => { if (game && game.input) game.input({ type, key, t: t == null ? now() : t }); return true; };
 window.ready = true;

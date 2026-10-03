@@ -235,7 +235,8 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   hold at the top with the film's own clock (a film time to plan time map between the blows) to give it time to read.
 - **Lit 2D figures:** dress and build a `Turn` figure through its `look` (`sleeves`, `plaid`, `suspenders`, `boots`,
   `gloves`, `beard`), `hat` and `body`, and pass `girdle: 1` whenever an arm reaches or lifts, so the shoulders ride
-  with it. Crop the shoulders and the neck at full size at the deepest bend and at the top of a reach. Over three
+  with it. Look at a new figure at a row of yaws first, flat and lit, as `wardrobe.js` in the Good Log film does. Crop
+  the shoulders and the neck at full size at the deepest bend and at the top of a reach. Over three
   rounds the user saw shoulders that "don't blend into his body", "a bump on his back" and "a hole in his neck", all in
   the bent-over frames of a chop.
 - **Size:** size a creature or a prop from its real measurements, and check it beside the figure at film size. A
@@ -278,6 +279,8 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   10 minutes at 1080p.
 - A canvas `filter` blur costs tens of milliseconds a shape in napi-rs. Blur only sheets drawn once, and feather
   soft edges drawn each frame.
+- `Path2D.addPath` in napi-rs canvas joins the added path to the one before it with a line, which draws stray strokes
+  under `pix`. Give a helper a path to append to instead.
 - `t % n` is negative before time 0. Wrap it with `((t % n) + n) % n`, because a negative radius crashes
   `createRadialGradient` and stops the whole render.
 - A figure solved only in the picture plane can't put a hand to its ear. Place the elbow by hand, in front of the

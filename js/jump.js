@@ -33,7 +33,8 @@
 // R.leaps lists each leap: when it was asked for (t), left the floor (off) and came down (land), the hips' x at
 // each end (from, to), where the feet left and met the floor (foot, onto), y down, and for a ledge it caught,
 // where (caught), when the hands took it (grab) and when he was up and running (up).
-// R.fell() is when a fall began, or null. The gait must be a run, with one foot down at a time.
+// R.fell() is when a fall began, or null. R.events(from, to) lists what happened between two times, for
+// sounds: each foot down, leap, landing, catch, trip and fall. The gait must be a run, with one foot down at a time.
 // Jump.check(R) reports in units how far planted feet slide, sink or hover, and how far a leg is out of reach.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(() => require('./walk.js'));
@@ -493,8 +494,32 @@
       const sg = segs[segs.length - 1];
       return sg.kind === 'trip' ? sg.t0 : sg.kind === 'leap' && isFinite(sg.tFall) ? sg.tFall : null;
     }
+    // What happened after `from` and up to `to`, for sounds and dust: each is { t, kind, x, y }, with y down. The
+    // kinds are 'step' (a foot comes down in the run), 'leap', 'land', 'grab' (the hands take a ledge), 'up' (he is
+    // over it and running), 'hit' (a wall met and not caught), 'slip' (a foot finds no floor), 'fall' (he drops
+    // into a gap) and 'trip'.
+    function events(from, to) {
+      plan(to);
+      const out = [], add = (t, kind, x, y, foot) => { if (t > from && t <= to) out.push({ t, kind, x, y, foot }); };
+      for (const sg of segs) {
+        if (sg.t0 > to) break;
+        if (sg.kind === 'run') {
+          for (let j = Math.max(1, stride(sg, Math.max(from, sg.t0)).j); downAt(sg, j) <= to && downAt(sg, j) < sg.t1; j++) {
+            const f = footOf(sg.k0 + j), t = downAt(sg, j);
+            add(t, 'step', sg.X0 + V * (t - sg.t0) + AT[f].lead, -sg.h, f);
+          }
+        } else if (sg.kind === 'leap') {
+          add(sg.t0, sg.drop ? 'slip' : 'leap', sg.X0, -sg.up0, sg.T);
+          if (isFinite(sg.tL)) add(sg.tL, 'land', sg.XL + AT[sg.L].lead, -sg.hL, sg.L);
+          else if (sg.crash && (sg.caught != null || !sg.crash.reach)) add(sg.crash.t, sg.caught ? 'grab' : 'hit', sg.crash.E, -sg.crash.h);
+          else if (!sg.crash && isFinite(sg.tFall)) add(sg.tFall, 'fall', sg.X0 + sg.v * (sg.tFall - sg.t0), -sg.up0);
+        } else if (sg.kind === 'climb') add(sg.t1, 'up', sg.E, -sg.h);
+        else if (sg.kind === 'trip') add(sg.t0, 'trip', sg.X0, -sg.h, sg.L);
+      }
+      return out;
+    }
     for (const t of o.presses || []) press(t);
-    return { at, press, release, held, fell, leaps, segs, start, period: PER, speed: V, flight: FLIGHT, bones: B, ground, contact: AT };
+    return { at, press, release, held, fell, events, leaps, segs, start, period: PER, speed: V, flight: FLIGHT, bones: B, ground, contact: AT };
   }
 
   // samples a runner from o.from to o.to, as far as it stays on its feet, and measures in units, as Body3D draws

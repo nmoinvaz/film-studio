@@ -1,0 +1,110 @@
+<title>/*@TITLE@*/</title>
+<style>
+  :root { color-scheme: light dark; --focus: /*@ACCENT@*/; }
+  html, body { height: 100%; }
+  body { margin: 0; overflow: hidden; background: #0e0b0a; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .stage { position: fixed; inset: 0; overflow: hidden; }
+  #screen { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: block; image-rendering: pixelated; touch-action: none; outline: none; cursor: pointer; }
+  #screen.smooth { image-rendering: auto; }
+  #screen:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .note { position: fixed; left: 16px; right: 16px; bottom: 16px; margin: 0; font: 13px ui-sans-serif, system-ui, sans-serif; color: #f6f2ee; text-align: center; }
+</style>
+<div class="stage"><canvas id="screen" tabindex="0" aria-label="/*@ALT@*/"></canvas></div>
+<p class="note" id="note" hidden></p>
+<!--@SCRIPTS@-->
+<script>
+'use strict';
+// A generic game page: the game draws from the page's clock, and is told what is pressed and let go.
+const CONFIG = /*@CONFIG@*/;
+const W = CONFIG.art.width, H = CONFIG.art.height, GAME = CONFIG.game === true ? {} : CONFIG.game;
+const KEYS = GAME.keys || { Space: 'action' };
+const $ = id => document.getElementById(id);
+if (GAME.background) document.body.style.background = GAME.background;
+
+// ---------- clock: seconds the page has been showing, so a hidden tab holds the game still ----------
+const C = { base: performance.now() / 1000, pos: 0, held: document.hidden, fixed: null };
+const now = () => (C.fixed != null ? C.fixed : C.held ? C.pos : C.pos + performance.now() / 1000 - C.base);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { C.pos = now(); C.held = true; }
+  else { C.base = performance.now() / 1000; C.held = false; }
+});
+
+// ---------- the screen: the game draws at its own size, and the copy on the page scales to fit ----------
+const cv = $('screen'), cg = cv.getContext('2d');
+const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const art = mk(W, H), ag = art.getContext('2d');
+if (CONFIG.smooth) cv.classList.add('smooth');
+let k = 1, dpr = 1;
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 3);
+  k = Math.min(window.innerWidth * dpr / W, window.innerHeight * dpr / H);
+  if (!CONFIG.smooth && k >= 1 && Math.floor(k) / k > 0.86) k = Math.floor(k);
+  cv.width = Math.max(1, Math.round(W * k));
+  cv.height = Math.max(1, Math.round(H * k));
+  cv.style.width = W * k / dpr + 'px';
+  cv.style.height = H * k / dpr + 'px';
+}
+window.addEventListener('resize', resize);
+
+// ---------- the game ----------
+// what the game may keep between visits, where the browser allows it
+const store = {
+  get(key) { try { return JSON.parse(localStorage.getItem('game:' + CONFIG.title + ':' + key)); } catch (e) { return null; } },
+  set(key, value) { try { localStorage.setItem('game:' + CONFIG.title + ':' + key, JSON.stringify(value)); } catch (e) { /* storage blocked */ } },
+};
+let game = null, gameError = null;
+try {
+  game = window.__FILM__.create({ makeCanvas: mk, Path2D: window.Path2D, width: W, height: H, store });
+} catch (e) {
+  gameError = String(e && e.message || e);
+  $('note').textContent = 'The game could not start: ' + gameError;
+  $('note').hidden = false;
+}
+resize();
+function drawFrame(t) {
+  game.draw(ag, t);
+  cg.imageSmoothingEnabled = !!CONFIG.smooth;
+  if (CONFIG.smooth) cg.imageSmoothingQuality = 'high';
+  cg.drawImage(art, 0, 0, cv.width, cv.height);
+}
+function tick() {
+  if (game && !document.hidden) drawFrame(now());
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// ---------- input: keys by the names the config gives them, and the pointer in the game's own units ----------
+const send = e => { if (game && game.input) game.input(Object.assign({ t: now() }, e)); };
+const at = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
+const root = document.documentElement;
+function toggleFullscreen() {
+  if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  const go = root.requestFullscreen || root.webkitRequestFullscreen;
+  try { const p = go && go.call(root); if (p && p.catch) p.catch(() => {}); } catch (e) { /* refused */ }
+}
+const held = new Set();
+document.addEventListener('keydown', e => {
+  if (e.code === 'KeyF' && !KEYS.KeyF && !e.repeat) { toggleFullscreen(); return; }
+  const key = KEYS[e.code];
+  if (!key || e.metaKey || e.ctrlKey || e.altKey) return;
+  e.preventDefault();
+  if (e.repeat || held.has(e.code)) return;
+  held.add(e.code);
+  send({ type: 'press', key });
+});
+document.addEventListener('keyup', e => {
+  const key = KEYS[e.code];
+  if (!key || !held.delete(e.code)) return;
+  send({ type: 'release', key });
+});
+window.addEventListener('blur', () => { for (const code of held) send({ type: 'release', key: KEYS[code] }); held.clear(); });
+cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.focus({ preventScroll: true }); send(Object.assign({ type: 'press', key: 'pointer' }, at(e))); });
+for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, e => send(Object.assign({ type: 'release', key: 'pointer' }, at(e))));
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+// hooks for `pix check`, and for a script to play the game: hold the clock at t, press a key at a time
+window.PLAYER = { loop: CONFIG.loop, filmError: gameError, game };
+window.seek = t => { C.fixed = t; if (game) drawFrame(t); return true; };
+window.press = (key, t, type = 'press') => { if (game && game.input) game.input({ type, key, t: t == null ? now() : t }); return true; };
+window.ready = true;
+</script>

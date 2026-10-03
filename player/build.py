@@ -22,6 +22,8 @@ Config (paths are relative to the config file):
       "cells": 16,                             how many jump targets the timeline strip has
       "poster": 8,                             the still shown when the viewer prefers reduced motion
       "smooth": true,                          scale the picture smoothly (line art) instead of by whole pixels
+      "game": { "keys": { "Space": "jump" },   a game: the page has no player deck, and tells the film what is
+                "background": "#e9e4d8" },     pressed (see the README); loop is then only where pix check looks
       "accent": "#ff6600",
       "out": "dist/skyline.html"               default: <config name>.html beside the config
     }
@@ -75,12 +77,12 @@ def main():
     audio = cfg.get('audio')
     if audio and audio.get('embed', True):
         audio_b64 = base64.b64encode(open(rel(audio['src']), 'rb').read()).decode()
-    page_cfg = {k: cfg[k] for k in ('title', 'credit', 'art', 'loop', 'film', 'sections', 'cells', 'poster', 'smooth') if k in cfg}
+    page_cfg = {k: cfg[k] for k in ('title', 'credit', 'art', 'loop', 'film', 'sections', 'cells', 'poster', 'smooth', 'game') if k in cfg}
     page_cfg['film'] = {'global': cfg['film'].get('global', 'Film')}
     if audio:
         page_cfg['audio'] = {'src': os.path.basename(audio['src'])}
 
-    html = open(os.path.join(HERE, 'template.html')).read()
+    html = open(os.path.join(HERE, 'game.html' if cfg.get('game') else 'template.html')).read()
     html = (html.replace('/*@TITLE@*/', cfg['title'])
                 .replace('/*@ALT@*/', cfg.get('alt', cfg['title']).replace('"', '&quot;'))
                 .replace('/*@ACCENT@*/', cfg.get('accent', '#ff6600'))

@@ -65,6 +65,7 @@ film-studio/
 │   └── frames2gif.py    PNG frames to a looping GIF
 ├── player/
 │   ├── template.html    player page: audio-clocked playback, jump strip, fit or fill, full screen, iOS sound
+│   ├── game.html        game page: the film is told what is pressed, and draws from the page's clock
 │   ├── build.py         inlines a film, its sprites and its music into one page
 │   └── audition.py      one page to compare soundtracks against the silent film
 ├── examples/
@@ -137,6 +138,19 @@ const Film = (function () {
 ```
 
 List the scripts in a JSON config, in load order, with the film script last. Libraries come first. See `player/build.py --help` for every field.
+
+### Games
+A game is a film that is also told what is pressed. Give the config a `"game"` entry and `player/build.py` builds `player/game.html` round it instead of the player: a page with no deck, only the picture.
+
+```json
+"game": { "keys": { "Space": "jump", "ArrowUp": "jump" }, "background": "#e6e1d5" }
+```
+
+- **`input(e)`** is the one function a game adds to `create`'s result. The page calls it with `{ type: 'press' | 'release', key, t }`. `key` is the name the config gives a key code, or `'pointer'` for a click or a touch, which also has `x` and `y` in the film's own pixels. `t` is the page's clock in seconds, the same clock `draw(ctx, t)` is called with, and it stands still while the tab is hidden.
+- **`env.store`** has `get(key)` and `set(key, value)`, kept between visits where the browser allows it, for a best score. It is missing under `pix`, so check for it.
+- Keep `draw` a pure function of `t` and of the presses so far, and every tool still works. `pix sheet` draws any moment of a run whose presses the film reads from a text file, `pix dev` reloads on save, and `pix check` reports the time per frame. The page's `press(key, t)` and `seek(t)` let a script play it.
+- A frame has about 16 ms. Pressing a whole frame of charcoal takes most of that, so draw what stands still once, press it with `Charcoal.bake`, and press only what moves each frame (`finish` with `over`).
+- F toggles full screen unless the game takes that key.
 
 ## Drawing
 

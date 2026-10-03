@@ -55,7 +55,9 @@ const store = {
 };
 let game = null, gameError = null;
 try {
-  game = window.__FILM__.create({ makeCanvas: mk, Path2D: window.Path2D, width: W, height: H, store });
+  // touch says the page is on a touch screen, so the game can say tap where it would name a key
+  const touch = matchMedia('(pointer: coarse)').matches;
+  game = window.__FILM__.create({ makeCanvas: mk, Path2D: window.Path2D, width: W, height: H, store, touch });
 } catch (e) {
   gameError = String(e && e.message || e);
   $('note').textContent = 'The game could not start: ' + gameError;

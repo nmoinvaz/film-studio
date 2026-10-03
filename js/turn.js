@@ -809,13 +809,14 @@
       const clipped = (path, rule, fn) => { for (const c of ctxs) { c.save(); c.clip(path, rule); } try { fn(); } finally { for (const c of ctxs) c.restore(); } };
       const byDepth = (a, b) => a.depth - b.depth;
       for (const p of parts.filter(p => p.place === 'back').sort(byDepth)) { p.draw(Ly); p.prims(); }
-      // leaning forward we see down into the collar: the inside of the shirt's back, in shadow behind the neck
+      // Leaning forward we look down into the collar, at the back of the neck where it widens into the shoulders. It
+      // fills the collar, a little in shadow, with the collar's rim round the back of it.
       if (G.lean > 0.1) {
-        const ring = new P2();
+        const ring = new P2(), g = Ly.alb;
         G.collar.slice(0, 48).forEach((q, i) => { const a = pic(q); i ? ring.lineTo(a[0], a[1]) : ring.moveTo(a[0], a[1]); });
         ring.closePath();
-        fill(Ly, ring, cotton, idOf('shirt'), { loose: 0.5 });
-        Ly.alb.save(); Ly.alb.fillStyle = 'rgba(20,10,10,0.5)'; Ly.alb.fill(ring); Ly.alb.restore();
+        fill(Ly, ring, look.skin, idOf('shirt'), { loose: 0.45 });
+        g.save(); g.fillStyle = 'rgba(70,30,20,0.22)'; g.fill(ring); g.lineJoin = 'round'; g.strokeStyle = look.collar || 'rgba(205,195,175,0.9)'; g.lineWidth = 0.9 * sc; g.stroke(ring); g.restore();
       }
       // the head and hair, the head's frame put at the ear and nodding with the lean
       const ear = G.ear, eP = pic(ear), hs = B.head * sc, hy = Y.head, pitch = (G.lean + (o.nod || 0)) * Math.sin(hy * DEG);

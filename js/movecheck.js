@@ -78,6 +78,17 @@ const CASES = {
       ['woman', run(flat.map(([a, b, h]) => [a * 0.95, b * 0.95, h]), 0.3, 'woman')], ['child', run(flat.map(([a, b, h]) => [a * 0.7, b * 0.7, h]), 0.3, 'child')],
       ['leaps one after another', () => { const R = Jp.runner({}); for (const t of [1, 1.2, 1.9, 2.1, 2.4]) R.press(t); return Jp.check(R, { to: 5 }); }],
       ['a run off an edge onto a roof lower down', () => Jp.check(Jp.runner({ ground: x => (x < 1000 ? 0 : x < 1040 ? null : -60) }), { to: 5 })],
+      // ledges caught with the press held: overhead from a hang, the far side of a wide gap, chest high
+      ...[['a ledge overhead', 160, 205], ['a far ledge', 250, 0], ['a ledge chest high', 170, 60]].map(([name, gap, rise]) => [`catch ${name} and climb`, () => {
+        const R = Jp.runner({ ground: x => (x < 1000 ? 0 : x < 1000 + gap ? null : rise), grab: true });
+        let t = 0;
+        while (R.at(t).hip[0] < 975) t += 1 / 240;
+        R.press(t);
+        const c = Jp.check(R, { to: t + 4 });
+        if (!R.leaps[0].caught) c.miss = Math.max(c.miss, 99);
+        return c;
+      }]),
+      ['leap a trap', () => { const R = Jp.runner({ trap: x => x >= 1000 && x < 1140 }); let t = 0; while (R.at(t).hip[0] < 975) t += 1 / 240; R.press(t); return Jp.check(R, { to: t + 3 }); }],
     ];
   },
   stand() {

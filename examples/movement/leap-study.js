@@ -5,6 +5,9 @@
 //   200 + k   that leap as an onion skin every 1/24 s with the hips' path, in profile (k 0), at three-quarters
 //             (1) and on a woman (2)
 //   300-306   running off an edge; 320-326 a leap that meets the wall of a higher roof
+//   400 + k   catching a ledge and climbing up, as a filmstrip: a ledge overhead, from a hang (k 0), the far
+//             side of a gap too wide to clear (1), a ledge chest high, which is a scramble (2)
+//   500-506   a foot coming down on a trap, and the fall along the floor
 // Red and blue ticks mark where the near and far feet are planted. Each board prints Jump.check's numbers.
 const LeapStudy = { create(env) {
   const ch = Charcoal.create(env, { ink: [30, 30, 36], paper: [238, 233, 222], tooth: 0.25 });
@@ -114,6 +117,34 @@ const LeapStudy = { create(env) {
       figure(g, HE, p, X0, Y0, s, { seed: i + 1 });
     }
   }
+  function climbBoard(g, c, k) {
+    const [name, gap, rise] = [['a ledge overhead: caught, hung from, climbed', 160, 205], ['the far side of a gap too wide to clear', 250, 0], ['a ledge chest high: a scramble', 170, 60]][k];
+    const roofs = [[-400, 1000, 0], [1000 + gap, 9000, rise]], R = Jump.runner({ ground: floorOf(roofs), grab: true });
+    let t = 0;
+    while (R.at(t).travel[0] < 975) t += 1 / 240;
+    R.press(t);
+    R.at(t + 3);
+    const L = R.leaps[0], n = 8, s = 0.6, Y0 = 330 + rise * s;
+    label(c, `${name}: ${(L.up - L.grab).toFixed(2)} s from the hands on it to running on   ${fmt(Jump.check(R, { to: t + 3 }))}`, 20, 26, 13, '#202020', 'left');
+    for (let j = 0; j < n; j++) {
+      const tj = lerp(L.grab - 0.07, L.up + 0.04, j / (n - 1)), p = R.at(tj), cx = 66 + j * 118, X0 = cx - (1000 + gap - 20) * s;
+      g.save(); g.beginPath(); g.rect(cx - 58, 40, 116, 500); g.clip();
+      drawRoofs(g, roofs, X0, Y0, s);
+      figure(g, HE, p, X0, Y0, s, { seed: j + 1 });
+      g.restore();
+      ticks(c, R, p, X0, Y0, s);
+      label(c, `${p.phase} ${p.key}`, cx, 60, 11);
+      label(c, `+${(tj - L.grab).toFixed(2)} s`, cx, 74, 9, '#555');
+    }
+  }
+  function tripBoard(g, c, tau) {
+    const R = Jump.runner({ trap: x => x >= 1000 && x < 1140 }), s = 0.8, X0 = 480 - 1080 * s, Y0 = 330;
+    label(c, `a foot down on a trap from x 1000: he trips and goes down   t=${tau.toFixed(2)}`, 20, 26, 13, '#202020', 'left');
+    drawRoofs(g, [[-400, 9000, 0]], X0, Y0, s);
+    for (let x = 1000; x < 1140; x += 8) { const q = scr(X0, Y0, s, [x, 0, 0]); tick(c, q[0], q[1] - 3, '#d02020', 2); }
+    for (let i = 0; i < 6; i++) figure(g, HE, R.at(2.45 + tau * 0.2 + i * 0.13), X0, Y0, s, { seed: i + 1 });
+  }
+  const lerp = (a, b, u) => a + (b - a) * u;
   return { draw(ctx, t) {
     const g = ch.begin(t);
     g.setTransform(ch.S, 0, 0, ch.S, 0, 0);
@@ -122,7 +153,9 @@ const LeapStudy = { create(env) {
     else if (t < 200) keysBoard(g, c, Math.min(3, k));
     else if (t < 300) onionBoard(g, c, Math.min(2, k));
     else if (t < 320) fallBoard(g, c, t - 300, false);
-    else fallBoard(g, c, t - 320, true);
+    else if (t < 400) fallBoard(g, c, t - 320, true);
+    else if (t < 500) climbBoard(g, c, Math.min(2, k));
+    else tripBoard(g, c, t - 500);
     ch.finish(ctx, { dust: 0 });
   } };
 } };

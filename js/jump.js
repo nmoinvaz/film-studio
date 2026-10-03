@@ -19,15 +19,20 @@
 // runner(o): body, gait ('run'), start (seconds, as a foot comes down), from (the hips' x then), height (how
 // far the hips rise, 46), gravity (1800), buffer and grace (seconds, see press) and ground, the floor's height
 // at x (up +), or null over a gap. A foot that comes down over a gap, or a leap that meets a wall, is a fall.
-// On each floor the strides stretch or shorten a little, as a long jumper's do, so that a foot comes down just
-// before its edge, and a leap off that foot goes from the same place every time.
+// trap(x) says where a foot may not come down, like a bed of spikes: a foot that does trips him, and he goes
+// down on the floor. On each floor the strides stretch or shorten a little, as a long jumper's do, so that a
+// foot comes down just before its edge or a trap, and a leap off that foot goes from the same place every time.
 // R.at(t) is a pure function of the presses so far. Its pose has Walk's fields, with the floor's height in bob.
-// phase is 'run', 'leap', 'land' or 'fall', roll turns a falling figure about its hips in the picture, and up
-// is the hips' height. R.press(t) takes times in order. It leaps at once while a foot is down, or up to grace
-// after it left, and otherwise as the next foot lands. A press up to buffer before a landing leaps as it lands.
+// phase is 'run', 'leap', 'land', 'climb' or 'fall', roll turns a falling figure about its hips in the picture,
+// and up is the hips' height. R.press(t) takes times in order. It leaps at once while a foot is down, or up to
+// grace after it left, and otherwise as the next foot lands. A press up to buffer before a landing leaps as it
+// lands. R.release(t) lets go. A press made in the air, and still held as a leap or a drop meets a wall with
+// its ledge within reach of the hands, catches the ledge instead of falling: he hangs, pulls himself up and
+// runs on, his hands given as { to } for the figure to reach. grab: true catches every ledge, for a film.
 // R.leaps lists each leap: when it was asked for (t), left the floor (off) and came down (land), the hips' x at
-// each end (from, to), and where the feet left and met the floor (foot, onto), y down. R.fell() is when a fall
-// began, or null. The gait must be a run, with one foot down at a time.
+// each end (from, to), where the feet left and met the floor (foot, onto), y down, and for a ledge it caught,
+// where (caught), when the hands took it (grab) and when he was up and running (up).
+// R.fell() is when a fall began, or null. The gait must be a run, with one foot down at a time.
 // Jump.check(R) reports in units how far planted feet slide, sink or hover, and how far a leg is out of reach.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(() => require('./walk.js'));
@@ -126,16 +131,24 @@
     [-0.3, 1.55, -0.6, 0.7, 0.15, 0.15, 0.9, 1.2, -0.6, 1.2, 0.14, 0, 0, 0],
     [0.1, 1.9, -0.9, 0.4, 0.08, 0.1, 0.8, 1.7, -0.5, 1.5, 0.18, 0, 0, 0],
   ]);
+  // People's torsos and arms, for a figure that hangs from a ledge by its hands
+  const UPPER = { man: { torso: 54, up: 29, fore: 27 }, old: { torso: 52, up: 28, fore: 26 }, woman: { torso: 50, up: 26, fore: 24 },
+    big: { torso: 58, up: 30, fore: 28 }, child: { torso: 34, up: 18, fore: 16 } };
   // each gait's contacts, measured once
   const CONTACTS = new Map();
+  // a trip's row: flung forward on the floor, the arms out ahead
+  const SPRAWL = [-0.1, 0.15, -0.7, 0.08, 0.3, -0.7, 2.3, 0.3, 2.6, 0.2, 0.12, -0.35, 0, 0];
   // a fall's row: the legs kick and the arms flail overhead
   const flail = s => [0.3 + 0.5 * Math.sin(13 * s), 0.9 + 0.4 * Math.sin(13 * s + 1), -0.5, 0.3 - 0.5 * Math.sin(13 * s), 0.9 - 0.4 * Math.sin(13 * s + 1), -0.5,
     2.6 + 0.3 * Math.sin(17 * s), 0.4, 2.9 - 0.3 * Math.sin(17 * s), 0.3, 0.3, -0.25, 0, 0];
 
   function runner(o = {}) {
     const W = walk(), body = o.body || 'man', gait = o.gait || 'run';
-    const B = typeof body === 'object' ? { thigh: body.thigh, shin: body.shin, hipW: body.hipW ?? 8.5 } : W.BODIES[body] || W.BODIES.man;
-    const LEG = B.thigh + B.shin, kL = LEG / 85, start = o.start ?? 0, ground = o.ground || (() => 0);
+    const legs = typeof body === 'object' ? { thigh: body.thigh, shin: body.shin, hipW: body.hipW ?? 8.5 } : W.BODIES[body] || W.BODIES.man;
+    const B = Object.assign({}, UPPER[typeof body === 'string' ? body : 'man'] || UPPER.man, typeof body === 'object' ? body : null, legs);
+    const LEG = B.thigh + B.shin, kL = LEG / 85, ARM = B.up + B.fore, start = o.start ?? 0, ground = o.ground || (() => 0);
+    // a foot is on a trap if its ankle or the ball of the foot is
+    const trapAt = o.trap ? x => !!(o.trap(x) || o.trap(x + 10)) : () => false;
     const G = (o.gravity ?? 1800) * kL, VY = Math.sqrt(2 * G * (o.height ?? 46) * kL), FLIGHT = 2 * VY / G;
     const BUFFER = o.buffer ?? 0.15, GRACE = o.grace ?? 0.06;
     // how far below its landing a leap may come in and still step up onto it, the heel's lift at its most, the
@@ -199,7 +212,7 @@
     // ---------- the plan: runs, leaps and falls, each from t0 to t1 ----------
     const segs = [], leaps = [];
     const segAt = t => { for (let i = segs.length - 1; i > 0; i--) if (segs[i].t0 <= t) return segs[i]; return segs[0]; };
-    const onFloor = (x, h) => { const g = under(x); return g != null && Math.abs(g - h) <= 2; };
+    const onFloor = (x, h) => { const g = under(x); return g != null && Math.abs(g - h) <= 2 && !trapAt(x); };
     // A run from a foot's contact at t0, the hips at X0 on a floor h up; k0 says which foot. Its first n strides
     // are all stretched or shortened alike, so that the last of them comes down just before the floor's edge.
     function runFrom(t0, X0, h, k0, dip) {
@@ -214,6 +227,7 @@
         let n = Math.max(0, Math.floor(D / least));
         while (n > 1 && Math.abs(D / (n - 1) - V * HALF) < Math.abs(D / n - V * HALF) && D / (n - 1) <= most) n--;
         if (n) { sg.n = n; sg.d = Math.min(D / n, most) / V; sg.f = (sg.d - DOWN) / FL; }
+        sg.edge = lo;
       }
       segs.push(sg);
       return sg;
@@ -224,24 +238,33 @@
     function stride(sg, t) {
       const q = t - sg.t0, na = sg.n * sg.d, j = q < na ? Math.floor(q / sg.d + 1e-9) : sg.n + Math.floor((q - na) / HALF + 1e-9);
       const f = j < sg.n ? sg.f : 1, tau = t - downAt(sg, j), k = sg.k0 + j, u = tau <= DOWN ? 0 : (tau - DOWN) / (FL * f);
-      return { j, k, tau, s: k * HALF + (tau <= DOWN ? tau : DOWN + (tau - DOWN) / f), rise: (f * f - 1) * RISE * 4 * u * (1 - u) };
+      // left is how many more feet come down before the floor's edge or a trap, if there is one ahead
+      return { j, k, tau, s: k * HALF + (tau <= DOWN ? tau : DOWN + (tau - DOWN) / f), rise: (f * f - 1) * RISE * 4 * u * (1 - u), left: sg.edge == null ? null : sg.n - j };
     }
-    // each foot of a run comes down on its floor, or the run drops from there
+    // Each foot of a run comes down on its floor, or the run drops from there, or trips on a trap. And a leap
+    // that has met a wall catches its ledge, if a press made in the air was still held as it met it.
     function plan(t) {
       for (;;) {
         const sg = segs[segs.length - 1];
+        if (sg.kind === 'leap' && sg.crash && sg.crash.reach && sg.caught == null && t >= sg.crash.t) {
+          // caught by a press made in the air and still held as he meets the wall, not by the press that leapt
+          sg.caught = !!o.grab || holds.some(h => h[0] > sg.t0 + 1e-9 && h[0] <= sg.crash.t && h[1] > sg.crash.t);
+          if (sg.caught) climbFrom(sg);
+          continue;
+        }
         if (sg.kind !== 'run') return;
         const tj = downAt(sg, sg.j);
         if (tj > t) return;
-        const k = sg.k0 + sg.j, f = footOf(k), X = sg.X0 + V * (tj - sg.t0);
-        if (!onFloor(X + AT[f].lead, sg.h)) {
-          sg.t1 = tj;
-          leapFrom(tj, X, sg.h + AT[f].hip, V, k * HALF, f, null, null, -AT[f].fall);
-          continue;
-        }
-        sg.j++;
+        const k = sg.k0 + sg.j, f = footOf(k), X = sg.X0 + V * (tj - sg.t0), a = X + AT[f].lead, g = under(a);
+        if (g != null && Math.abs(g - sg.h) <= 2 && !trapAt(a)) { sg.j++; continue; }
+        sg.t1 = tj;
+        if (g != null && Math.abs(g - sg.h) <= 2) segs.push({ kind: 'trip', t0: tj, t1: Infinity, X0: X, h: sg.h, s: k * HALF, T: 1 - f, L: f });
+        else leapFrom(tj, X, sg.h + AT[f].hip, V, k * HALF, f, null, null, -AT[f].fall);
       }
     }
+    // the press is held at t if the last press by then has not been let go
+    const holds = [];
+    const held = t => { for (let i = holds.length - 1; i >= 0; i--) if (holds[i][0] <= t) return holds[i][1] > t; return false; };
 
     // ---------- running ----------
     function runPose(sg, t) {
@@ -299,7 +322,13 @@
             Object.assign(sg, { tL: t + b, t1: t + b, tFall: Infinity, hL: h, XL: X + v * b, d0: Math.max(0, h + need - upAt(b)), vL: G * b - VY0 });
             break;
           }
-          if (!same && h + need - y > tol) { sg.crash = { t: t + q, X: X + v * q }; sg.tFall = t + q; break; }
+          if (!same && h + need - y > tol) {
+            // the wall: its ledge is caught if the hands can reach it, from the shoulders as they are now
+            const E = x + 10, sx = X + v * q + 0.14 * B.torso, sy = y + 0.99 * B.torso;
+            sg.crash = { t: t + q, X: X + v * q, up: y, vy, E, h, reach: sy >= h || Math.hypot(E - sx, h - sy) <= ARM * 0.98 };
+            sg.tFall = t + q;
+            break;
+          }
         }
         if (vy < 0 && !isFinite(sg.tFall) && y < (isFinite(low) ? low : 0) + need - 25 * kL && h == null) sg.tFall = t + q;
         if (y < (isFinite(low) ? low : 0) - 2000) break;
@@ -310,15 +339,23 @@
       // a drop that meets no floor is a fall from the step that missed
       if (drop && !lands) sg.tFall = t;
       const rec = { t, off: sg.tOff, land: lands ? sg.tL : null, from: X, to: lands ? sg.XL : null, floor: lands ? sg.hL : null, foot: sg.pin ? sg.pin.toe.slice() : null, onto: lands ? [sg.XL + lead, -sg.hL] : null };
+      sg.rec = rec;
       if (!drop) leaps.push(rec);
-      if (lands) runFrom(sg.tL, sg.XL, sg.hL, L === FIRST ? 0 : 1, { d0: sg.d0, v: sg.vL - AT[L].fall });
+      // a foot that comes down on a trap trips him; on a floor, he runs on
+      if (lands && trapAt(sg.XL + lead)) segs.push({ kind: 'trip', t0: sg.tL, t1: Infinity, X0: sg.XL, h: sg.hL, s: AT[L].s, T, L });
+      else if (lands) runFrom(sg.tL, sg.XL, sg.hL, L === FIRST ? 0 : 1, { d0: sg.d0, v: sg.vL - AT[L].fall });
       return rec;
     }
+    // a leap's row before it lands or falls: out of the run and through its keys
+    function leapRow(sg, t) {
+      const q = t - sg.t0, c = cyc(sg.s + q), u = q / (isFinite(sg.tL) ? sg.tL - sg.t0 : FLIGHT);
+      return sg.drop ? rowOf(c, sg.T) : mix(rowOf(c, sg.T), LEAP(u), smooth(q / IN));
+    }
     function leapPose(sg, t) {
-      const q = t - sg.t0, T = sg.T, c = cyc(sg.s + q), lands = isFinite(sg.tL), u = q / (lands ? sg.tL - sg.t0 : FLIGHT);
+      const q = t - sg.t0, T = sg.T, c = cyc(sg.s + q), lands = isFinite(sg.tL);
       let X = sg.X0 + sg.v * q, Z = c.travel[1], roll = 0, face = c.face;
       const up = sg.up0 + sg.vy * q - 0.5 * G * q * q;
-      let row = sg.drop ? rowOf(c, T) : mix(rowOf(c, T), LEAP(u), smooth(q / IN));
+      let row = leapRow(sg, t);
       if (lands) {
         const w = smooth((t - (sg.tL - OUT)) / OUT);
         if (w > 0) { const n = cyc(AT[sg.L].s + (t - sg.tL)); row = mix(row, rowOf(n, T), w); Z = lerp(Z, n.travel[1], w); }
@@ -333,10 +370,84 @@
       const pin = [null, null];
       if (sg.pin && t < sg.tOff) pin[T] = pinAt(sg, q) || null;
       else if (sg.off) { const w = smooth((t - sg.tOff) / 0.1); row = row.slice(); for (const [i, j] of [[0, 0], [1, 1], [2, 2], [12, 3]]) row[i] = lerp(sg.off[j], row[i], w); }
-      const p = build(row, T, X, -up, Z, { pin, floor: !isFinite(sg.tFall) });
+      // a free foot is kept clear of the floor, but not lifted onto a roof whose wall the leap is about to meet
+      const p = build(row, T, X, -up, Z, { pin, floor: !isFinite(sg.tFall) && !sg.crash });
       const plant = [null, null];
       if (pin[T]) plant[T] = sg.pin.id;
       return dress(p, c, { face, roll, phase: t > sg.tFall ? 'fall' : 'leap', plant, speed: sg.crash && t > sg.crash.t ? 0 : sg.v, floor: null, vy: sg.vy - G * q, key: sg.drop ? 'drop' : 'leap' });
+    }
+
+    // ---------- tripping ----------
+    // a foot came down on a trap: he pitches forward and goes down along the floor
+    function tripPose(sg, t) {
+      const q = t - sg.t0, c = cyc(sg.s + q), d = Math.min(q, 0.5), X = sg.X0 + V * (d - d * d), up = sg.h + lerp(AT[sg.L].hip, 16 * kL, smooth(q / 0.4));
+      const p = build(mix(rowOf(c, sg.T), SPRAWL, smooth(q / 0.3)), sg.T, X, -up, c.travel[1], {});
+      return dress(p, c, { face: 'laugh', roll: 1.45 * smooth(q / 0.4), phase: 'fall', cause: 'trap', plant: [null, null], speed: V * Math.max(0, 1 - 2 * d), floor: sg.h, vy: 0, key: 'trip' });
+    }
+
+    // ---------- catching a ledge and climbing up ----------
+    // A climb's keys at fractions of the whole, from hanging at arm's length: the hips from the ledge's corner,
+    // forward and up, and a row as a leap's, the trailing leg first and then the leg that goes up first. It ends
+    // in the run's contact, the trailing leg stepped through onto its foothold.
+    // He hangs with his hips OFF the wall, leaning in a little, his arms near straight to the ledge: HANG is how
+    // far below it his hips are then. GRIP is where the hands hold, from the ledge's corner.
+    const OFF = -24 * kL, TILT = 0.1, GRIP = [3 * kL, 1.5 * kL];
+    const HANG = Math.cos(TILT) * B.torso + Math.sqrt((ARM * 0.95) ** 2 - (GRIP[0] - OFF - Math.sin(TILT) * B.torso) ** 2) - GRIP[1], kB = HANG / 102;
+    const US = [0, 0.3, 0.52, 0.74, 1], CATCH = 0.2, FULL = 0.95, FIRSTUP = 14 * kL, STEP = 62 * kL;
+    function climbFrom(leap) {
+      const c = leap.crash, T = leap.T, L = leap.L, tau = c.t - leap.t0, end = rowOf(cyc(AT[T].s), T);
+      const hips = through(US, [[OFF, -HANG], [-21 * kL, -58 * kB], [-6 * kL, -16 * kB], [16 * kL, 40 * kB], [STEP - AT[T].lead, AT[T].hip]]);
+      const rows = through(US, [
+        [0.12, 0.3, -0.5, 0.3, 0.5, -0.4, 2.9, 0.2, 2.9, 0.2, TILT, -0.3, 0, 0],
+        [0.1, 0.45, -0.6, 0.35, 0.95, -0.5, 2.6, 0.9, 2.6, 0.9, 0.16, -0.3, 0, 0],
+        [-0.2, 0.6, -0.8, 1.9, 2.3, 0, 0.3, 0.4, 0.3, 0.4, 0.75, 0.1, 0, 0],
+        [0.6, 1.9, -0.3, 1.2, 2.2, 0, 0.5, 1.2, 0.2, 1.3, 0.6, 0.1, 0, 0],
+        end,
+      ]);
+      // he starts as far up the climb as he already is: a ledge met chest high is a scramble, not a hang
+      let u0 = 0;
+      while (u0 < 0.7 && hips(u0 + 0.01)[1] <= c.up - c.h) u0 += 0.01;
+      const hold = u0 < 0.08 ? 0.16 : 0, D = (1 - u0) * FULL, sg = {
+        kind: 'climb', t0: c.t, t1: c.t + hold + D, T, L, E: c.E, h: c.h, u0, hold, D, hips, rows, id: segs.length,
+        from: { X: c.X, up: c.up, v: leap.v, vy: c.vy, row: leapRow(leap, c.t) }, z: [(T ? 1 : -1) * B.hipW, (L ? 1 : -1) * B.hipW],
+      };
+      leap.t1 = c.t; leap.tFall = Infinity;
+      Object.assign(leap.rec, { caught: [c.E, -c.h], grab: c.t, up: sg.t1 });
+      segs.push(sg);
+      runFrom(sg.t1, c.E + STEP - AT[T].lead, c.h, T === FIRST ? 0 : 1, null);
+    }
+    // where a leg's row puts its ankle, from its hip joint J
+    const ankleOf = (row, k, J) => {
+      const a = row[k], b = row[k + 1], out = row[k ? 13 : 12], dp = Math.cos(a) * B.thigh + Math.cos(a - b) * B.shin;
+      return [J[0] + Math.sin(a) * B.thigh + Math.sin(a - b) * B.shin, J[1] + dp * Math.cos(out), J[2] + dp * Math.sin(out)];
+    };
+    function climbPose(sg, t) {
+      const q = t - sg.t0, T = sg.T, L = sg.L, x = clamp((q - sg.hold) / sg.D, 0, 1), u = sg.u0 + (1 - sg.u0) * x * x * (3 - x) / 2, w = smooth(q / CATCH);
+      const [dx, dy] = sg.hips(u), F = sg.from;
+      // out of the leap and onto the ledge: the hips come in to the wall and are caught as they fall
+      let X = lerp(F.X + (sg.E + OFF - F.X) * (1 - Math.exp(-q / 0.06)), sg.E + dx, w), up = lerp(F.up + F.vy * q - 0.5 * G * q * q, sg.h + dy, w);
+      const row = mix(F.row, sg.rows(u), w), c = cyc(AT[T].s), grip = [sg.E + GRIP[0], -sg.h - GRIP[1]];
+      // the hands have the ledge: until he is over it, the arms hold the shoulders within their reach of it
+      const taut = 1 - smooth((u - 0.6) / 0.2), s0 = [X + Math.sin(row[10]) * B.torso, -up - Math.cos(row[10]) * B.torso], d0 = Math.hypot(grip[0] - s0[0], grip[1] - s0[1]);
+      if (taut > 0 && d0 > ARM * 0.96) { const k = taut * (1 - ARM * 0.96 / d0); X += (grip[0] - s0[0]) * k; up -= (grip[1] - s0[1]) * k; }
+      const Yh = -up;
+      // the first foot up is set on the roof as he mantles, stands there, and lifts as he steps through
+      const on = smooth((u - 0.36) / 0.14) * (1 - smooth((u - 0.9) / 0.1)), pin = [null, null], sgn = L ? 1 : -1;
+      if (on > 0) {
+        const J = [X + sgn * HIPX, Yh, sgn * B.hipW], free = ankleOf(row, 3, J), roof = [sg.E + FIRSTUP, -sg.h - SOLE, J[2]];
+        pin[L] = { A: free.map((v, i) => lerp(v, roof[i], on)), phi: lerp(row[5], 0, on), state: on > 0.999 ? 'flat' : 'swing' };
+      }
+      const p = build(row, T, X, Yh, 0, { pin, floor: u > 0.5 });
+      // The hands hold the ledge while the arms can reach it, and push down on it as he comes over. When the
+      // shoulders have risen past their reach, the arms swing free.
+      const sh = [X + Math.sin(p.lean) * B.torso, Yh - Math.cos(p.lean) * B.torso];
+      const far = Math.hypot(grip[0] - sh[0], grip[1] - sh[1]), holdOn = smooth((ARM * 1.01 - far) / (4 * kL)) * (1 - smooth((u - 0.8) / 0.1));
+      p.grip = holdOn;
+      if (holdOn > 0.5) p.arms = [0, 1].map(i => ({ to: [grip[0] - X + (i ? 0 : 3 * kL), grip[1]], bend: 1 }));
+      p.miss = Math.max(p.miss, holdOn > 0.5 ? far - ARM : 0);
+      const plant = [null, null];
+      if (pin[L] && pin[L].state === 'flat') plant[L] = sg.id + ':up';
+      return dress(p, c, { face: c.face, phase: 'climb', plant, speed: 0, floor: sg.h, vy: 0, key: u < 0.08 ? 'hang' : 'climb', hands: holdOn > 0.5 ? ['hold', 'hold'] : c.hands, ledge: [sg.E, -sg.h] });
     }
 
     runFrom(start, o.from ?? 0, under((o.from ?? 0) + AT[FIRST].lead) ?? 0, 0, null);
@@ -344,12 +455,13 @@
       t = Math.max(t, start);
       plan(t);
       const sg = segAt(t);
-      return sg.kind === 'run' ? runPose(sg, t) : leapPose(sg, t);
+      return sg.kind === 'run' ? runPose(sg, t) : sg.kind === 'leap' ? leapPose(sg, t) : sg.kind === 'climb' ? climbPose(sg, t) : tripPose(sg, t);
     }
     // Leap at t. A leap pushes off the floor, so it goes at once while a foot is down or has only just left. Later
     // in the stride it goes as the next foot lands, and a press within the buffer before a landing goes as it lands.
     function press(t) {
       if (t < start) return null;
+      if (!holds.length || holds[holds.length - 1][0] !== t) holds.push([t, Infinity]);
       plan(t);
       const sg = segAt(t), last = segs[segs.length - 1];
       if (sg.kind === 'run' && sg === last) {
@@ -366,13 +478,15 @@
       if (sg.kind === 'leap' && !sg.drop && last.kind === 'run' && last.t0 === sg.tL && sg.tL - t <= BUFFER) return press(sg.tL);
       return null;
     }
+    // the press is let go at t
+    function release(t) { const h = holds[holds.length - 1]; if (h && h[1] === Infinity && t >= h[0]) h[1] = t; }
     // when the fall began, once the plan has reached one
     function fell() {
       const sg = segs[segs.length - 1];
-      return sg.kind === 'leap' && isFinite(sg.tFall) ? sg.tFall : null;
+      return sg.kind === 'trip' ? sg.t0 : sg.kind === 'leap' && isFinite(sg.tFall) ? sg.tFall : null;
     }
     for (const t of o.presses || []) press(t);
-    return { at, press, fell, leaps, segs, start, period: PER, speed: V, flight: FLIGHT, bones: B, ground, contact: AT };
+    return { at, press, release, held, fell, leaps, segs, start, period: PER, speed: V, flight: FLIGHT, bones: B, ground, contact: AT };
   }
 
   // samples a runner from o.from to o.to, as far as it stays on its feet, and measures in units, as Body3D draws

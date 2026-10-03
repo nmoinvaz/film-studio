@@ -13,10 +13,14 @@
 //   const FC = Face2D.create(env);
 //   const at = FC.head(layers, look, face, { yaw: 45, s: 0.9, id: 26, z: 0, prop: FC.PROPS.she });
 //   FC.hair(layers, look, 'bun', { yaw: 45, s: 0.9, id: 27, z: 0, prop: FC.PROPS.she });
+//   FC.hat(layers, look, 'beanie', { yaw: 45, s: 0.9, id: 28, z: 0 });
+//   FC.beard(layers, look, face, { yaw: 45, s: 0.9, id: 29, z: 0 });
 //
 // layers holds { alb, dat, loose, prims, headTo } and look the colours { skin, lip, hair, brow, iris, stubble }. A
 // face takes blink, wide, browUp, browDown, sad, smile, frown and open from 0 to 1, and lookDown and lookSide from
 // -1 to 1, down and toward the head's right side.
+// The hat goes on after the hair. look.beard gives him a full beard, true or { color, length,
+// moustache }, drawn after his shirt, since it hangs over the collar.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.Face2D = factory();
@@ -208,15 +212,15 @@
   const data = (id, spec = 0.1, skin = false) => `rgb(${id},${Math.round(spec * 255)},${skin ? 255 : 0})`;
 
   function create(env) {
-    const poly = (pts, closed = true) => {
-      const p = new env.Path2D();
+    // a path through points, or the points added to a path as one more piece of it
+    const poly = (pts, closed = true, p = new env.Path2D()) => {
       pts.forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])));
       if (closed) p.closePath();
       return p;
     };
     // a path through points, smoothed with quadratic curves through their midpoints
-    const curve = (pts, closed = false) => {
-      const path = new env.Path2D(), n = pts.length, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const curve = (pts, closed = false, path = new env.Path2D()) => {
+      const n = pts.length, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       if (n < 2) return path;
       const start = closed ? mid(pts[n - 1], pts[0]) : pts[0];
       path.moveTo(start[0], start[1]);
@@ -919,7 +923,366 @@
       return { path };
     }
 
-    return { head, hair, model, view, PROPS };
+    // ---------- shells ----------
+    // The shape of a shell drawn in the round, as the hair's is. Each level is a row of points round
+    // it in order. Every run of them that is part of the shell and faces the viewer is a span across
+    // the picture's row at its height, and the spans of neighbouring levels join into one shape.
+    function shellPath(C, levels) {
+      const { V, s } = C, rows = [], path = new env.Path2D();
+      levels.forEach(({ pts, closed }, i) => {
+        const n = pts.length, spans = [];
+        // a point faces the viewer by the way the row runs on from it, or up to it at the row's end
+        const shows = pts.map((a, j) => {
+          if (!a.in) return false;
+          const next = pts[closed ? (j + 1) % n : j + 1], prev = pts[closed ? (j + n - 1) % n : j - 1];
+          const tan = next && next.q ? sub(next.q, a.q) : prev && prev.q ? sub(a.q, prev.q) : [0, 0, 0];
+          return dot(unit([tan[2], 0, -tan[0]]), V.v) > -0.02;
+        });
+        // a closed level starts from a point that does not show, so no run is split at its join
+        const start = closed ? Math.max(0, shows.indexOf(false)) : 0;
+        let cur = null;
+        for (let j = 0; j < n; j++) {
+          const a = pts[(start + j) % n];
+          if (!shows[(start + j) % n]) { if (cur) spans.push(cur); cur = null; continue; }
+          const u = V.p(a.q)[0] * s;
+          if (!cur) cur = { lo: u, hi: u, y: a.q[1] * s, up: [], down: [] };
+          cur.lo = Math.min(cur.lo, u); cur.hi = Math.max(cur.hi, u);
+        }
+        if (cur) spans.push(cur);
+        // runs that lie over one another in the picture are one span
+        spans.sort((a, b) => a.lo - b.lo);
+        for (let j = spans.length - 1; j > 0; j--) if (spans[j].lo <= spans[j - 1].hi) { spans[j - 1].hi = Math.max(spans[j - 1].hi, spans[j].hi); spans.splice(j, 1); }
+        if (spans.length) rows.push({ i, spans });
+      });
+      // each span meets the spans of the next level that lie under it
+      for (let i = 0; i + 1 < rows.length; i++) {
+        const A = rows[i], B = rows[i + 1];
+        if (B.i !== A.i + 1) continue;
+        for (const a of A.spans) for (const b of B.spans) if (b.hi >= a.lo - 0.4 * s && b.lo <= a.hi + 0.4 * s) { a.down.push(b); b.up.push(a); }
+      }
+      // A span that meets one span below, which meets only it above, carries on down as one strip.
+      // A strip is one outline, down its right ends and back up its left, so the shape is a few
+      // outlines and is quick to clip to. Spans that fork or join meet across a quad.
+      const runsOn = (a, b) => a.down.length === 1 && b.up.length === 1;
+      for (const R of rows) for (const a of R.spans) {
+        for (const b of a.down) if (!runsOn(a, b)) { path.moveTo(a.lo, a.y); path.lineTo(a.hi, a.y); path.lineTo(b.hi, b.y); path.lineTo(b.lo, b.y); path.closePath(); }
+        if (a.up.length === 1 && runsOn(a.up[0], a)) continue;
+        const strip = [a];
+        for (let c = a; c.down.length === 1 && runsOn(c, c.down[0]);) strip.push(c = c.down[0]);
+        if (strip.length < 2) continue;
+        path.moveTo(a.lo, a.y);
+        for (const c of strip) path.lineTo(c.hi, c.y);
+        for (let j = strip.length - 1; j > 0; j--) path.lineTo(strip[j].lo, strip[j].y);
+        path.closePath();
+      }
+      return path;
+    }
+    // the runs of a line's points that show, each a list of picture points, a closed line's run
+    // passing its join
+    function runs(pts, closed) {
+      const n = pts.length, out = [];
+      let start = 0, cur = [];
+      if (closed) { start = pts.findIndex(q => !q.see); if (start < 0) return [pts.map(q => q.p)]; }
+      for (let j = 0; j < n; j++) {
+        const q = pts[(start + j) % n];
+        if (q.see) cur.push(q.p); else { if (cur.length > 1) out.push(cur); cur = []; }
+      }
+      if (cur.length > 1) out.push(cur);
+      return out;
+    }
+    // a line stroked into the layers as fillLayers fills a shape
+    function strokeLayers(Ly, path, colour, id, w, o = {}) {
+      const tones = [[Ly.alb, colour], [Ly.dat, data(id, o.spec ?? 0.08)]];
+      if (Ly.loose) tones.push([Ly.loose, `rgb(${Math.round((o.loose ?? 0.5) * 255)},0,0)`]);
+      for (const [c, tone] of tones) { c.lineCap = 'round'; c.lineWidth = w; c.strokeStyle = tone; c.stroke(path); }
+    }
+
+    // ---------- hats ----------
+    // A knit cap as a shell over the skull and the hair under it. Its rim lies in a plane tipped
+    // back, just above the brows in front, over the tops of the ears and low on the back of the
+    // head, so the sideburns and the hair at the nape show below it. A cuff folded up from the rim
+    // stands proud of the dome, and the knit's ribs run up both, evenly round the head and turning
+    // with it. The hat is 'beanie' or { kind, color, cuff, cuffColor, pom }. cuff is the fold's
+    // height in centimetres, or false for none, and pom is true or a colour for a bobble on the
+    // crown. Draw it after the hair.
+    function hat(Ly, look, kind = 'beanie', o = {}) {
+      const h = kind && typeof kind === 'object' ? kind : {}, C = { ...setup(o), Ly }, { M, V, P, s } = C, g = Ly.alb;
+      const id = o.id ?? 28, Z = o.z || 0, k = 1.1, kc = k + 0.045, cx = -0.4, cy = -3.5, knit = { spec: 0.04, loose: 0.7 };
+      const colour = h.color || '#8c3b30', cuffCol = h.cuffColor || colour, pomCol = h.pom === true ? cuffCol : h.pom;
+      const cuffH = h.cuff === false ? 0 : clamp(typeof h.cuff === 'number' ? h.cuff : 3.6, 0, 6);
+      // a level's section of the skull at slice parameter t, as [x, z]
+      const sect = (r, t) => {
+        const a = t * DEG, p = t <= 90 ? r.pF : r.pB, x1 = t <= 90 ? r.xF : r.xB;
+        return [r.xW + (x1 - r.xW) * Math.pow(Math.abs(Math.cos(a)), 2 / p), r.W * Math.pow(Math.sin(a), 2 / p)];
+      };
+      // the rim's height where the skull is x forward, and a level's height on the cap, which is
+      // slack over the crown
+      const rimAt = x => -1.45 - 0.29 * x, up = y0 => cy + (y0 - cy) * k - ease(-5, TOP, y0);
+      const shell = (r, y0, t, side, kk) => { const [x, z] = sect(r, t); return [cx + (x - cx) * kk, up(y0), side * z * kk]; };
+      const facing = q => dot(unit([q[0] - cx, 0, q[2]]), V.v);
+      // the dome and the cuff level by level, the cuff a thicker shell from the rim up to its fold
+      const ts = []; for (let i = 0; i <= 240; i++) ts.push(i * 0.75);
+      const loop = ts.map(t => [t, 1]).concat(ts.slice(1, -1).reverse().map(t => [t, -1]));
+      const rows = [], dome = [], band = [];
+      for (let i = 0; i <= 190; i++) {
+        const y0 = TOP + 0.02 + (i / 190) ** 1.3 * 14.8, r = M.row(y0), py = up(y0), a = [], b = [], folded = y0 > rimAt(r.xF) - cuffH;
+        for (const [t, sd] of loop) {
+          const [x, z] = sect(r, t), yr = rimAt(x);
+          a.push({ q: [cx + (x - cx) * k, py, sd * z * k], in: y0 < yr });
+          if (folded) b.push({ q: [cx + (x - cx) * kc, py, sd * z * kc], in: y0 < yr && y0 > yr - cuffH });
+        }
+        rows.push([y0, r]); dome.push({ pts: a, closed: true }); band.push({ pts: b, closed: true });
+      }
+      // the line round the cap a height above its rim, as the runs of it that face the viewer by
+      // more than m
+      const lineAt = (t, sd, off, kk) => {
+        let y0 = -2, r = M.row(y0);
+        for (let i = 0; i < 4; i++) { y0 = Math.max(TOP + 1.5, rimAt(sect(r, t)[0]) - off); r = M.row(y0); }
+        return shell(r, y0, t, sd, kk);
+      };
+      const round = (off, kk, m) => runs(loop.filter((_, i) => i % 4 === 0).map(([t, sd]) => { const q = lineAt(t, sd, off, kk); return { p: P(q), see: facing(q) > m }; }), true);
+      const strokeRuns = list => { const all = new env.Path2D(); for (const run of list) curve(run, false, all); g.stroke(all); };
+      // The knit's ribs, n lines up the cap evenly round it, over the levels that are part of it.
+      // Every other one starts lower, so they do not crowd at the crown.
+      const ribs = (n, phase, kk, part, tone, w) => {
+        const all = [];
+        for (let j = 0; j < n; j++) {
+          const phi = (j + phase) * 360 / n, sd = phi <= 180 ? 1 : -1, ph = phi <= 180 ? phi : 360 - phi, sn = Math.sin(ph * DEG);
+          const pts = [];
+          for (let i = 8 + (j % 2) * 26; i < rows.length; i += 3) {
+            const [y0, r] = rows[i], t = ph <= 90 ? Math.asin(Math.pow(sn, r.pF / 2)) / DEG : 180 - Math.asin(Math.pow(sn, r.pB / 2)) / DEG;
+            const x = sect(r, t)[0], q = shell(r, y0, t, sd, kk);
+            pts.push({ p: P(q), see: part(y0, rimAt(x)) && facing(q) > 0.05 });
+          }
+          all.push(...runs(pts));
+        }
+        g.strokeStyle = tone; g.lineWidth = w * s; strokeRuns(all);
+      };
+      const to = Ly.headTo || (p => p);
+      const put = (a, b, r, kk) => { const pa = V.p(a), pb = V.p(b); Ly.prims.push({ a: to([pa[0] * s, pa[1] * s]), b: to([pb[0] * s, pb[1] * s]), r0: r * s, r1: r * s, z: Z + (V.d(a) + V.d(b)) / 2 * s, id, k: kk * s }); };
+      // the shadow the rim throws on the brow, the ears and the hair under it, soft at its edge
+      const shade = round(-0.3, 1.03, 0.3);
+      g.lineCap = 'round'; g.strokeStyle = 'rgba(45,20,18,0.1)';
+      for (const w of [0.6, 1.1, 1.6]) { g.lineWidth = w * s; strokeRuns(shade); }
+      // the bobble, behind the crown it sits on, with tufts round its edge
+      if (pomCol) {
+        const c = [cx - 0.4, up(TOP) - 1.3, 0], pc = P(c), R = 2.4, ball = new env.Path2D();
+        ball.arc(pc[0], pc[1], R * s, 0, TAU);
+        fillLayers(Ly, ball, pomCol, id, { spec: 0.04, loose: 0.85 });
+        let sd = 3; const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+        const tufts = new env.Path2D(), flecks = [new env.Path2D(), new env.Path2D()];
+        for (let i = 0; i < 46; i++) {
+          const a = rnd() * TAU, r0 = R * (0.75 + 0.2 * rnd()), r1 = R * (1.02 + 0.14 * rnd()), a1 = a + 0.2 * (rnd() - 0.5);
+          tufts.moveTo(pc[0] + Math.cos(a) * r0 * s, pc[1] + Math.sin(a) * r0 * s); tufts.lineTo(pc[0] + Math.cos(a1) * r1 * s, pc[1] + Math.sin(a1) * r1 * s);
+        }
+        strokeLayers(Ly, tufts, pomCol, id, 0.3 * s, { spec: 0.04, loose: 0.85 });
+        for (let i = 0; i < 60; i++) {
+          const a = rnd() * TAU, r0 = R * Math.sqrt(rnd()) * 0.9, len = 0.5 + 0.5 * rnd(), q = [pc[0] + Math.cos(a) * r0 * s, pc[1] + Math.sin(a) * r0 * s], fl = flecks[i % 2];
+          fl.moveTo(...q); fl.lineTo(q[0] + Math.cos(a) * len * s, q[1] + Math.sin(a) * len * s);
+        }
+        g.save(); g.clip(ball); g.lineCap = 'round'; g.lineWidth = 0.22 * s;
+        g.strokeStyle = 'rgba(255,255,255,0.12)'; g.stroke(flecks[0]); g.strokeStyle = 'rgba(0,0,0,0.16)'; g.stroke(flecks[1]);
+        g.restore();
+        put(c, c, R, 1.5);
+      }
+      // the dome, its ribs faint grooves with the light on the knit between them, and dark in the
+      // fold above the cuff or where a plain rim turns under
+      const domePath = shellPath(C, dome);
+      fillLayers(Ly, domePath, colour, id, knit);
+      g.save(); g.clip(domePath); g.lineCap = 'round';
+      ribs(40, 0.5, k, (y0, yr) => y0 < yr - cuffH + 0.5, 'rgba(0,0,0,0.15)', 0.24);
+      ribs(40, 0, k, (y0, yr) => y0 < yr - cuffH + 0.5, 'rgba(255,255,255,0.07)', 0.3);
+      g.strokeStyle = cuffH ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.25)'; g.lineWidth = (cuffH ? 0.55 : 0.45) * s;
+      strokeRuns(cuffH ? round(cuffH, kc, 0.02) : round(0.15, k, 0.02));
+      g.restore();
+      if (cuffH) {
+        // the cuff over it, with closer ribs, the light along the fold's roll and the rim turning
+        // under
+        const bandPath = shellPath(C, band), inBand = (y0, yr) => y0 < yr + 0.5 && y0 > yr - cuffH - 0.5;
+        fillLayers(Ly, bandPath, cuffCol, id, knit);
+        g.save(); g.clip(bandPath); g.lineCap = 'round';
+        ribs(56, 0.5, kc, inBand, 'rgba(0,0,0,0.2)', 0.26);
+        ribs(56, 0, kc, inBand, 'rgba(255,255,255,0.09)', 0.3);
+        g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = 0.3 * s; strokeRuns(round(cuffH - 0.25, kc, 0.02));
+        g.strokeStyle = 'rgba(0,0,0,0.24)'; g.lineWidth = 0.45 * s; strokeRuns(round(0.12, kc, 0.02));
+        g.restore();
+      }
+      // the solids, the dome from the back of the skull to the brow and the cuff a roll all the way
+      // round it
+      put([-2.4, -5.2, 0], [1.4, -5.4, 0], 9.3, 4);
+      if (cuffH) {
+        const rr = Math.max(0.8, cuffH / 2), ring = [];
+        for (let j = 0; j < 12; j++) {
+          const q = lineAt(j <= 6 ? j * 30 : 360 - j * 30, j <= 6 ? 1 : -1, cuffH / 2, kc);
+          ring.push(sub(q, mul(unit([q[0] - cx, 0, q[2]]), rr)));
+        }
+        ring.forEach((c, j) => put(c, ring[(j + 1) % 12], rr, 1.5));
+      }
+      return { path: domePath };
+    }
+
+    // ---------- the beard ----------
+    // The top of a full beard round the face as [slice parameter, y], as the hairlines are. It runs
+    // under the nose, dips beside the mouth's corners and climbs the cheek to the sideburn.
+    const BEARDLINE = table([[0, 4.95], [22, 5.0], [30, 5.35], [45, 4.2], [58, 2.6], [70, 0.9], [78, -0.7], [84, -1.0]]);
+    // A full beard as a shell standing off the skin. It is thin at its edges, on the cheek, before
+    // the ear and round the mouth, and thickest along the jaw and on the chin, so their outline
+    // grows. Below the chin it hangs free, drawing in to a rounded tip, and under the jaw its back
+    // edge runs down the neck to that tip. The moustache is a roll over the upper lip, and the mouth
+    // shows through an opening that follows the lips, so a smile lifts it and an open mouth parts
+    // it. As the mouth opens the jaw swings down from its hinge by the ear, and the beard below the
+    // mouth goes with it. look.beard is true or { color, length, moustache }. length is in
+    // centimetres below the chin, and moustache is how full it is, or false for a bare lip. It hangs
+    // over the collar, so draw it after the shirt.
+    function beard(Ly, look, f = {}, o = {}) {
+      const bd = look.beard && typeof look.beard === 'object' ? look.beard : {}, C = { ...setup(o), Ly }, { M, V, P, s } = C, g = Ly.alb;
+      const id = o.id ?? 29, Z = o.z || 0, colour = bd.color || look.hair || '#4b3324', len = Math.max(0.5, bd.length ?? 4), hairy = { spec: 0.1, loose: 0.62 };
+      const mo = bd.moustache === false ? 0 : typeof bd.moustache === 'number' ? bd.moustache : 1;
+      const full = clamp(0.3 + 0.175 * len, 0.35, 1.5), yBot = CHIN + len, TB = 84, YJ = 10.4, ax = 2, tipX = 7.8;
+      const G = mouthGeom(C, f), drop = 0.9 * clamp(f.open || 0), zm = G.zC * 1.04;
+      // The opening's edges from the mouth's middle to its corner. The moustache overhangs the upper
+      // lip, and the beard starts under the lower one.
+      const lipT = [], lipB = [];
+      for (let i = 0; i <= 24; i++) {
+        const k = i / 24, u = G.upper(k)[1];
+        lipT.push(mo ? lerp(u, G.line(k)[1], 0.25) : u - 0.6); lipB.push(G.lower(k)[1] + 0.1);
+      }
+      const lip = (T, k) => { const fi = Math.min(1, k) * 24, i = Math.min(23, Math.floor(fi)); return lerp(T[i], T[i + 1], fi - i); };
+      // how far a point at height Y and z across is outside the opening
+      const gap = (Y, z) => { const k = z / zm; return k >= 1 ? Math.hypot(z - zm, Y - G.yC) : Math.max(lip(lipT, k) - Y, Y - lip(lipB, k)); };
+      // the beard's top, a little uneven up the cheek, which without a moustache comes down past the
+      // mouth's corners
+      const top = t => { const y = BEARDLINE(t)[0] + ease(30, 40, t) * (0.12 * Math.sin(t * 0.9) + 0.07 * Math.sin(t * 2.3 + 1)); return mo || t > 36 ? y : lerp(G.yC, y, ease(28, 36, t)); };
+      // its back edge, before the ear and then forward under the jaw
+      const back = y => lerp(TB, 62, ease(7, YJ, y));
+      // how far the jaw's swing lowers a point, and the height it came from
+      const sag = (y, t) => drop * ease(G.yC, G.yC + 1.4, y) * (1 - 0.8 * ease(20, TB, t));
+      const rest = (Y, t) => {
+        if (!drop) return Y;
+        let a = Y - drop, b = Y;
+        for (let i = 0; i < 8; i++) { const m = (a + b) / 2; if (m + sag(m, t) < Y) a = m; else b = m; }
+        return (a + b) / 2;
+      };
+      // how far the head and neck reach across the picture at a level, to hide the beard on their
+      // far side
+      const reach = new Map();
+      const headSpan = Y => {
+        const key = Math.round(Y * 10);
+        if (!reach.has(key)) {
+          const r = M.row(Y), span = [1e9, -1e9];
+          for (let t = 0; t <= 180; t += 10) {
+            const a = t * DEG, p = t <= 90 ? r.pF : r.pB, x = r.xW + ((t <= 90 ? r.xF : r.xB) - r.xW) * Math.pow(Math.abs(Math.cos(a)), 2 / p), z = r.W * Math.pow(Math.sin(a), 2 / p);
+            for (const u of [x * V.sn - z * V.cs, x * V.sn + z * V.cs]) { span[0] = Math.min(span[0], u); span[1] = Math.max(span[1], u); }
+          }
+          reach.set(key, span);
+        }
+        return reach.get(key);
+      };
+      // the skin's section at a level as [x, z], the chin's kept, since every level below it draws
+      // that one in
+      const skin = (y, t) => { const r = M.row(y), z = r.W * Math.pow(Math.sin(t * DEG), 2 / r.pF); return [M.base(y, z), z]; };
+      const chin = [], root = (y, t) => (y < YJ || t % 1 ? skin(Math.min(y, YJ), t) : chin[t] || (chin[t] = skin(YJ, t)));
+      // The beard's surface at picture height Y and slice parameter t, and whether the beard covers
+      // it and shows. Its root is the skin, and below the chin the chin's own section drawn in toward
+      // the tip. Where the root faces away, the beard shows only past the head's edge. A point
+      // outside the beard is not worked out unless it is asked for.
+      const OUT = { in: false };
+      const at = (Y, t, side, outside) => {
+        const y = rest(Y, t), tb = back(y), line = top(t), on = y > line && t < tb && y < yBot;
+        if (!on && !outside) return OUT;
+        const v = clamp((y - YJ) / (yBot - YJ));
+        let [x, z] = root(y, t);
+        if (v > 0) { const sh = sup(v, 2.7); x = tipX + (x - tipX) * sh; z *= sh * (1 - 0.15 * v); }
+        const k = z / zm, open = gap(Y, z);
+        const th = full * lerp(0.5, 1.5, ease(0, 10, y)) * ease(-0.3, 2.2, y - line) * ease(0, 14, tb - t) * lerp(0.15, 1, ease(0, 1.4, open)) * (1 - v ** 3)
+          + 0.7 * mo * bell(Y, (k < 1 ? lip(lipT, k) : G.yC + 0.9 * (k - 1)) - 0.35, 0.55) * (1 - ease(1.05, 1.6, k));
+        const nx = x - ax, nl = Math.hypot(nx, z) || 1, q = [x + nx / nl * th, Y, side * (z + z / nl * th)];
+        let shows = on && (mo || k >= 1 || Y > lip(lipB, k));
+        if (shows && nx * V.v[0] + side * z * V.v[2] < -0.12 * nl) { const u = V.p(q)[0], span = headSpan(Y); shows = u < span[0] + 0.15 || u > span[1] - 0.15; }
+        return { q, in: shows, open };
+      };
+      const facing = q => dot(unit([q[0] - ax, 0, q[2]]), V.v);
+      const levels = [], nY = Math.ceil((yBot + drop + 1.2) / 0.08);
+      for (let i = 0; i <= nY; i++) {
+        const Y = -1.2 + i * 0.08, pts = [];
+        for (let t = -TB; t <= TB; t++) pts.push(at(Y, Math.abs(t), t < 0 ? -1 : 1));
+        levels.push({ pts });
+      }
+      const path = shellPath(C, levels);
+      // The mouth's opening, as far round as the face shows to the viewer. It is one more outline of
+      // the shape, wound against the rest, so the beard is neither filled nor clipped to inside it.
+      // Without a moustache the beard already stops under the lower lip. The beard lies over the
+      // front of both ears alike, so nothing changes sides as the head turns through the front.
+      const ks = [];
+      for (let i = 0; i <= 40; i++) { const k = -1 + i / 20, q = G.line(k); if (C.seen(q[1], q[2], 0)) ks.push(k); }
+      if (mo && ks.length > 2) {
+        const edge = (T, k) => { const z = Math.abs(k) * zm, Y = lip(T, Math.abs(k)), r = M.row(Y); return P(at(Y, Math.asin(Math.pow(Math.min(1, z / r.W), r.pF / 2)) / DEG, k < 0 ? -1 : 1, true).q); };
+        const upper = [], lower = [];
+        for (let i = 0; i <= 24; i++) { const k = lerp(ks[0], ks[ks.length - 1], i / 24); upper.push(edge(lipT, k)); lower.push(edge(lipB, k)); }
+        const hole = upper.concat(lower.reverse()), area = hole.reduce((sum, p, i) => { const q = hole[(i + 1) % hole.length]; return sum + p[0] * q[1] - q[0] * p[1]; }, 0);
+        curve(area > 0 ? hole.reverse() : hole, true, path);
+      }
+      fillLayers(Ly, path, colour, id, hairy);
+      // stray hairs that leave the surface and break its outline, and short ones that feather the
+      // cheek's line
+      let sd = 9; const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+      const strays = new env.Path2D(), feathers = new env.Path2D();
+      for (let i = 0; i < 150; i++) {
+        const t0 = rnd() * TB, side = rnd() < 0.5 ? 1 : -1, Y0 = 2 + rnd() * (yBot + drop - 2.2), out = 0.25 + 0.3 * rnd(), a = at(Y0, t0, side);
+        if (!a.in || a.open < 0.1 || facing(a.q) < -0.15) continue;
+        const n = unit([a.q[0] - ax, 0, a.q[2]]), tip = [a.q[0] + n[0] * out, Y0 + 0.5 + 0.5 * out, a.q[2] + n[2] * out];
+        poly([P(sub(a.q, mul(n, 0.3))), P(a.q), P(tip)], false, strays);
+      }
+      strokeLayers(Ly, strays, colour, id, 0.15 * s, hairy);
+      for (const side of [-1, 1]) for (let t = 31; t < 83; t += 1.3) {
+        const t0 = t + rnd(), Y0 = top(t0) - 0.3 * rnd(), a = at(Y0, t0, side, true), b = at(Y0 + 0.4 + 0.5 * rnd(), Math.max(0, t0 - 2), side, true);
+        if (facing(a.q) > 0.08) { feathers.moveTo(...P(a.q)); feathers.lineTo(...P(b.q)); }
+      }
+      g.save(); g.lineCap = 'round'; g.strokeStyle = colour; g.lineWidth = 0.15 * s; g.globalAlpha = 0.75; g.stroke(feathers);
+      g.restore();
+      g.save(); g.clip(path); g.lineCap = 'round';
+      // darker where it turns under the jaw to the neck and in the hollow under the lower lip, and
+      // lighter on the chin
+      const under = new env.Path2D();
+      for (const side of [-1, 1]) {
+        const pts = [];
+        for (let Y = 5.5; Y < yBot + drop; Y += 0.5) { const a = at(Y, Math.max(0, back(rest(Y, 70)) - 3), side); if (a.in && facing(a.q) > 0) pts.push(P(a.q)); }
+        if (pts.length > 2) curve(pts, false, under);
+      }
+      g.strokeStyle = 'rgba(12,7,5,0.09)';
+      for (const w of [1.2, 2.2, 3.4]) { g.lineWidth = w * s; g.stroke(under); }
+      if (V.cs > -0.3) {
+        glow(g, P(at(lip(lipB, 0) + 0.7, 0, 1, true).q), 1.7 * s, '12,7,5', 0.26);
+        glow(g, P(at(YJ + 0.3 + drop, 0, 1, true).q), 3.2 * s, '255,225,190', 0.1);
+      }
+      // Strands, lighter and darker, the way the beard grows. They run down the cheek and forward
+      // along the jaw, straight down off the chin, and on the lip out from the middle and down round
+      // the mouth's corners.
+      const strands = [new env.Path2D(), new env.Path2D()];
+      for (let i = 0; i < 620; i++) {
+        const t0 = rnd() * TB, side = rnd() < 0.5 ? 1 : -1, Y0 = -1 + rnd() * (yBot + drop + 0.5), light = rnd() < 0.4, n = 0.7 + 0.6 * rnd();
+        const onLip = mo && t0 < 34 && Y0 < G.yC, flow = onLip ? [11, 0.6] : [t0 > 30 ? -6 : 0, 2.1], pts = [];
+        for (let j = 0; j <= 4; j++) {
+          const a = at(Y0 + flow[1] * n * j / 4, clamp(t0 + flow[0] * n * j / 4, 0, TB), side);
+          if (!a.in || facing(a.q) < 0.08) break;
+          pts.push(P(a.q));
+        }
+        if (pts.length > 2) curve(pts, false, strands[light ? 0 : 1]);
+      }
+      g.strokeStyle = 'rgba(255,225,190,0.13)'; g.lineWidth = 0.16 * s; g.stroke(strands[0]);
+      g.strokeStyle = 'rgba(14,9,6,0.24)'; g.lineWidth = 0.2 * s; g.stroke(strands[1]);
+      g.restore();
+      // the solids, the chin's mass down to the tip, the sides along the jaw and the moustache's roll
+      const to = Ly.headTo || (p => p);
+      const put = (a, b, r0, r1, kk) => { const pa = V.p(a), pb = V.p(b); Ly.prims.push({ a: to([pa[0] * s, pa[1] * s]), b: to([pb[0] * s, pb[1] * s]), r0: r0 * s, r1: r1 * s, z: Z + (V.d(a) + V.d(b)) / 2 * s, id, k: kk * s }); };
+      const rT = Math.min(2.3, 0.6 * len);
+      put([7.6, 9.6 + 0.7 * drop, 0], [tipX, Math.max(9.7, yBot - rT) + drop, 0], 2.9 + 1.5 * full, rT, 3);
+      for (const side of [-1, 1]) put([2.6, 2.6, side * 5.4], [6.2, 10 + 0.5 * drop, side * 3.3], 2.3 + 0.3 * full, 2.6 + 0.5 * full, 4);
+      if (mo) for (const side of [-1, 1]) put([M.base(5.8, 0) - 0.15, 5.8, 0], [M.base(6.4, 3) - 0.2, 6.5, side * 3], 0.7, 0.5, 1);
+      return { path };
+    }
+
+    return { head, hair, hat, beard, model, view, PROPS };
   }
 
   return { create, PROPS, model, view, EYE };

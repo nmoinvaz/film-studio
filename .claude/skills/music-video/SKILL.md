@@ -108,9 +108,11 @@ ffmpeg -i film/song/edit/song.wav -c:a aac -b:a 256k film/song/song.mp4
 - When `band.json`'s kick or clap onsets come out sparse, fold the drum stem's onset strength over the bar in 32 steps
   to see which steps carry the hits. A club mix's claps sat on the off-beats after 1 and 3, and the action moved onto
   them where they came in.
-- For the song's credit, put the title and artist in a small `song.json` text global and draw them in thin type.
-  napi-rs canvas only loads the first weight of each macOS font collection, so use `"Hiragino Sans"` at weight 200,
-  which has real thin weights.
+- Open every film with its credit, drawn by `Title.draw` from `js/title.js` on the finished frame: the song's title and
+  artist written on in thin type, and the maker's handle and the model's name in the opposite corner, all gone by
+  about 9 s. Keep them in a small `song.json` text global (`title`, `artist`, `handle`, `model`). napi-rs canvas only
+  loads the first weight of each macOS font collection, so off the browser it uses `"Hiragino Sans"`, which has real
+  thin weights.
 
 ## Telling a story without words
 

@@ -42,6 +42,7 @@ film-studio/
 │   ├── beads.js         drawn films: strung in glass seed beads, like Maasai beadwork, with a scene light and relief
 │   ├── paint.js         films painted in oil: three.js scenes, or flat drawings lit as solids, in layered brushstrokes
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
+│   ├── title.js         a film's opening credit: the song's title and artist written on in thin type, the maker's credits
 │   ├── restyle.js       one flat scene rendered in many styles: post shaders, figure paints, backdrops, dressing
 │   ├── restyle/         the styles by family: print, design, comics, painting, modern, masters, drawing, ancient,
 │   │                    craft, textile, screens, digital, scans
@@ -454,6 +455,9 @@ For three.js films that look painted in oil, with a warm key on a dark ground, s
 
 ### gl.js: shaders in a 2D-canvas film
 **`Gl.create(env, w, h)`** makes a WebGL2 canvas for full-screen fragment shaders: skies, water, tunnels and post passes that a 2D canvas can't draw. **`program(source)`** compiles a shader that starts with **`Gl.LIB`** (the uniforms `res` and `t`, the output `o`, noise, fbm, a cosine palette, hue rotation and sRGB conversions). **`draw(program, uniforms)`** renders it and returns the canvas to `drawImage` into the film. A uniform given a canvas binds it as a texture. Films that use it render with `shoot.js`.
+
+### title.js: the opening credit
+**`Title.draw(ctx, t, { title, artist, handle, model }, { width, height })`** draws a film's opening credit on its finished frame, after any paint or post pass. The song's title and artist are written on from the left in small, thin, clean type, the maker's handle and the model's name sit in smaller print in the opposite corner, and all of it has gone by `end` (9 s). It scales with the canvas it draws on, and picks a face with a real thin weight under both `pix` and `shoot.js`. Keep the credit in a small `song.json` text global. `o` also takes `start`, `write`, `fade`, `color`, `accent`, `credit`, `size`, `margin`, `bottom`, `side` and `shadow`.
 
 ### restyle.js: one scene in many styles
 For films that cut one subject through many media, like a ukiyo-e print, a risograph, stained glass or a VHS tape. The film draws each frame flat in plain colours, and a style renders it in its medium. Needs `gl.js`, so these films render with `shoot.js`. Load `restyle.js`, then the families in `js/restyle/` the film uses.

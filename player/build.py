@@ -10,7 +10,8 @@ Config (paths are relative to the config file):
       "title": "Skyline Dusk",                 page and tab title
       "credit": "an original loop",            optional line after the title in the player
       "alt": "What the film shows",            canvas description for screen readers
-      "art": { "width": 480, "height": 270 },  the film's native size
+      "art": { "width": 480, "height": 270 },  the film's native size; a game may add "portrait": { "width",
+                                               "height" } for a window taller than it is wide
       "loop": 16,                              seconds; must match the music
       "film": {
         "global": "Film",                      the global the last script defines

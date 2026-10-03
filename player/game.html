@@ -17,7 +17,10 @@
 'use strict';
 // A generic game page: the game draws from the page's clock, and is told what is pressed and let go.
 const CONFIG = /*@CONFIG@*/;
-const W = CONFIG.art.width, H = CONFIG.art.height, GAME = CONFIG.game === true ? {} : CONFIG.game;
+const GAME = CONFIG.game === true ? {} : CONFIG.game;
+// the picture's size: the config's, or its portrait size while the window is taller than it is wide
+const sizeNow = () => (CONFIG.art.portrait && window.innerHeight > window.innerWidth ? CONFIG.art.portrait : CONFIG.art);
+let W = 0, H = 0, art = null, ag = null;
 const KEYS = GAME.keys || { Space: 'action' };
 const $ = id => document.getElementById(id);
 if (GAME.background) document.documentElement.style.setProperty('--ground', GAME.background);
@@ -33,10 +36,11 @@ document.addEventListener('visibilitychange', () => {
 // ---------- the screen: the game draws at its own size, and the copy on the page scales to fit ----------
 const cv = $('screen'), cg = cv.getContext('2d');
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-const art = mk(W, H), ag = art.getContext('2d');
 if (CONFIG.smooth) cv.classList.add('smooth');
 let k = 1, dpr = 1;
 function resize() {
+  const size = sizeNow();
+  if (size.width !== W || size.height !== H) start(size);
   dpr = Math.min(window.devicePixelRatio || 1, 3);
   k = Math.min(window.innerWidth * dpr / W, window.innerHeight * dpr / H);
   if (!CONFIG.smooth && k >= 1 && Math.floor(k) / k > 0.86) k = Math.floor(k);
@@ -53,15 +57,24 @@ const store = {
   get(key) { try { return JSON.parse(localStorage.getItem('game:' + CONFIG.title + ':' + key)); } catch (e) { return null; } },
   set(key, value) { try { localStorage.setItem('game:' + CONFIG.title + ':' + key, JSON.stringify(value)); } catch (e) { /* storage blocked */ } },
 };
+// The game is made for one size of picture. When the window turns from wide to tall or back, it is made again
+// for the new size and told everything pressed so far, so a run carries on where it was.
+const pressed = [];
 let game = null, gameError = null;
-try {
-  // touch says the page is on a touch screen, so the game can say tap where it would name a key
-  const touch = matchMedia('(pointer: coarse)').matches;
-  game = window.__FILM__.create({ makeCanvas: mk, Path2D: window.Path2D, width: W, height: H, store, touch });
-} catch (e) {
-  gameError = String(e && e.message || e);
-  $('note').textContent = 'The game could not start: ' + gameError;
-  $('note').hidden = false;
+function start(size) {
+  W = size.width; H = size.height;
+  art = mk(W, H); ag = art.getContext('2d');
+  try {
+    // touch says the page is on a touch screen, so the game can say tap where it would name a key
+    const touch = matchMedia('(pointer: coarse)').matches;
+    game = window.__FILM__.create({ makeCanvas: mk, Path2D: window.Path2D, width: W, height: H, store, touch });
+    if (game.input) for (const e of pressed) game.input(e);
+  } catch (e) {
+    game = null;
+    gameError = String(e && e.message || e);
+    $('note').textContent = 'The game could not start: ' + gameError;
+    $('note').hidden = false;
+  }
 }
 resize();
 function drawFrame(t) {
@@ -126,7 +139,7 @@ function tick() {
 requestAnimationFrame(tick);
 
 // ---------- input: keys by the names the config gives them, and the pointer in the game's own units ----------
-const send = e => { if (e.type === 'press') unlock(); if (game && game.input) game.input(Object.assign({ t: now() }, e)); };
+const send = e => { if (e.type === 'press') unlock(); const told = Object.assign({ t: now() }, e); pressed.push(told); if (game && game.input) game.input(told); };
 const at = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
 const root = document.documentElement;
 function toggleFullscreen() {
@@ -156,8 +169,8 @@ for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, e => se
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
 // hooks for `pix check`, and for a script to play the game: hold the clock at t, press a key at a time
-window.PLAYER = { loop: CONFIG.loop, filmError: gameError, game, played: A.played };
+window.PLAYER = { loop: CONFIG.loop, filmError: gameError, get game() { return game; }, played: A.played };
 window.seek = t => { C.fixed = t; if (game) drawFrame(t); return true; };
-window.press = (key, t, type = 'press') => { if (game && game.input) game.input({ type, key, t: t == null ? now() : t }); return true; };
+window.press = (key, t, type = 'press') => { send({ type, key, t: t == null ? now() : t }); return true; };
 window.ready = true;
 </script>

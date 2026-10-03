@@ -410,6 +410,119 @@ def glass(dur=1.5, v=1.0, density=1.0, seed_=4):
     return out * v / 6
 
 
+def balance(x, p):
+    """Lean a stereo signal left or right, p in [-1, 1], by turning down the far side."""
+    return x * np.array([min(1.0, 1 - p), min(1.0, 1 + p)])
+
+
+def _scatter(out, sig, t, p):
+    """Add a mono signal to a stereo one at t seconds, panned to p, wrapping past its end."""
+    idx = (np.arange(len(sig)) + int(t * SR)) % len(out)
+    np.add.at(out[:, 0], idx, sig * np.cos((p + 1) * np.pi / 4))
+    np.add.at(out[:, 1], idx, sig * np.sin((p + 1) * np.pi / 4))
+
+
+def plop(v=1.0, f0=420, rise=2.4, dur=0.16):
+    """A drop, or a small thing, going into water: the chirp of the bubble it makes, rising from f0 Hz by
+    `rise` times, under a tick of spray."""
+    n = int(dur * SR)
+    t = tt(n)
+    f = f0 * (1 + (rise - 1) * (t / dur) ** 0.6)
+    y = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / (dur * 0.3)) * np.clip(t / 0.004, 0, 1)
+    return (y + signal.sosfilt(hp(3000), noise(n)) * np.exp(-t / 0.006) * 0.25) * v
+
+
+def splash(v=1.0, size=1.0, seed_=7):
+    """Something breaking the water (stereo): a slap of spray that darkens as it falls away, the hollow plunge
+    under it, and the drops that land after. size 0.1 is a fish's tail, 1 a fish hauled out, 2 a body going in."""
+    r = np.random.default_rng(seed_)
+    n = int((0.5 + 0.9 * size) * SR)
+    t = tt(n)
+    src = r.standard_normal(n)
+    crash = np.zeros(n)
+    for i in range(0, n, 512):
+        fc = 900 + 7000 * np.exp(-i / SR / (0.09 * (0.5 + size)))
+        blk = signal.sosfilt(bp(250, fc), src[max(0, i - 2048):i + 512])
+        crash[i:i + 512] = blk[-min(512, n - i):]
+    crash *= np.clip(t / 0.004, 0, 1) * (0.75 * np.exp(-t / (0.07 + 0.1 * size)) + 0.25 * np.exp(-t / (0.25 + 0.3 * size)))
+    f = 150 / np.sqrt(size + 0.2) * (1 + 0.8 * np.exp(-t / 0.05))
+    plunge = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / (0.08 + 0.06 * size)) * 0.5 * min(1.0, size)
+    out = np.stack([crash, np.roll(crash, 180)], 1) + plunge[:, None]
+    for _ in range(int(10 * size)):
+        st = r.uniform(0.08, 0.4 + 0.7 * size)
+        d = plop(r.uniform(0.2, 0.5), r.uniform(500, 1500), r.uniform(1.6, 2.6), r.uniform(0.05, 0.11))
+        m = min(len(d), n - int(st * SR))
+        _scatter(out, d[:m], st, r.uniform(-0.8, 0.8))
+    return out * v * 0.6
+
+
+def _shaped(r, n, shape):
+    """Noise n samples long with the spectrum `shape` (one gain for each rfft bin). It runs round into itself, so it
+    loops without a seam."""
+    x = np.fft.irfft(np.fft.rfft(r.standard_normal(n)) * shape, n=n)
+    return x / np.abs(x).max()
+
+
+def stream(dur, v=1.0, babble=1.0, seed_=3):
+    """A river running by for dur seconds (stereo), looping without a seam: the wash of the water, swelling and
+    falling slowly, and the babble of bubbles over stones. babble 0 is a broad, smooth river and 2 a busy brook."""
+    r = np.random.default_rng(seed_)
+    n = int(dur * SR)
+    t = tt(n)
+    fr = np.fft.rfftfreq(n, 1 / SR)
+    shape = (fr / 600) / (1 + (fr / 600) ** 2) / (1 + (fr / 5000) ** 2) + 0.06 / (1 + (fr / 9000) ** 4)
+    out = np.zeros((n, 2))
+    for ch in range(2):
+        swell = 1 + sum(a * np.sin(2 * np.pi * t * max(1, round(dur * c)) / dur + r.uniform(0, 6)) for a, c in ((0.22, 0.11), (0.14, 0.31)))
+        out[:, ch] = _shaped(r, n, shape) * swell
+    for _ in range(int(dur * 14 * babble)):
+        _scatter(out, plop(r.uniform(0.05, 0.2), r.uniform(300, 1100), r.uniform(1.3, 2.2), r.uniform(0.03, 0.09)), r.uniform(0, dur), r.uniform(-1, 1))
+    return out * v * 0.3
+
+
+def breeze(dur, v=1.0, gusts=1.0, seed_=5):
+    """Wind in leaves for dur seconds (stereo), looping without a seam: a soft hiss that rises in gusts and dies
+    away. gusts 0 is a steady air and 2 a restless one."""
+    r = np.random.default_rng(seed_)
+    n = int(dur * SR)
+    fr = np.fft.rfftfreq(n, 1 / SR)
+    shape = (fr / 2500) ** 2 / (1 + (fr / 2500) ** 2) ** 2 / (1 + (fr / 7000) ** 2)
+    slow = _shaped(r, n, (fr < 0.6) * (fr > 0))
+    env = np.clip(0.55 + 0.45 * gusts * slow, 0.08, None) ** 2
+    return np.stack([_shaped(r, n, shape) * env, _shaped(r, n, shape) * np.roll(env, n // 9)], 1) * v * 0.2
+
+
+def birdsong(dur, v=1.0, density=1.0, low=2200, high=6000, seed_=11):
+    """Small birds singing over dur seconds (stereo), wrapping past the end so it loops. Each song is a few quick
+    notes from a bird somewhere to the left or right: falling chirps, a trill, a two-note call or rising whistles.
+    density is how many songs there are every three seconds, spread evenly through the time, and low and high bound
+    their pitch in Hz."""
+    r = np.random.default_rng(seed_)
+    out = np.zeros((int(dur * SR), 2))
+
+    def note(f0, f1, d, vib=0.0, rate=28):
+        t = tt(int(d * SR))
+        ph = 2 * np.pi * np.cumsum(f0 * (f1 / f0) ** (t / d) * (1 + vib * np.sin(2 * np.pi * rate * t))) / SR
+        return (np.sin(ph) + 0.15 * np.sin(2 * ph)) * np.sin(np.pi * t / d) ** 0.7
+
+    count = max(1, int(round(dur / 3 * density)))
+    for i in range(count):
+        st, p, g, f, kind = (i + r.random()) * dur / count, r.uniform(-0.9, 0.9), r.uniform(0.35, 1.0), r.uniform(low, high), r.integers(0, 4)
+        if kind == 0:
+            gap = r.uniform(0.09, 0.14)
+            notes = [(i * gap, note(f * 1.25, f * 0.8, r.uniform(0.05, 0.08))) for i in range(r.integers(3, 7))]
+        elif kind == 1:
+            k, gap = r.integers(8, 16), r.uniform(0.045, 0.06)
+            notes = [(i * gap, note(f * (1 + 0.02 * i), f * 1.12 * (1 + 0.02 * i), gap * 0.7) * (0.5 + 0.5 * i / k)) for i in range(k)]
+        elif kind == 2:
+            notes = [(0, note(f * 1.2, f * 1.18, 0.16, 0.01, 25)), (0.22, note(f * 0.9, f * 0.82, 0.24, 0.012, 22))]
+        else:
+            notes = [(i * 0.2, note(f * 0.8, f * 1.3, 0.13)) for i in range(r.integers(2, 4))]
+        for off, s in notes:
+            _scatter(out, s * g, st + off, p)
+    return out * v * 0.2
+
+
 # ------------------------------------------------------------------ songs, buses, mixing
 class Bus:
     def __init__(self, n):

@@ -826,8 +826,8 @@ void main() {
   // clouds are as soft as the sky they lie in
   float pale = smoothstep(.78, .9, luma(c0)) * smoothstep(.16, .06, max(c0.r, max(c0.g, c0.b)) - min(c0.r, min(c0.g, c0.b)));
   float sk = max(skyish(c0), pale * skyish(blur(q, 16. * k))) * (1. - sub);
-  // everything is blended smooth, the sky softest, and rounded a little toward the light
-  vec3 col = mix(c0, blur(q, mix(2.5, 8., sk) * (1. - .6 * sub) * k), mix(.6, .9, sk) * (1. - .5 * sub));
+  // the sky is blended smooth and the rest only a little, and everything is rounded a little toward the light
+  vec3 col = mix(c0, blur(q, mix(1.3, 8., sk) * (1. - .6 * sub) * k), mix(.45, .9, sk) * (1. - .5 * sub));
   float lam = dot(bump(p, 3. * k, 1.3, .6, 4. * sub), SUN) - SUN.z;
   col *= 1. + mix(.2 * (1. - own), .9, sub) * lam * (1. - sk);
   // foliage hangs in sprays, each lit along its top and dark beneath, with its leaves fanned out from its middle
@@ -874,8 +874,8 @@ void main() {
     trunk: '#262019', bark: '#6a5c46',
     green: ['#13241e', '#213a2e', '#365538', '#5c7a3d', '#93a04e'], gold: ['#262a17', '#504e24', '#7e7233', '#a8943e', '#cdb85a'], haze: '#8fa596',
     sand: '#dcc07e', sandPale: '#e8d8a4', sandDark: '#ad9158', water: '#c2d8d2', waterFar: '#d2dfd8', waterDeep: '#a6c2bc',
-    rock: '#8c918c', rockLit: '#c6c8ba', rockDark: '#1c2224', wall: '#ddd7bf', roof: '#c9ad9a',
-    brick: '#8c765a' };
+    rock: '#868b85', rockLit: '#b9bbab', rockDark: '#1c2224', wall: '#d9d3bb', brick: '#96765c',
+    thatch: '#b3a276', tile: '#b5866a', slate: '#cdc1a0', timber: '#3c2d22', post: '#8a7052', hole: '#2a241e' };
   const PAS_HZ = 640, PAS_T = 106;
   const pasBox = (ctx, o) => o.frame === false ? [0, 0, ctx.W, ctx.H] : [ctx.W * 0.105, ctx.H * 0.105, ctx.W * 0.79, ctx.H * 0.79];
   // a soft-edged patch of colour, given as 'r,g,b', for clouds, light on grass and shade on water
@@ -959,11 +959,19 @@ void main() {
       const a = rnd() * TAU, q = 0.25 + 0.75 * Math.sqrt(rnd());
       clumps.push({ x: x + Math.cos(a) * h * 0.3 * q, y: cy + Math.sin(a) * h * 0.31 * q, rx: h * (0.12 + 0.07 * rnd()), ry: h * (0.075 + 0.04 * rnd()) });
     }
-    // trunks, each lit down the side toward the light, and a bough out to every clump
+    // trunks, each lit down the side toward the light, rooted and ridged, and a bough out to every clump
     f.lineCap = 'round';
     for (let i = 0; i < nt; i++) {
       const u = i / (nt - 1) - 0.5, x0 = x + u * h * 0.09, w = h * (0.016 + 0.01 * rnd()), mx = x0 + (rnd() - 0.5) * 60, ex = x + u * h * 0.16 + (rnd() - 0.5) * 30;
       for (const [dx, lw, col] of [[0, w, PAS.trunk], [sx * w * 0.28, w * 0.3, PAS.bark]]) { f.strokeStyle = col; f.lineWidth = lw; f.beginPath(); f.moveTo(x0 + dx, base + 6); f.quadraticCurveTo(mx + dx, (base + cy) / 2, ex + dx, cy); f.stroke(); }
+      // roots spread at its foot, and the bark is ridged across
+      f.fillStyle = PAS.trunk; f.beginPath(); f.moveTo(x0 - w * 1.5, base + 8); f.quadraticCurveTo(x0 - w * 0.5, base, x0 - w * 0.45, base - w * 3);
+      f.lineTo(x0 + w * 0.45, base - w * 3); f.quadraticCurveTo(x0 + w * 0.5, base, x0 + w * 1.5, base + 8); f.fill();
+      f.strokeStyle = 'rgba(16,12,8,0.5)'; f.lineWidth = 1;
+      for (let k = 1; k < 12; k++) {
+        const t = k / 12 + 0.04 * (rnd() - 0.5), bx = (1 - t) ** 2 * x0 + 2 * (1 - t) * t * mx + t * t * ex, by = (1 - t) ** 2 * (base + 6) + (1 - t) * t * (base + cy) + t * t * cy;
+        f.beginPath(); f.moveTo(bx - w * 0.45, by + 2 * (rnd() - 0.5)); f.lineTo(bx + w * 0.2, by + 3 * (rnd() - 0.5)); f.stroke();
+      }
     }
     f.strokeStyle = PAS.trunk;
     for (const c of clumps) { f.lineWidth = h * 0.007; f.beginPath(); f.moveTo(x + (c.x - x) * 0.1, cy + h * 0.16); f.quadraticCurveTo(x + (c.x - x) * 0.4, c.y + h * 0.12, c.x, c.y + c.ry * 0.3); f.stroke(); }
@@ -974,15 +982,237 @@ void main() {
     clumps.sort((a, b) => a.y - b.y);
     for (const c of clumps) clump(f, rnd, c.x, c.y, c.rx, c.ry, sx, sx * (x - c.x) > h * 0.14 && c.y > cy + h * 0.06 ? PAS.gold : PAS.green, (0.6 * sx * (c.x - x) + 0.5 * (cy - c.y)) / h);
   }
-  // A braided river under a teal sky: far mountains, a sunlit ridge, a hill with a fortress, one tall tree, bushes
-  // down the far bank, boulders in the shallows and a sandy spit under the figure. The seed arranges it and may
-  // mirror it, with the tree on the right, unless mirror says which way round it lies. Drawn in 1080p units.
-  function pasScene(f, o, ctx) {
-    const U = units(f, ctx), hz = PAS_HZ, fl = (o.floor || 905 * ctx.S) / ctx.S, rnd = Restyle.rng((o.seed || 1) * 13 + 5);
+  // Paint laid in short strokes inside a shape, so a plane of rock, a roof or a wall is broken colour and never a
+  // flat fill. n strokes about wid wide run at about angle a, each in one of cols.
+  function daub(f, ctx, rnd, pts, a, n, cols, wid) {
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0;
+    f.save(); f.clip(ctx.path(pts)); f.lineCap = 'round';
+    for (let i = 0; i < n; i++) {
+      const x = x0 + w * rnd(), y = y0 + h * rnd(), l = wid * (1.5 + 3 * rnd()), b = a + 0.5 * (rnd() - 0.5);
+      f.strokeStyle = cols[Math.floor(rnd() * cols.length)]; f.lineWidth = wid * (0.6 + 0.8 * rnd()); f.globalAlpha = 0.3 + 0.4 * rnd();
+      f.beginPath(); f.moveTo(x - Math.cos(b) * l, y - Math.sin(b) * l); f.lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l); f.stroke();
+    }
+    f.restore();
+  }
+  const ROCK_TOP = ['#c9c7b2', '#a9b2a9', '#bfb28e', '#9aa8ae', '#d6d3c0'], ROCK_FACE = ['#5c645f', '#7b8275', '#454e4b', '#6e6f5a', '#8a8a78'];
+  // A rock painted in planes, as the brush lays them: a lumpy block whose top takes the light, with one face in
+  // half shade, the face turned from the light and its foot in deep shade, and cracks across it. (x, y) is the middle
+  // of its foot. lean -1 puts its higher end toward the light and 1 away from it, and sx is the side the light is on.
+  function slab(f, ctx, rnd, x, y, w, h, sx, lean = -1) {
+    const j = v => v * (1 + 0.3 * (rnd() - 0.5)), pt = ([u, v]) => [x - lean * sx * (0.5 - u) * w, y - v * h];
+    const poly = uv => ragged([...uv, uv[0]].map(pt), 0.09, rnd, 2), wid = Math.max(1.4, w * 0.014), lit = lean < 0;
+    // its outline from the foot at the high end, over the top and down the low end
+    const a0 = [0, j(0.45)], a1 = [0.07, j(0.82)], a2 = [0.22, 1], a3 = [0.5, j(0.94)], a4 = [0.78, j(0.8)], a5 = [0.95, j(0.55)], a6 = [1, j(0.24)];
+    // the edge where its top meets its faces, and the crease between the two faces
+    const uc = 0.32 + 0.24 * rnd(), e0 = [0.11, j(0.56)], e1 = [uc, j(0.62)], e2 = [0.55 + 0.1 * rnd(), j(0.6)], e3 = [0.82, j(0.46)], c = [uc + 0.06 * (rnd() - 0.3), 0];
+    const whole = poly([[0.03, 0], a0, a1, a2, a3, a4, a5, a6, [0.97, 0]]), top = poly([a1, a2, a3, a4, a5, e3, e2, e1, e0]);
+    const near = poly([[0.03, 0], a0, a1, e0, e1, c]), away = poly([e1, e2, e3, a5, a6, [0.97, 0], c]);
+    fill(f, ctx.path(whole), PAS.rockDark);
+    f.save(); f.clip(ctx.path(whole));
+    fill(f, ctx.path(near), lit ? Restyle.mix(PAS.rock, PAS.rockLit, 0.2) : Restyle.mix(PAS.rock, PAS.rockDark, 0.35));
+    daub(f, ctx, rnd, near, 1.25, Math.round(w * h / 90), lit ? ROCK_TOP.slice(1, 4).concat(ROCK_FACE[4]) : ROCK_FACE, wid);
+    fill(f, ctx.path(away), lit ? Restyle.mix(PAS.rock, PAS.rockDark, 0.55) : Restyle.mix(PAS.rock, PAS.rockLit, 0.1));
+    daub(f, ctx, rnd, away, 1.9, Math.round(w * h / 90), ROCK_FACE, wid);
+    // it darkens down to its foot in the water
+    const foot = f.createLinearGradient(0, y - h * 0.34, 0, y);
+    foot.addColorStop(0, 'rgba(18,26,26,0)'); foot.addColorStop(1, 'rgba(18,26,26,0.9)');
+    f.fillStyle = foot; f.fillRect(x - w, y - h * 0.34, w * 2, h * 0.34 + 4);
+    fill(f, ctx.path(top), PAS.rockLit);
+    const A = pt(a2), B = pt(a5);
+    daub(f, ctx, rnd, top, Math.atan2(B[1] - A[1], B[0] - A[0]), Math.round(w * h / 45), ROCK_TOP, wid);
+    for (let i = 0; i < 2; i++) soft(f, ...pt([rnd(), 0.2 + 0.5 * rnd()]), w * 0.1, h * 0.12, '122,124,90', 0.4);
+    // cracks wander down its faces, the crease between them is dark, and the edge of its top catches the light
+    f.strokeStyle = PAS.rockDark; f.lineCap = 'round'; f.lineJoin = 'round'; f.lineWidth = wid * 0.45; f.globalAlpha = 0.7;
+    f.beginPath(); f.moveTo(...pt(e1)); f.lineTo(...pt([c[0] + 0.03 * (rnd() - 0.5), 0.3])); f.lineTo(...pt(c)); f.stroke();
+    for (let i = 0, n = Math.round(w / 70); i < n; i++) {
+      let u = 0.15 + 0.7 * rnd(), v = 0.5 + 0.4 * rnd();
+      f.beginPath(); f.moveTo(...pt([u, v]));
+      for (let k = 0; k < 3; k++) { u += 0.1 * (rnd() - 0.5); v -= 0.1 + 0.14 * rnd(); f.lineTo(...pt([u, v])); }
+      f.stroke();
+    }
+    f.strokeStyle = '#e4e2d2'; f.lineWidth = wid * 0.4; f.globalAlpha = 0.55;
+    f.beginPath(); f.moveTo(...pt(e0)); f.lineTo(...pt(e1)); f.lineTo(...pt(e2)); f.stroke();
+    f.globalAlpha = 1;
+    f.restore();
+  }
+  // The fortress on the hill, drawn far to near. Each part stands on ground(x) and runs on below it, so the hill
+  // hides its foot. Old plaster is coursed, stained under the eaves and green at the foot. Roofs are tiled or
+  // thatched in rows, the towers carry timber galleries, and every wall has a side in shade and throws a shadow on
+  // the next. kx is its left end, and sx is the side the light is on.
+  function pasFort(f, ctx, rnd, sx, kx, ground) {
+    const FAR = 0.3, DIM = 'rgba(30,38,40,0.45)', shade = shaded(PAS.wall, FAR);
+    const box = (x, y, w, h, col) => { f.fillStyle = col; f.fillRect(x, y, w, h); };
+    // where the part of a box that is turned from the light begins, when it is d wide
+    const far = (x, w, d) => sx < 0 ? x + w - d : x;
+    // a blend across a box, from its edge toward the light to its far edge
+    const across = (x, w, stops) => { const gr = f.createLinearGradient(sx < 0 ? x : x + w, 0, sx < 0 ? x + w : x, 0); for (const [u, c] of stops) gr.addColorStop(u, c); return gr; };
+    // A wall w wide and h high from x, which returns its top. A round one turns from light into shade.
+    const wall = (x, w, h, round) => {
+      const g0 = ground(x + w / 2), y = g0 - h, H = h + 30;
+      box(x, y, w, H, round ? across(x, w, [[0, PAS.wall], [0.14, sunlit(PAS.wall)], [0.42, PAS.wall], [0.84, shade], [1, shade]]) : PAS.wall);
+      f.save(); f.beginPath(); f.rect(x, y, w, H); f.clip();
+      // courses of stone show through the plaster
+      f.strokeStyle = 'rgba(70,60,44,0.2)'; f.lineWidth = 0.8;
+      for (let yy = y + 4; yy < g0 + 4; yy += 5.5) for (let i = 0; i < w / 22; i++) {
+        const x0 = x + w * rnd(), l = 5 + 12 * rnd(), xj = x0 + l * rnd();
+        f.beginPath(); f.moveTo(x0, yy); f.lineTo(x0 + l, yy); f.moveTo(xj, yy); f.lineTo(xj, yy + 5.5); f.stroke();
+      }
+      // rain has stained it under the eaves, plaster has fallen in patches, and its foot is green
+      for (let i = 0; i < w / 12; i++) soft(f, x + w * rnd(), y + 6 + 14 * rnd(), 2 + 3 * rnd(), 10 + 20 * rnd(), '92,80,58', 0.2 + 0.2 * rnd());
+      for (let i = 0; i < w / 40; i++) soft(f, x + w * rnd(), y + h * (0.3 + 0.6 * rnd()), 4 + 6 * rnd(), 3 + 4 * rnd(), '150,116,86', 0.55);
+      for (let i = 0; i < w / 14; i++) soft(f, x + w * rnd(), g0 - 2, 8 + 8 * rnd(), 6 + 8 * rnd(), '78,92,62', 0.5);
+      f.restore();
+      return y;
+    };
+    // a window, dark and round-headed, its far reveal catching the light, on a pale sill
+    const slit = (x, y, w, h) => {
+      f.fillStyle = PAS.hole; f.beginPath(); f.rect(x, y, w, h); f.arc(x + w / 2, y, w / 2, Math.PI, 0); f.fill();
+      box(far(x, w, 1), y, 1, h, 'rgba(240,236,216,0.45)');
+      box(x - 1, y + h, w + 2, 1.2, sunlit(PAS.wall));
+    };
+    // A roof over the eaves at yb, from x0 to x1 and h high. A cone or a pyramid stands on a tower, and a pitched
+    // one is seen from its side. Its tiles lie in rows, weather streaks it, its far side is in shade, and its eaves
+    // throw a shadow on the wall.
+    const roof = (kind, x0, x1, yb, h, col) => {
+      const cx = (x0 + x1) / 2, w = x1 - x0, sag = kind === 'cone' ? 3 : 0, dark = shaded(col, FAR), xe = sx < 0 ? x1 : x0;
+      const pts = kind === 'pitch' ? [[x0, yb], [x0 + h * 0.5, yb - h], [x1 - h * 0.5, yb - h], [x1, yb]] : [[x0, yb], [cx, yb - h], [x1, yb]];
+      box(x0 + 5, yb, w - 10, 5, DIM);
+      fill(f, ctx.path(pts), kind === 'cone' ? across(x0, w, [[0.1, sunlit(col)], [0.45, col], [0.9, dark]]) : col);
+      f.save(); f.clip(ctx.path(pts));
+      if (kind === 'pyramid') fill(f, ctx.path([[cx, yb - h], [cx - sx * w * 0.16, yb], [xe, yb]]), dark);
+      if (kind === 'pitch') fill(f, ctx.path([[xe + sx * h * 0.5, yb - h], [xe, yb], [xe + sx * h * 1.1, yb]]), dark);
+      f.lineWidth = 0.8; f.strokeStyle = 'rgba(60,38,26,0.34)';
+      for (let y = yb - h + 3; y < yb; y += 3.2) { f.beginPath(); f.moveTo(x0, y); f.quadraticCurveTo(cx, y + 2 * sag * (1 - (yb - y) / h), x1, y); f.stroke(); }
+      for (let i = 0, n = Math.round(w / 5); i <= n; i++) {
+        const xb = x0 + w * i / n;
+        f.strokeStyle = i % 2 ? 'rgba(60,38,26,0.18)' : 'rgba(250,236,200,0.16)';
+        f.beginPath(); f.moveTo(kind === 'pitch' ? xb : cx, yb - h); f.lineTo(xb, yb); f.stroke();
+      }
+      for (let i = 0; i < w / 18; i++) soft(f, x0 + w * rnd(), yb - h * 0.8 * rnd(), 5 + 8 * rnd(), 3 + 5 * rnd(), rnd() < 0.5 ? '84,70,50' : '110,116,78', 0.3);
+      f.restore();
+      // the eaves are dark beneath, a pitched roof has a pale ridge, and a tower's roof ends in a spike
+      f.strokeStyle = 'rgba(40,28,20,0.7)'; f.lineWidth = 1.6;
+      f.beginPath(); f.moveTo(x0, yb + 0.8); f.quadraticCurveTo(cx, yb + 0.8 + sag, x1, yb + 0.8); f.stroke();
+      if (kind === 'pitch') box(x0 + h * 0.5, yb - h - 0.6, w - h, 1.4, sunlit(col));
+      else { f.strokeStyle = PAS.hole; f.lineWidth = 1.2; f.beginPath(); f.moveTo(cx, yb - h + 1); f.lineTo(cx, yb - h - 6); f.stroke(); }
+    };
+    // a timber gallery round a tower's head, standing out on brackets, with posts, a rail and the dark behind them
+    const gallery = (x, w, y, h) => {
+      box(x - 5, y, w + 10, h, PAS.timber);
+      for (let px = x - 4; px < x + w + 5; px += 5.5) box(px, y, 1.4, h, PAS.post);
+      box(x - 5, y + h * 0.55, w + 10, 1.2, PAS.post); box(x - 6, y + h - 1.5, w + 12, 2.2, PAS.post);
+      box(far(x - 5, w + 10, (w + 10) * 0.35), y, (w + 10) * 0.35, h + 1, DIM);
+      for (const d of [-1, 1]) fill(f, ctx.path([[x + (d < 0 ? 0 : w), y + h], [x + (d < 0 ? -5 : w + 5), y + h], [x + (d < 0 ? 0 : w), y + h + 6]]), PAS.timber);
+      box(x, y + h + 0.5, w, 4, DIM);
+    };
+    // a tower: a round one under a cone, or a square one showing its side in shade under a pyramid
+    const tower = (x, w, h, kind, col, gal) => {
+      const y = wall(x, w, h, kind === 'cone');
+      if (kind !== 'cone') { f.globalAlpha = 0.75; box(far(x, w, w * 0.32), y, w * 0.32, h + 30, shade); f.globalAlpha = 1; }
+      for (let i = 0, n = Math.max(1, Math.round(h / 34)); i < n; i++) slit(x + w * (0.28 + 0.26 * (i % 2)), y + (gal ? 24 : 14) + i * 24, 3, 8);
+      if (gal) gallery(x, w, y, 11);
+      roof(kind, x - (gal ? 10 : 7), x + w + (gal ? 10 : 7), y, w * (kind === 'cone' ? 0.56 : 0.5), col);
+    };
+    // a long low building under a pitched roof, with a row of windows and a chimney
+    const hall = (x, w, h, rh, col) => {
+      const y = wall(x, w, h, false), cx = x + w * (0.25 + 0.5 * rnd());
+      for (let i = 0, n = Math.round(w / 26); i < n; i++) slit(x + w * (i + 0.5) / n - 2, y + h * 0.4, 3.5, 8);
+      box(cx, y - rh - 9, 6, 14, PAS.wall); box(far(cx, 6, 2.4), y - rh - 9, 2.4, 14, DIM); box(cx - 1, y - rh - 10, 8, 2, PAS.brick);
+      roof('pitch', x - 5, x + w + 5, y, rh, col);
+    };
+    // a tower throws its shadow on whatever stands beside it, away from the light
+    const shadow = (x, w, h) => {
+      const g0 = ground(x + w / 2), xe = far(x, w, 0);
+      f.globalCompositeOperation = 'source-atop';
+      fill(f, ctx.path([[xe, g0 - h * 0.85], [xe - sx * 20, g0 - h * 0.5], [xe - sx * 34, g0 + 30], [xe, g0 + 30]]), DIM);
+      f.globalCompositeOperation = 'source-over';
+    };
+    // the curtain wall and its battlements, the hall and an outbuilding, and then the towers that stand over them
+    const A = kx, B = kx + 54, C = kx + 204, D = kx + 256, E = kx + 330, F = kx + 372, yc = wall(D, 78, 40, false);
+    f.globalAlpha = 0.25; box(D, yc, 78, 70, shade); f.globalAlpha = 1;
+    for (let mx = D + 2; mx < D + 74; mx += 11) { box(mx, yc - 6, 6, 7, PAS.wall); box(far(mx, 6, 2), yc - 6, 2, 7, DIM); }
+    box(D, yc, 78, 2, DIM);
+    hall(B, 156, 44, 22, PAS.slate);
+    hall(F, 62, 28, 15, PAS.tile);
+    shadow(A, 62, 84); shadow(C, 56, 94); shadow(E, 46, 72);
+    tower(A, 62, 84, 'cone', PAS.thatch, false);
+    tower(C, 56, 94, 'pyramid', PAS.tile, true);
+    tower(E, 46, 72, 'pyramid', PAS.tile, true);
+  }
+  // The garden wall along the slope under the fortress, its top at line(x). Brick lies in courses under a pale
+  // coping, piers with rounded caps stand along it, and a gate hangs between two of them. Its foot and its far side
+  // are in shade, and it throws its shadow on the grass. Returns the foot of the gate.
+  function pasGarden(f, ctx, rnd, sx, x0, x1, line) {
+    const H = 20, DIM = 'rgba(30,38,40,0.45)', CAP = '#cdc2a4', top = [];
+    for (let x = x0; x <= x1 + 1; x += 16) top.push([x, line(x)]);
+    const down = d => top.map(([x, y]) => [x, y + d]), body = [...top, ...down(H).reverse()];
+    const box = (x, y, w, h, col) => { f.fillStyle = col; f.fillRect(x, y, w, h); };
+    misty(f, ctx, 5, () => fill(f, ctx.path(body.map(([x, y]) => [x - sx * 12, y + 12])), 'rgba(16,30,26,0.6)'));
+    fill(f, ctx.path(body), PAS.brick);
+    daub(f, ctx, rnd, body, Math.atan2(line(x1) - line(x0), x1 - x0), Math.round((x1 - x0) * 0.9), ['#7a6248', '#a88a6c', '#8a6a52', '#6a5a48', '#b09880'], 1.5);
+    fill(f, ctx.path([...down(H * 0.55), ...down(H).reverse()]), 'rgba(30,38,40,0.32)');
+    f.lineJoin = 'round';
+    f.strokeStyle = DIM; f.lineWidth = 1.2; f.stroke(ctx.path(down(3), false));
+    f.strokeStyle = CAP; f.lineWidth = 2.4; f.stroke(ctx.path(top, false));
+    // a pier: lit down one side, in shade down the other, capped, and throwing its shadow along the wall
+    const pier = x => {
+      const y = line(x) - 9, h = H + 11;
+      box(sx < 0 ? x + 6 : x - 16, y + 9, 10, H, DIM);
+      box(x - 6, y, 12, h, PAS.brick); box(sx < 0 ? x - 6 : x + 3, y, 3, h, sunlit(PAS.brick)); box(sx < 0 ? x + 2 : x - 6, y, 4, h, DIM);
+      f.fillStyle = CAP; f.beginPath(); f.ellipse(x, y, 8, 5, 0, Math.PI, TAU); f.fill(); box(x - 8, y, 16, 2, CAP);
+    };
+    // the gate hangs between two piers, in dark boards
+    const xg = x0 + (x1 - x0) * (0.3 + 0.2 * rnd()), yg = line(xg + 17);
+    box(xg + 5, yg - 5, 24, H + 6, PAS.timber);
+    for (let x = xg + 8; x < xg + 28; x += 4) box(x, yg - 4, 1, H + 4, PAS.post);
+    for (let x = x0 + 40; x < x1; x += 96 + 30 * rnd()) if (Math.abs(x - xg - 17) > 40) pier(x);
+    pier(xg); pier(xg + 34);
+    return [xg + 17, yg + H];
+  }
+  // The river mirrors what stands over it. out holds the sky and the water, and land everything solid, both at the
+  // frame's own size. Under each stretch of shore the land above it is laid upside down on the water, dark and soft,
+  // shaken by ripples, and fainter as it goes down. Beyond that the far hills are turned over at the horizon hz, more
+  // faintly, and the rest of the water takes the sky and its clouds. The mirror is the dark teal of deep water,
+  // never a leaf green, so the post paints it as water.
+  function pasMirror(out, land, ctx, hz) {
+    const { W, H, S } = ctx, top = Math.round(hz * S), base = top + Math.round(6 * S), R = ctx.layer(), img = R.g.createImageData(W, H), D = img.data;
+    const L = land.getImageData(0, 0, W, H).data, K = out.getImageData(0, 0, W, H).data;
+    for (let x = 0; x < W; x++) {
+      // shore is the last of the land above, and run is where that unbroken stretch of land began
+      let shore = -1, run = -1, onLand = false;
+      for (let y = 0; y < H; y++) {
+        const i = (y * W + x) * 4;
+        if (L[i + 3] > 127) { if (!onLand) run = y; shore = y; onLand = true; continue; }
+        onLand = false;
+        if (y <= top) continue;
+        const d = y - shore, ys = shore - d, yh = 2 * base - y, band = 0.9 + 0.1 * Math.sin(y * 0.21 / S + 2.4 * Math.sin(y * 0.05 / S));
+        const xs = Math.min(W - 1, Math.max(0, x + Math.round((Math.sin(y * 0.33 / S + x * 0.015 / S) + 0.5 * Math.sin(y * 0.9 / S)) * Math.min(6, 1 + d * 0.05) * S)));
+        let j = shore >= 0 && ys >= run ? (ys * W + xs) * 4 : -1, a = 0.9 - 0.5 * Math.min(1, d / (240 * S));
+        if (j < 0 || L[j + 3] <= 127) { j = yh >= 0 ? (yh * W + xs) * 4 : -1; a = 0.4; }
+        if (j >= 0 && L[j + 3] > 127) {
+          const g = L[j + 1] * 0.42 + 20;
+          D[i] = L[j] * 0.36 + 10; D[i + 1] = g; D[i + 2] = Math.max(L[j + 2] * 0.42 + 19, g - 1);
+          D[i + 3] = 255 * a * band * (0.35 + 0.65 * Math.min(1, (y - top) / (200 * S)));
+        } else if (2 * top - y >= 0) {
+          const k = ((2 * top - y) * W + xs) * 4;
+          D[i] = K[k]; D[i + 1] = K[k + 1]; D[i + 2] = K[k + 2]; D[i + 3] = 77 * band;
+        }
+      }
+    }
+    R.g.putImageData(img, 0, 0);
+    out.save(); out.setTransform(1, 0, 0, 1, 0, 0); out.filter = `blur(${(3.2 * S).toFixed(1)}px)`; out.drawImage(R.c, 0, 0); out.restore();
+  }
+  // A braided river under a teal sky: far mountains, a sunlit ridge with a village, a hill with a fortress, one tall
+  // tree, bushes down the far bank, a ledge of rock in the shallows and a sandy spit under the figure. The land is
+  // painted on a layer of its own, so the river can mirror it. The seed arranges the scene and may mirror it, with
+  // the tree on the right, unless mirror says which way round it lies. Drawn in 1080p units.
+  function pasScene(out, o, ctx) {
+    const LAND = ctx.layer(), f = LAND.g, U = units(f, ctx), hz = PAS_HZ, fl = (o.floor || 905 * ctx.S) / ctx.S, rnd = Restyle.rng((o.seed || 1) * 13 + 5);
     const coin = rnd() < 0.5, flip = o.mirror ?? coin, fx0 = (o.focus ? o.focus[0] : ctx.W / 2) / ctx.S, fx = flip ? U - fx0 : fx0;
     const ph = [rnd() * 6, rnd() * 6, rnd() * 6];
     // a mirrored scene is still lit from the left, so what is drawn takes the light on its other side
     const sx = flip ? 1 : -1, bush = (x, y, rx, ry, far = 0) => thicket(f, rnd, x, y, rx, ry, sx, far);
+    const rock = (x, y, w, h, lean) => slab(f, ctx, rnd, x, y, w, h, sx, lean);
     const oval = (x, y, rx, ry, col, a = 0) => { f.fillStyle = col; f.beginPath(); f.ellipse(x, y, rx, ry, a, 0, TAU); f.fill(); };
     const pick = list => list[Math.floor(rnd() * list.length)];
     // the shadow a thing throws on the ground, away from the light
@@ -994,20 +1224,30 @@ void main() {
       oval(x + sx * rx * 0.2, y - ry * 0.22, rx * 0.78, ry * 0.7, col);
       if (rx > 3.5) oval(x + sx * rx * 0.34, y - ry * 0.4, rx * 0.42, ry * 0.34, sunlit(col));
     };
-    if (flip) { f.translate(U, 0); f.scale(-1, 1); }
-    const sky = f.createLinearGradient(0, 0, 0, hz);
+    // ripples the water left in sand, pale and dark, inside the box given
+    const ripples = (n, x0, y0, w, h) => {
+      f.lineWidth = 1;
+      for (let i = 0; i < n; i++) {
+        const x = x0 + w * rnd() * 0.8, y = y0 + h * rnd(), l = w * (0.08 + 0.16 * rnd());
+        f.strokeStyle = rnd() < 0.5 ? 'rgba(150,126,80,0.5)' : 'rgba(244,236,206,0.6)';
+        f.beginPath(); f.moveTo(x, y); f.quadraticCurveTo(x + l / 2, y + 3 * (rnd() - 0.5), x + l, y + 1.5 * (rnd() - 0.5)); f.stroke();
+      }
+    };
+    units(out, ctx);
+    if (flip) for (const g of [out, f]) { g.translate(U, 0); g.scale(-1, 1); }
+    const sky = out.createLinearGradient(0, 0, 0, hz);
     sky.addColorStop(0, PAS.skyTop); sky.addColorStop(0.45, PAS.skyMid); sky.addColorStop(0.8, PAS.skyLow); sky.addColorStop(1, PAS.glow);
-    f.fillStyle = sky; f.fillRect(0, 0, U, hz + 4);
+    out.fillStyle = sky; out.fillRect(0, 0, U, hz + 4);
     // long bars of haze, thickest low in the sky, and small heaped clouds riding on them, each grey beneath
     const WHITE = '246,246,238';
-    for (let i = 0; i < 28; i++) soft(f, U * rnd(), hz - 20 - 430 * rnd() ** 1.4, 160 + 380 * rnd(), 5 + 10 * rnd(), WHITE, 0.14 + 0.26 * rnd(), -0.02);
+    for (let i = 0; i < 28; i++) soft(out, U * rnd(), hz - 20 - 430 * rnd() ** 1.4, 160 + 380 * rnd(), 5 + 10 * rnd(), WHITE, 0.14 + 0.26 * rnd(), -0.02);
     for (let i = 0, n = 5 + Math.floor(rnd() * 4); i < n; i++) {
       const x = U * (0.38 + 0.6 * rnd()), y = hz - 120 - 320 * rnd(), w = 90 + 150 * rnd();
-      soft(f, x, y + 10, w * 1.4, 10 + 8 * rnd(), WHITE, 0.55);
+      soft(out, x, y + 10, w * 1.4, 10 + 8 * rnd(), WHITE, 0.55);
       for (let j = 0; j < 12; j++) {
         const u = rnd() - 0.5, r = 8 + 16 * rnd(), cx = x + u * w * 1.3, cy = y - 12 * rnd() * (1 - Math.abs(u) * 1.6);
-        soft(f, cx - sx * r * 0.5, cy + r * 0.55, r * 1.4, r * 0.8, '128,156,166', 0.5);
-        soft(f, cx, cy, r * 1.4, r, WHITE, 0.7);
+        soft(out, cx - sx * r * 0.5, cy + r * 0.55, r * 1.4, r * 0.8, '128,156,166', 0.5);
+        soft(out, cx, cy, r * 1.4, r, WHITE, 0.7);
       }
     }
     // far mountains, palest at the back and climbing to one side, their faces in light and shadow
@@ -1027,7 +1267,7 @@ void main() {
     faces(peaks, 70, '236,236,222', '128,152,164');
     range(hills, PAS.far2);
     faces(hills, 70, '182,196,174', '84,112,118');
-    // a sunlit ridge across the middle distance, gullied and scarped, with scrub in its folds and a watchtower
+    // a sunlit ridge across the middle distance
     const mid = x => 16 + 95 * Math.sin(Math.PI * ctx.clamp((x - U * 0.3) / (U * 0.62), 0, 1)) ** 0.8 * (0.75 + 0.25 * Math.sin(x / 140 + ph[2])) + 5 * Math.sin(x / 23 + ph[0]);
     range(mid, PAS.hill);
     f.save(); f.clip();
@@ -1036,40 +1276,56 @@ void main() {
     f.restore();
     range(mid, 'rgba(0,0,0,0)');
     faces(mid, 60, '230,226,166', '88,108,76', 2.2);
-    const wx = U * (0.52 + 0.2 * rnd());
-    f.fillStyle = shaded(PAS.wall, 0.8); f.fillRect(wx, hz - mid(wx) - 12, 12, 20);
-    f.fillStyle = PAS.wall; f.fillRect(sx < 0 ? wx : wx + 7, hz - mid(wx) - 12, 5, 20);
+    // gullies run down the ridge, a road climbs it, and hedges cross its fields
+    f.save(); range(mid, 'rgba(0,0,0,0)'); f.clip(); f.lineCap = 'round';
+    for (let i = 0; i < 24; i++) {
+      const x = U * (0.34 + 0.6 * rnd()), t = mid(x);
+      f.strokeStyle = 'rgba(86,104,74,0.32)'; f.lineWidth = 0.7 + 0.8 * rnd();
+      f.beginPath(); f.moveTo(x, hz - t * (0.5 + 0.35 * rnd())); f.quadraticCurveTo(x + 14 * (rnd() - 0.5), hz - t * 0.4, x - sx * (10 + 26 * rnd()), hz - t * (0.1 + 0.15 * rnd())); f.stroke();
+    }
+    const road = U * (0.45 + 0.3 * rnd());
+    f.strokeStyle = 'rgba(238,228,188,0.6)'; f.lineWidth = 1.4;
+    f.stroke(C(ctx, [0, 1, 2, 3, 4, 5].map(k => [road + (k % 2 ? 34 : -4) + k * 9, hz + 2 - mid(road) * 0.9 * k / 5]), false));
+    for (let i = 0; i < 6; i++) {
+      const x = U * (0.36 + 0.5 * rnd()), y = hz - mid(x) * (0.2 + 0.5 * rnd()), dy = 3 * (rnd() - 0.5);
+      for (let k = 0, n = 5 + Math.floor(6 * rnd()); k < n; k++) oval(x + k * 7, y + k * dy, 3.5 + 2 * rnd(), 2.6, tone(PAS.green, 0.3 + 0.2 * rnd(), 0.75));
+    }
+    f.restore();
+    // a village along its crest, small and pale, with a church tower among the roofs
+    const wx = U * (0.5 + 0.2 * rnd());
+    for (let i = 0; i < 9; i++) {
+      const x = wx + i * 8 + 4 * rnd(), y = hz + 5 - mid(x), w = 5 + 3 * rnd(), h = 4 + 2 * rnd() + (i === 4 ? 9 : 0);
+      f.fillStyle = Restyle.mix(PAS.wall, PAS.haze, 0.25); f.fillRect(x, y - h, w, h + 2);
+      f.fillStyle = shaded(PAS.wall, 0.8); f.fillRect(sx < 0 ? x + w * 0.6 : x, y - h, w * 0.4, h + 2);
+      fill(f, P(ctx, [[x - 1, y - h], [x + w / 2, y - h - (i === 4 ? 6 : 3)], [x + w + 1, y - h]]), Restyle.mix(PAS.tile, PAS.haze, 0.3));
+    }
     for (let i = 0; i < 26; i++) { const x = U * (0.36 + 0.56 * rnd()); bush(x, hz - 2 - 0.55 * mid(x) * rnd() ** 2, 8 + 22 * rnd(), 4 + 4 * rnd(), 0.8); }
     // the river, pale as the sky, deeper in places and bright in others
-    const wat = f.createLinearGradient(0, hz, 0, 1080);
+    const wat = out.createLinearGradient(0, hz, 0, 1080);
     wat.addColorStop(0, PAS.waterFar); wat.addColorStop(0.3, PAS.water); wat.addColorStop(1, PAS.waterDeep);
-    f.fillStyle = wat; f.fillRect(0, hz, U, 1080 - hz);
-    for (let i = 0; i < 16; i++) soft(f, U * rnd(), hz + 50 + 420 * rnd(), 120 + 280 * rnd(), 8 + 18 * rnd(), pick(['140,178,180', '228,238,232', '164,196,192']), 0.5);
-    // sandbars across the shallows, each ragged at the edge, wet and dark along its foot, with stones and scrub on it
+    out.fillStyle = wat; out.fillRect(0, hz, U, 1080 - hz);
+    for (let i = 0; i < 16; i++) soft(out, U * rnd(), hz + 50 + 420 * rnd(), 120 + 280 * rnd(), 8 + 18 * rnd(), pick(['140,178,180', '228,238,232', '164,196,192']), 0.5);
+    // sandbars across the shallows, each ragged at the edge, wet and dark along its foot, rippled, with stones and
+    // scrub on it and pale shallows under it
     for (let i = 0; i < 6; i++) {
       const y = hz + 12 + i * i * 7 + 8 * rnd(), h = 6 + i * 4.4, w = U * (0.22 + 0.36 * rnd()), x0 = U * (0.36 + 0.5 * rnd()) - w / 2;
       const edge = ragged([[x0, y], [x0 + w * 0.3, y - h * 0.5], [x0 + w * 0.7, y - h * 0.4], [x0 + w, y], [x0 + w * 0.6, y + h * 0.6], [x0 + w * 0.25, y + h * 0.5], [x0, y]], 0.1, rnd, 3), bar = P(ctx, edge);
-      soft(f, x0 + w / 2, y + h * 1.5, w * 0.5, h * 1.2, '214,204,160', 0.5);
+      soft(out, x0 + w / 2, y + h * 1.5, w * 0.5, h * 1.2, '214,204,160', 0.5);
       f.save(); f.translate(0, h * 0.25); fill(f, bar, Restyle.mix(PAS.sand, PAS.sandDark, 0.6)); f.restore();
       const gr = f.createLinearGradient(0, y - h, 0, y + h);
       gr.addColorStop(0, PAS.sandPale); gr.addColorStop(1, PAS.sand);
       fill(f, bar, gr);
       f.save(); f.clip(bar);
       for (let j = 0; j < 5; j++) soft(f, x0 + w * rnd(), y + h * (rnd() - 0.5), 20 + w * 0.12 * rnd(), 2 + h * 0.4 * rnd(), pick(['196,170,110', '236,226,188', '170,156,104']), 0.7);
+      ripples(3 + 2 * i, x0, y - h * 0.5, w, h);
       // the end of the bar away from the light lies in shade
       soft(f, x0 + w * (sx < 0 ? 0.86 : 0.14), y + h * 0.2, w * 0.3, h * 1.3, '120,100,62', 0.6 - 0.07 * (5 - i));
       f.restore();
       for (let j = 0; j < 3 + i; j++) stone(x0 + w * (0.1 + 0.8 * rnd()), y + h * 0.3 * (rnd() - 0.5), 1.5 + 0.6 * i * rnd(), 1 + 0.3 * i * rnd(), rnd() < 0.5 ? PAS.sandDark : PAS.rock, 0.7 - 0.12 * i);
       if (rnd() < 0.7) bush(x0 + w * (0.2 + 0.6 * rnd()), y - h * 0.5, 8 + 3 * i + 10 * rnd(), 3 + i, 0.8 - 0.1 * i);
     }
-    // light lying in streaks on the still water
-    for (let i = 0; i < 46; i++) {
-      const x = fx + 120 + (U * 0.56 - 120) * rnd(), y = hz + 150 + (1080 - hz - 160) * rnd();
-      f.strokeStyle = `rgba(238,246,238,${0.2 + 0.35 * rnd()})`; f.lineWidth = 1 + 2 * rnd();
-      f.beginPath(); f.moveTo(x, y); f.lineTo(x + 30 + 130 * rnd(), y + 2 * (rnd() - 0.5)); f.stroke();
-    }
-    // each bank throws a dark reflection far down the water under it, soft at its edge
-    const reflect = path => { misty(f, ctx, 40, () => { f.translate(0, 80); f.fillStyle = 'rgba(22,42,40,0.6)'; f.fill(path); }); misty(f, ctx, 16, () => { f.translate(0, 30); f.fillStyle = 'rgba(18,36,34,0.8)'; f.fill(path); }); };
+    // the water lies deep and dark under each bank
+    const deep = path => misty(out, ctx, 30, () => { out.translate(0, 46); out.fillStyle = 'rgba(20,40,38,0.5)'; out.fill(path); });
     // a bank of grass as a form: lit along its brow, turning into shade as it falls to the water at each of its feet,
     // given with how deep the shade lies there, and darkest in the near corners of the picture
     const model = (path, brow, feet) => {
@@ -1077,18 +1333,22 @@ void main() {
       misty(f, ctx, 46, () => {
         f.lineJoin = 'round';
         f.strokeStyle = 'rgba(206,214,140,0.85)'; f.lineWidth = 230; f.stroke(P(ctx, brow, false));
-        for (const [foot, deep] of feet) { f.strokeStyle = `rgba(26,46,38,${deep})`; f.lineWidth = 230; f.stroke(P(ctx, foot, false)); }
+        for (const [foot, depth] of feet) { f.strokeStyle = `rgba(26,46,38,${depth})`; f.lineWidth = 230; f.stroke(P(ctx, foot, false)); }
       });
       const dusk = f.createLinearGradient(0, fl - 60, 0, 1080);
       dusk.addColorStop(0, 'rgba(10,20,18,0)'); dusk.addColorStop(1, 'rgba(10,20,18,0.8)');
       f.fillStyle = dusk; f.fillRect(0, fl - 60, U, 1080);
       f.restore();
     };
-    // bare earth and worn grass lying faintly over a bank, and tufts standing in it
+    // bare earth and worn grass lying faintly over a bank, and tufts of grass standing in it, smaller further off
     const turf = (path, x0, x1, y0, y1, n) => {
-      f.save(); f.clip(path);
+      f.save(); f.clip(path); f.lineCap = 'round';
       for (let i = 0; i < n; i++) soft(f, x0 + (x1 - x0) * rnd(), y0 + (y1 - y0) * rnd(), 50 + 170 * rnd(), 12 + 34 * rnd(), pick(['196,204,150', '186,172,108', '120,150,100']), 0.15 + 0.2 * rnd(), 0.15 + 0.3 * rnd());
-      for (let i = 0; i < n * 3; i++) { const x = x0 + (x1 - x0) * rnd(), y = y0 + (y1 - y0) * rnd(), s = 0.6 + (y - hz) / 400; soft(f, x, y, 7 * s, 10 * s, rnd() < 0.5 ? '104,134,98' : '176,190,130', 0.4, 0.3 * (rnd() - 0.5)); }
+      for (let i = 0; i < n * 14; i++) {
+        const x = x0 + (x1 - x0) * rnd(), y = y0 + (y1 - y0) * rnd(), s = Math.max(0.35, 0.5 + (y - hz) / 320);
+        f.strokeStyle = rnd() < 0.55 ? 'rgba(58,90,60,0.45)' : 'rgba(194,204,130,0.5)'; f.lineWidth = 0.8 * s;
+        for (let k = -1; k <= 1; k++) { f.beginPath(); f.moveTo(x + k * 1.2 * s, y); f.lineTo(x + (k * 2.6 - sx) * s, y - (3 + 4 * rnd()) * s); f.stroke(); }
+      }
       f.restore();
     };
     // a shore worn bare: sand lying in patches along it about wide across, and a wet edge at the water
@@ -1098,98 +1358,82 @@ void main() {
       f.strokeStyle = 'rgba(150,130,84,0.7)'; f.lineWidth = 5; f.stroke(P(ctx, line, false));
       f.restore();
     };
-    // the far bank: a grassy slope climbing out of the frame, bushes thick down its crest and trees at the edge
+    // the far bank: a grassy slope climbing out of the frame, bushes thick down its crest, rocks at its foot and
+    // trees at the edge
     const crest = ragged([[U + 20, hz - 150], [U * 0.93, hz - 60], [U * 0.84, hz + 30], [U * 0.74, hz + 110], [U * 0.66, hz + 150]], 0.1, rnd, 2);
     const foot = ragged([[U * 0.66, hz + 150], [U * 0.7, hz + 200], [U * 0.84, fl - 10], [U * 0.9, 1100]], 0.14, rnd, 3);
     const rb = P(ctx, [...crest, ...foot, [U + 20, 1100]]);
-    reflect(rb);
+    deep(rb);
     fill(f, rb, PAS.grass);
     model(rb, crest, [[foot, 0.8]]);
     turf(rb, U * 0.66, U, hz, 1080, 10);
     strand(rb, foot, 60);
+    for (let i = 0; i < 5; i++) { const [x, y] = foot[5 + Math.floor(rnd() * 14)], w = 18 + 30 * rnd(); rock(x + 24 + 50 * rnd(), y - 2 - 18 * rnd(), w, w * 0.5, rnd() < 0.6 ? -1 : 1); }
     for (let i = 0; i < 22; i++) {
       const u = i / 21, [x, y] = crest[Math.round(u * (crest.length - 1))];
       bush(x - 6 + 30 * (rnd() - 0.5), y + 4 + 10 * rnd(), (70 - 46 * u) * (0.6 + 0.6 * rnd()), (48 - 32 * u) * (0.6 + 0.6 * rnd()));
     }
     for (const [x, y, r] of [[U * 0.985, hz - 300, 120], [U * 0.955, hz - 210, 100], [U * 1.0, hz - 170, 110]]) clump(f, rnd, x, y, r, r * 0.62, sx, PAS.green);
-    // boulders in the shallows, each turning from light on its top toward the light to shade on its far side, with
-    // a plane or two cut in it, a dark foot and a reflection
-    const boulder = (x, y, w, h) => {
-      const X = u => x - sx * u * w, j = () => 1 + 0.24 * (rnd() - 0.5), rock = pts => P(ctx, ragged([...pts, pts[0]], 0.12, rnd, 2));
-      const body = rock([[X(-0.5), y + 3], [X(-0.47 * j()), y - h * 0.55 * j()], [X(-0.2), y - h * j()], [X(0.22 * j()), y - h * 0.9], [X(0.46), y - h * 0.45 * j()], [X(0.5), y + 3]]);
-      misty(f, ctx, 8, () => { f.fillStyle = 'rgba(16,28,28,0.85)'; f.beginPath(); f.ellipse(x, y + h * 0.26, w * 0.58, h * 0.34, 0, 0, TAU); f.fill(); });
-      const gr = f.createRadialGradient(X(-0.24), y - h * 0.9, w * 0.04, X(-0.1), y - h * 0.5, w * 0.8);
-      gr.addColorStop(0, PAS.rockLit); gr.addColorStop(0.3, PAS.rock); gr.addColorStop(0.85, PAS.rockDark);
-      fill(f, body, gr);
-      f.save(); f.clip(body);
-      misty(f, ctx, Math.max(1, w * 0.012), () => {
-        fill(f, rock([[X(-0.42), y - h * 0.5], [X(-0.2), y - h * 0.96], [X(0.06), y - h * 0.86], [X(0.0), y - h * 0.6 * j()], [X(-0.2), y - h * 0.46]]), 'rgba(214,216,202,0.55)');
-        fill(f, rock([[X(0.1 * j()), y - h * 0.86], [X(0.3), y - h * 0.9], [X(0.6), y - h * 0.4], [X(0.6), y + 6], [X(0.0), y + 6], [X(0.16 * j()), y - h * 0.4]]), 'rgba(44,50,52,0.5)');
-        f.fillStyle = 'rgba(36,44,44,0.6)'; f.fillRect(x - w, y - h * 0.12, w * 2, h * 0.3);
-      });
-      for (let i = 0; i < 4; i++) soft(f, X(0.5 * (rnd() - 0.5)), y - h * (0.2 + 0.5 * rnd()), w * 0.14, h * 0.12, pick(['104,112,100', '170,172,158', '70,78,76']), 0.4);
-      fill(f, rock([[X(-0.36), y - h * 0.62], [X(-0.2), y - h * 0.93], [X(0.02), y - h * 0.86], [X(-0.06), y - h * 0.66]]), 'rgba(222,224,210,0.6)');
-      f.strokeStyle = 'rgba(40,46,48,0.55)'; f.lineWidth = Math.max(1, w * 0.01);
-      f.beginPath(); f.moveTo(X(0.03), y - h * 0.86); f.lineTo(X(0.1 * j()), y - h * 0.5); f.lineTo(X(0.02), y - h * 0.16); f.stroke();
-      f.restore();
-      f.strokeStyle = 'rgba(236,244,236,0.5)'; f.lineWidth = 2; f.beginPath(); f.moveTo(X(-0.52), y + 5); f.lineTo(X(0.2), y + 6); f.stroke();
-    };
-    const bxr = U * 0.67, byr = fl + 112;
-    for (let i = 0, n = 5 + Math.floor(rnd() * 4); i < n; i++) boulder(bxr + 60 + 260 * rnd(), byr - 30 + 50 * rnd(), 24 + 60 * rnd(), 12 + 26 * rnd());
-    boulder(bxr, byr + 10, 180 + 40 * rnd(), 78 + 16 * rnd());
+    // a ledge of rock broken into slabs in the shallows under the far bank, the largest nearest us, and loose stones
+    const bxr = U * 0.67, byr = fl + 122;
+    for (let i = 0, n = 3 + Math.floor(rnd() * 2), x = bxr + 104; i < n; i++) {
+      const w = 96 - i * 14 + 36 * rnd();
+      rock(x + w / 2, byr - 4 - 10 * rnd() - i * 3, w, w * (0.4 + 0.3 * rnd()), rnd() < 0.6 ? -1 : 1);
+      x += w * (0.62 + 0.3 * rnd());
+    }
+    rock(bxr, byr + 8, 190 + 40 * rnd(), 92 + 20 * rnd(), -1);
+    for (let i = 0; i < 6; i++) { const w = 14 + 22 * rnd(); rock(bxr - 60 + 420 * rnd(), byr + 16 + 22 * rnd(), w, w * (0.45 + 0.25 * rnd()), rnd() < 0.5 ? -1 : 1); }
     // the near bank: the fortress hill falling to a sandy shore, and a spit run out under the figure, or stopping
     // short of one who wades
     const sp = fx - (o.wade ? 300 : 0);
     const shore = ragged([[U * 0.455, hz + 62], [U * 0.43, hz + 120], [sp - 70, fl - 78], [sp + 150, fl - 46], [sp + 235, fl + 6], [sp + 170, fl + 74], [sp - 60, fl + 118], [sp - 330, 1100]], 0.1, rnd, 3);
-    const brow = ragged([[-20, hz - 150], [U * 0.1, hz - 168], [U * 0.2, hz - 120], [U * 0.3, hz - 40], [U * 0.4, hz + 30], [U * 0.455, hz + 62]], 0.05, rnd, 2);
-    const lb = P(ctx, [...brow, ...shore, [-20, 1100]]);
-    reflect(lb);
+    const hillTop = [[-20, hz - 150], [U * 0.1, hz - 168], [U * 0.2, hz - 120], [U * 0.3, hz - 40], [U * 0.4, hz + 30], [U * 0.455, hz + 62]];
+    // how high the hill's skyline stands at x
+    const ground = x => {
+      let i = 0;
+      while (i < hillTop.length - 2 && x > hillTop[i + 1][0]) i++;
+      const [ax, ay] = hillTop[i], [bx, by] = hillTop[i + 1];
+      return ay + (by - ay) * ctx.clamp((x - ax) / (bx - ax), 0, 1);
+    };
+    const brow = ragged(hillTop, 0.05, rnd, 2), lb = P(ctx, [...brow, ...shore, [-20, 1100]]);
+    // the fortress stands behind the brow of the hill, which hides its foot
+    const kx = U * (0.02 + 0.03 * rnd());
+    pasFort(f, ctx, rnd, sx, kx, ground);
+    deep(lb);
     fill(f, lb, PAS.grass);
     // the turf falls into the same shade as the far bank's, and the sand of the spit into less
     model(lb, brow, [[shore.slice(0, 18), 0.8], [shore.slice(17), 0.4]]);
     turf(lb, 0, U * 0.5, hz - 150, 1080, 18);
     strand(lb, shore, 120);
+    // its garden wall crosses the slope below it, and a path runs down from the gate to the shore
+    const gate = pasGarden(f, ctx, rnd, sx, kx - 14, kx + 456, x => ground(x) + 46);
     f.save(); f.clip(lb);
+    misty(f, ctx, 3, () => {
+      f.strokeStyle = 'rgba(210,194,140,0.6)'; f.lineWidth = 13; f.lineCap = 'round';
+      f.stroke(C(ctx, [gate, [gate[0] + 60, gate[1] + 64], [gate[0] + 10, gate[1] + 150], [sp - 150, fl - 120], [sp - 60, fl - 60]], false));
+    });
     oval(sp + 40, fl + 16, 250, 96, PAS.sand, 0.08);
     soft(f, sp - 20, fl - 10, 200, 46, '230,215,166', 0.9, 0.06);
     for (let i = 0; i < 12; i++) soft(f, sp + 40 + 420 * (rnd() - 0.6), fl + 16 + 150 * (rnd() - 0.5), 30 + 60 * rnd(), 5 + 12 * rnd(), pick(['196,170,110', '236,226,188', '170,156,104']), 0.6, 0.1);
-    // the side of the spit away from the light in shade, and stones on the sand
+    // the side of the spit away from the light in shade, ripples and stones on the sand, and a stick of driftwood
     soft(f, sp + 40 - sx * 150, fl + 44, 170, 60, '120,100,62', 0.55, 0.1);
+    ripples(22, sp - 200, fl - 50, 420, 140);
     for (let i = 0; i < 26; i++) { const a = rnd() * TAU, q = Math.sqrt(rnd()); stone(sp + 40 + Math.cos(a) * 240 * q, fl + 30 + Math.sin(a) * 80 * q, 3 + 8 * rnd() ** 2, 2 + 3 * rnd(), rnd() < 0.5 ? PAS.rock : PAS.sandDark); }
+    const wd = [sp - 190 - 50 * rnd(), fl + 46];
+    f.lineCap = 'round'; f.strokeStyle = PAS.trunk; f.lineWidth = 3.4;
+    f.beginPath(); f.moveTo(...wd); f.lineTo(wd[0] + 48, wd[1] - 7); f.moveTo(wd[0] + 26, wd[1] - 4); f.lineTo(wd[0] + 38, wd[1] - 14); f.stroke();
+    f.strokeStyle = PAS.bark; f.lineWidth = 1; f.beginPath(); f.moveTo(wd[0], wd[1] - 1.2); f.lineTo(wd[0] + 48, wd[1] - 8.2); f.stroke();
     f.restore();
-    for (let i = 0; i < 7; i++) { const [x, y] = shore[Math.floor(rnd() * shore.length)]; bush(x - 90 - 60 * rnd(), y - 6 - 30 * rnd(), 14 + 24 * rnd(), 6 + 7 * rnd(), 0.35); }
-    // the fortress: round towers under cone roofs, a keep between them, and a curtain wall running down the hill,
-    // every wall with its side in shade and the shadow it throws
-    const kx = U * (0.035 + 0.05 * rnd()), ky = hz - 150;
-    const FAR = 0.35, dim = 'rgba(30,40,40,0.42)';
-    cast(kx + 200 - sx * 150, ky + 26, 300, 34, FAR);
-    const tower = (x, w, h) => {
-      const gr = f.createLinearGradient(x, 0, x + w, 0), shade = shaded(PAS.wall, FAR);
-      gr.addColorStop(sx < 0 ? 0 : 1, PAS.wall); gr.addColorStop(sx < 0 ? 0.35 : 0.65, PAS.wall); gr.addColorStop(sx < 0 ? 0.8 : 0.2, shade); gr.addColorStop(sx < 0 ? 1 : 0, shade);
-      f.fillStyle = gr; f.fillRect(x, ky - h, w, h + 14);
-      const top = ky - h - Math.min(w * 0.42, 26), cx = x + w / 2;
-      fill(f, P(ctx, [[x - w * 0.14, ky - h], [cx, top], [x + w * 1.14, ky - h]]), PAS.roof);
-      fill(f, P(ctx, [[cx, top], [cx - sx * w * 0.64, ky - h], [cx - sx * w * 0.1, ky - h]]), shaded(PAS.roof, FAR));
-      // the eaves throw a line of shadow on the wall
-      f.fillStyle = dim; f.fillRect(x, ky - h, w, 5);
-      f.fillStyle = shaded(PAS.brick, FAR); for (let i = 0; i < Math.round(w / 30); i++) f.fillRect(x + w * 0.2 + i * 28, ky - h * 0.62, 4, 11);
-    };
-    tower(kx + 44, 124, 44); tower(kx, 46, 78); tower(kx + 160, 40, 66); tower(kx + 214, 52, 40);
-    // a taller tower throws its shadow on the wall beside it, away from the light
-    f.fillStyle = dim;
-    if (sx < 0) { f.fillRect(kx + 46, ky - 39, 26, 53); f.fillRect(kx + 214, ky - 35, 14, 49); } else f.fillRect(kx + 134, ky - 39, 26, 53);
-    // the curtain wall: light along its top, shade down its face and on the far side of each pier
-    const wall = f.createLinearGradient(0, ky - 10, 0, ky + 20);
-    wall.addColorStop(0, PAS.brick); wall.addColorStop(1, shaded(PAS.brick, FAR));
-    f.fillStyle = wall; f.fillRect(kx + 90, ky - 4, 300, 24);
-    for (let x = kx + 96; x < kx + 388; x += 16) { f.fillStyle = PAS.brick; f.fillRect(x, ky - 10, 9, 8); f.fillStyle = dim; f.fillRect(sx < 0 ? x + 6 : x, ky - 10, 3, 8); }
-    for (const x of [kx + 200, kx + 300, kx + 384]) {
-      f.fillStyle = PAS.brick; f.fillRect(x, ky - 18, 15, 38);
-      f.fillStyle = sunlit(PAS.brick); f.fillRect(sx < 0 ? x : x + 11, ky - 18, 4, 38);
-      f.fillStyle = dim; f.fillRect(sx < 0 ? x + 10 : x, ky - 18, 5, 38); f.fillRect(sx < 0 ? x + 15 : x - 10, ky - 4, 10, 24);
+    for (let i = 0; i < 4; i++) { const [x, y] = shore[4 + Math.floor(rnd() * 12)], w = 16 + 26 * rnd(); rock(x - 30 - 50 * rnd(), y - 8 - 18 * rnd(), w, w * 0.5, rnd() < 0.6 ? -1 : 1); }
+    for (let i = 0; i < 7; i++) { const [x, y] = shore[rnd() < 0.5 ? Math.floor(rnd() * 14) : 44 + Math.floor(rnd() * 12)]; bush(x - 90 - 60 * rnd(), y - 6 - 30 * rnd(), 14 + 24 * rnd(), 6 + 7 * rnd(), 0.35); }
+    // bushes along the brow before the fortress, and small trees standing in front of it
+    for (let i = 0; i < 6; i++) { const x = kx - 20 + 470 * rnd(); bush(x, ground(x) + 14 + 14 * rnd(), 22 + 30 * rnd(), 10 + 12 * rnd()); }
+    for (const [dx, r] of [[124, 38], [300, 30], [-26, 42], [452, 44]]) {
+      const x = kx + dx, y = ground(x) - r * 0.35;
+      cast(x, ground(x) + 14, r * 1.3, r * 0.3, 0.2);
+      f.strokeStyle = PAS.trunk; f.lineWidth = 3.5; f.beginPath(); f.moveTo(x, ground(x) + 14); f.lineTo(x + 2, y); f.stroke();
+      clump(f, rnd, x, y, r, r * 0.7, sx, PAS.green);
     }
-    for (let i = 0; i < 10; i++) bush(kx - 30 + 440 * rnd(), ky + 30 + 22 * rnd(), 30 + 50 * rnd(), 14 + 16 * rnd());
-    for (const [x, y, r] of [[kx + 300, ky - 26, 44], [U * 0.22, hz - 60, 60], [kx - 20, ky - 10, 50]]) { cast(x, y + r * 0.7, r * 1.3, r * 0.3, 0.2); clump(f, rnd, x, y, r, r * 0.7, sx, PAS.green); }
     // the tree, bushes in its shade, and dark growth in the near corner
     const tx = U * (0.3 + 0.07 * rnd()), tb = hz + 76;
     cast(tx - sx * 20, tb + 16, 340, 40);
@@ -1197,6 +1441,21 @@ void main() {
     tallTree(f, rnd, tx, tb, tb - 110 - 40 * rnd(), sx);
     for (const [x, y, rx, ry] of [[U * 0.045, fl + 20, 150, 100], [U * 0.15, fl + 150, 130, 60], [U * 0.02, fl - 90, 90, 50]]) { bush(x, y, rx, ry); clump(f, rnd, x, y - ry * 0.4, rx * 0.8, ry * 0.6, sx, PAS.green); }
     f.restore();
+    // the river mirrors the land, strokes of the brush and streaks of light lie along it, and the land goes on over it
+    pasMirror(out, f, ctx, hz);
+    out.lineCap = 'round';
+    for (let i = 0; i < 90; i++) {
+      const x = U * rnd(), y = hz + 20 + (1060 - hz) * rnd() ** 0.8, l = (30 + 150 * rnd()) * (0.4 + (y - hz) / 440);
+      out.strokeStyle = rnd() < 0.6 ? `rgba(236,246,240,${0.1 + 0.2 * rnd()})` : `rgba(70,110,110,${0.08 + 0.12 * rnd()})`; out.lineWidth = 0.8 + 1.6 * rnd();
+      out.beginPath(); out.moveTo(x, y); out.lineTo(x + l, y + 1.5 * (rnd() - 0.5)); out.stroke();
+    }
+    for (let i = 0; i < 46; i++) {
+      const x = fx + 120 + (U * 0.56 - 120) * rnd(), y = hz + 150 + (1080 - hz - 160) * rnd();
+      out.strokeStyle = `rgba(238,246,238,${0.2 + 0.35 * rnd()})`; out.lineWidth = 1 + 2 * rnd();
+      out.beginPath(); out.moveTo(x, y); out.lineTo(x + 30 + 130 * rnd(), y + 2 * (rnd() - 0.5)); out.stroke();
+    }
+    out.save(); out.setTransform(1, 0, 0, 1, 0, 0); out.drawImage(LAND.c, 0, 0); out.restore();
+    out.restore();
   }
   const pasScenes = new Map();
   // the gilt frame: a broad band carved with a running scroll of acanthus, a plain cove and a beaded inner edge.
@@ -1279,9 +1538,9 @@ void main() {
     uniforms: (o, t, ctx) => ({ hr1: 46 * ctx.S, hr2: 14 * ctx.S, hr3: 26 * ctx.S, hz: o.own ? PAS_HZ * ctx.S : o.horizon || 720 * ctx.S, haze: o.own ? 0.15 : 0.22 }),
     paint: { line: 0, shade: 0.22, dark: '#26302a' },
     box: pasBox,
-    // The style's own river scene, from pasScene. It is still, so it is painted once for each seed and place, and
-    // kept. wade true ends the sandy spit short of the figure, who stands in the shallows, and mirror true or false
-    // sets which way round the scene lies.
+    // The style's own river scene, from pasScene, with the land mirrored in the water. It is still, so it is painted
+    // once for each seed and place, and kept. wade true ends the sandy spit short of the figure, who stands in the
+    // shallows, and mirror true or false sets which way round the scene lies.
     backdrop(f, t, o, ctx) {
       const key = [ctx.W, ctx.H, o.seed, o.floor, o.focus, o.wade, o.mirror].join('|');
       if (!pasScenes.has(key)) {

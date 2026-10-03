@@ -1200,27 +1200,31 @@ void main() {
         const d = y - shore, far = shore <= base + 2 * S, bank = !far && shore - run > 50 * S, ys = shore - (bank ? 2 : 1) * d, yh = 2 * base - y;
         const xs = Math.min(W - 1, Math.max(0, x + Math.round(Math.sin(y * 0.5 / S + x * 0.02 / S) * Math.min(1.6, 0.3 + d * 0.012) * S)));
         let j = shore >= 0 && ys >= run ? (ys * W + xs) * 4 : -1, a = far ? 0.6 : 0.92 - 0.24 * Math.min(1, d / (320 * S));
-        // a bank shows what stands up off it, and a thing in the water shows only what rises straight from the water
-        if (!solid(j) || !(far || (bank ? tall[ys] >= LOW : tall[ys] > 0 && foot[ys] > shore))) { j = !bank && yh >= 0 ? (yh * W + xs) * 4 : -1; a = 0.6; }
+        // A bank shows only what stands taller than most of the ground between it and the shore, so a bush back on
+        // the sand is not seen. A thing in the water shows its leaves, and whatever rises straight from the water.
+        const green = solid(j) && L[j + 1] > L[j] + 4 && L[j + 1] > L[j + 2] + 4;
+        const seen = far || (bank ? tall[ys] >= LOW && tall[ys] > 0.7 * (shore - foot[ys]) : green || (tall[ys] > 0 && foot[ys] > shore));
+        if (!solid(j) || !seen) { j = !bank && yh >= 0 ? (yh * W + xs) * 4 : -1; a = 0.6; }
         // the sky first, and the land over it
         const k = (Math.max(0, 2 * top - y) * W + xs) * 4;
         let r = K[k] * 0.95, g = K[k + 1] * 0.96, bl = K[k + 2] * 0.96;
         // the water is dark in a line along the shore
         const edge = shore >= 0 ? 0.55 + 0.45 * Math.min(1, d / (3 * S)) : 1;
         // leaves and grass are mirrored soft, with the banks, and only stone, walls and the far hills stay sharp
-        const leafy = solid(j) && !far && L[j + 1] > L[j] + 4 && L[j + 1] > L[j + 2] + 4;
+        const leafy = solid(j) && !far && L[j + 1] > L[j] + 4 && L[j + 1] > L[j + 2] + 4 && shore > base + 2 * S;
         if (solid(j) && (bank || leafy)) { E[i] = L[j] * 0.48 * edge; E[i + 1] = L[j + 1] * 0.53 * edge; E[i + 2] = L[j + 2] * 0.53 * edge; E[i + 3] = 255 * a * (bank ? Math.min(1, (shore - run - 50 * S) / (110 * S)) : 1); }
         else if (solid(j)) { r += (L[j] * 0.6 - r) * a; g += (L[j + 1] * 0.66 - g) * a; bl += (L[j + 2] * 0.66 - bl) * a; }
         D[i] = r * edge; D[i + 1] = g * edge; D[i + 2] = bl * edge; D[i + 3] = 255;
       }
     }
     R.g.putImageData(img, 0, 0); B.g.putImageData(bimg, 0, 0); M.g.putImageData(mask, 0, 0);
-    // the bank's mirror is drawn narrow and stretched back out, which smooths it along the water alone
-    const N = ctx.env.makeCanvas(Math.ceil(W / 5), H);
+    // the soft mirror is drawn narrow and stretched back out, which smooths it along the water, so a ragged shore
+    // leaves no comb of bars in it
+    const N = ctx.env.makeCanvas(Math.ceil(W / 20), H);
     N.getContext('2d').drawImage(B.c, 0, 0, N.width, H);
     out.save(); out.setTransform(1, 0, 0, 1, 0, 0);
     out.filter = `blur(${(0.6 * S).toFixed(1)}px)`; out.drawImage(R.c, 0, 0);
-    out.filter = 'none'; out.drawImage(N, 0, 0, W, H);
+    out.filter = `blur(${(2 * S).toFixed(1)}px)`; out.drawImage(N, 0, 0, W, H);
     out.restore();
     return M.c;
   }

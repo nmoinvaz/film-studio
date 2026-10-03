@@ -60,7 +60,7 @@ const TurnStudy = { create(env) {
   // one figure of turn sc at time t, at x
   function figureAt(Ly, sc, t, x, i) {
     const Y = Turn.at(sc.turn, t);
-    const out = TN.figure(Ly, { ...sc.fig, at: [x, 0], yaw: Y, idBase: 20 + i * 18 });
+    const out = TN.figure(Ly, { ...sc.fig, at: [x, 0], yaw: Y, idBase: 20 + i * 22 });
     return { Y, out };
   }
   // the dial from above: which way the head, shoulders and hips face, and where the feet are

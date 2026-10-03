@@ -105,9 +105,9 @@ ffmpeg -i film/song/edit/song.wav -c:a aac -b:a 256k film/song/song.mp4
   subject is fully in frame, at least a fifth of the frame tall, standing or running, with no cut for the whole
   event. A tracking camera moves fast while the subject holds still on screen, so find cuts by the box jumping.
 - Snap event times to the nearest eighth note, and the staggered parts of one event to sixteenths.
-- When `band.json`'s kick or clap onsets come out sparse, fold the drum stem's onset strength over the bar in 32 steps
-  to see which steps carry the hits. A club mix's claps sat on the off-beats after 1 and 3, and the action moved onto
-  them where they came in.
+- When `band.json`'s kick or clap onsets come out sparse, add `--fold 9-19 --mix film/song/edit/song.wav` to the
+  `band.py` command. It prints which 32nds of the bar carry each part's hits over those bars. A club mix's claps sat
+  on the off-beats after 1 and 3, and the action moved onto them where they came in.
 - Open every film with its credit, drawn by `Title.draw` from `js/title.js` on the finished frame: the song's title and
   artist written on in thin type, and the maker's handle and the model's name in the opposite corner, all gone by
   about 9 s. Keep them in a small `song.json` text global (`title`, `artist`, `handle`, `model`). napi-rs canvas only

@@ -17,6 +17,8 @@ film-studio/
 │   ├── limbs.js         drawn figures: arms solved in 3D, jointed arm outlines, hand points, aiming at mouths
 │   ├── hands.js         drawn figures: slender hands posed relaxed, open, point, fist, hold or pinch
 │   ├── face2d.js        drawn figures: heads modelled in the round, so the features keep their anatomy as they turn
+│   ├── figure2d.js      lit 2D figures for Paint.flat: people in profile lit as solids, wrists settled and scanned
+│   ├── hand2d.js        lit 2D figures: a hand modelled in the round and drawn flat, posed by its joint angles
 │   ├── people.js        drawn figures: jointed charcoal figures in profile, posed by joint angles or hand targets
 │   ├── body3d.js        drawn figures: People's skeleton built in the round and drawn from any side, clothes and all
 │   ├── walk.js          drawn figures: walks and runs on planted feet, routes with starts, stops, turns and stairs
@@ -196,6 +198,14 @@ These are for canvas-drawn films with painted figures rather than pixel sprites.
 For flat figures lit as solids (see `Paint.flat`). The head is a small model in the round: level slices with the brow ridge, nose, cheekbones, lips and chin raised on its front, and the features laid on that surface as curves. Turned and projected, the far eye narrows, the nose crosses the far cheek and the mouth foreshortens of its own accord.
 - **`Face2D.create(env)`** returns **`head(layers, look, face, { yaw, s, id, z, prop, neck, light })`** and **`hair(layers, look, 'short' | 'bun', { yaw, s, id, z, prop })`**. `yaw` is in degrees: 90 shows the right side facing +x, 45 is three-quarter, 0 faces the viewer. `layers` holds `{ alb, dat, loose, prims, headTo }` already placed in the head's frame (ear at the origin, x toward the face, centimetres). `head` returns where the eye, far eye, mouth, nose and chin are.
 - `face` takes `blink`, `wide`, `browUp`, `browDown`, `sad`, `smile`, `frown` and `open` from 0 to 1, and `lookDown` and `lookSide` from -1 to 1. **`PROPS`** holds a person's proportions (eye, lips, nose, ear, jaw, chin, brow, lashes and more), 1 for an average man.
+
+### figure2d.js and hand2d.js: lit 2D figures
+
+For films painted by `Paint.flat`. Figures stand in profile facing +x, in centimetres with y down, and paint their colours into an albedo layer, their ids into a data layer and their capsules and spheres into the solids Paint.flat lights. The worked example is the Focus film (`~/Source/pixel-films/focus/launch2d.js`), which loads `hand2d.js` before `figure2d.js`.
+
+- **`Figure2D.create(env, textures)`** returns **`placed(layers, look, pose, o, at)`**, which draws a figure at `at` (`x`, `y`, `flip`, and `sx` to squeeze it across) and returns where its eye, mouth, head, hands and arms landed. A pose takes `hip`, `lean`, `neck`, `head`, `legs`, `arms` and `face` (blink, smile, wide, `tired` for reddening eyes, and more). `o.hair` picks a style, such as `'fringe'`, `'pony'` or `'long'`.
+- **`reach(point, at, angle, grip)`** puts a hand's grip on a point in the world, and **`settle(look, pose, at)`** turns every such hand back within 0.6 rad of its forearm, so no wrist folds like a hinge. Arms posed by `grasp.js` and `typing.js` carry their elbow and are left alone. **`wristBends(look, pose, at)`** gives each wrist's bend in degrees, for a film's `probe` to scan every frame for crooked hands.
+- **`Hand2D.create(env)`** returns **`draw(layers, pose, { wrist, angle, roll, left, skin, z, id })`**, the hand's named poses (`flat`, `rest`, `open`, `fist`, `grip`, `pinch`, `point`, `pencil`) and **`mix(a, b, u)`** to blend two.
 
 ### people.js and body3d.js: the figures the movement modules pose
 The movement modules below give poses in these figures' terms, and these draw them in charcoal. Load `charcoal.js`, `people.js` and `body3d.js` in that order, before the modules. `examples/movement` shows every module drawn this way. A man who walks in, stops and waves is this much:

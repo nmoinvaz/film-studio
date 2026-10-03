@@ -553,6 +553,36 @@ py/audioreport.py score.flac --sections intro=0:4,drop=20:30 --json
 
 It reports integrated loudness (BS.1770 with gating), true peak, clipping, DC offset and stereo width. It also gives each section's level and tonal balance (sub, low, mid, high, air), lists silences, and runs a click check across the loop point, with warnings for anything out of range. Use it when nobody can listen yet.
 
+### Sound effects in the public domain
+Recordings beat the synth for anything that strikes something, such as a footstep, a landing or a blow. These packs are public domain (Creative Commons Zero), so they can go into a film or a published game with no credit owed. Each licence below was read from the pack's own page on 2026-10-03.
+
+| Pack | What is in it |
+|---|---|
+| [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds) | 130: footsteps on carpet, concrete, grass, snow and wood, and impacts on metal, plate, glass, wood and tin, soft impacts and punches |
+| [Kenney RPG Audio](https://kenney.nl/assets/rpg-audio) | 50: footsteps, weapons and other foley |
+| [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds) and [UI Audio](https://kenney.nl/assets/ui-audio) | 100 and 50: clicks, buttons and switches |
+| [Kenney Digital Audio](https://kenney.nl/assets/digital-audio) and [Sci-fi Sounds](https://kenney.nl/assets/sci-fi-sounds) | 60 and 70: lasers, engines and space |
+| [Kenney Casino Audio](https://kenney.nl/assets/casino-audio) | 50: cards, dice and chips |
+| [Kenney Music Jingles](https://kenney.nl/assets/music-jingles) | 85 short jingles |
+| [Kenney Voiceover Pack](https://kenney.nl/assets/voiceover-pack) and [Fighter](https://kenney.nl/assets/voiceover-pack-fighter) | 90 and 45 spoken lines |
+| [512 Sound Effects (8-bit style)](https://opengameart.org/content/512-sound-effects-8-bit-style) | retro game sounds of every kind |
+| [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) and [#2](https://opengameart.org/content/100-cc0-sfx-2) | 200 assorted recordings |
+| [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | things breaking, falling and being hit |
+| [37 hits/punches](https://opengameart.org/content/37-hitspunches) | blows |
+| [40 CC0 water / splash / slime SFX](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | water and splashes |
+| [25 CC0 bang / firework SFX](https://opengameart.org/content/25-cc0-bang-firework-sfx) | bangs and fireworks |
+| [80 CC0 creature SFX](https://opengameart.org/content/80-cc0-creature-sfx) | creatures |
+| [50 CC0 retro / synth SFX](https://opengameart.org/content/50-cc0-retro-synth-sfx) | synth blips and sweeps |
+| [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | assorted sounds for a role-playing game |
+| [Different steps on wood, stone, leaves, gravel and mud](https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud) | footsteps on five surfaces |
+| [Rain (loopable)](https://opengameart.org/content/rain-loopable) | four rain loops of 25 to 45 s |
+| [AMB Rain Loop 2](https://opengameart.org/content/amb-rain-loop-2), [rain and thunders](https://opengameart.org/content/rain-and-thunders), [Storm & Siren](https://opengameart.org/content/storm-siren) | rain and storm ambiences |
+| [CC0 Sounds Library](https://opengameart.org/content/cc0-sounds-library) | a collection that gathers more CC0 packs |
+
+- **Check each file where a site mixes licences.** OpenGameArt and Freesound hold public-domain sounds beside ones that need credit, and the licence is per file. Two that look alike but need credit (CC-BY 3.0) are OpenGameArt's "Footsteps on different surfaces" and "Rain and Thunder Loop".
+- **Keep the pack's licence file beside the sounds you take**, so where they came from stays on record.
+- **For a game page, convert to mono WAV**, which every browser's Web Audio decodes: `ffmpeg -i step.ogg -ac 1 -ar 44100 step.wav`.
+
 ## Pictures
 
 ### photo2pixel.py

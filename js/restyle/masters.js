@@ -762,7 +762,7 @@ void main() {
   // Whatever is marked in the light mask, as the style's own river is, is left clear: no leaves are laid on it, and
   // it is not softened or mottled as the sky is, so a reflection stays sharp.
   const PASTORAL = MLIB + BUMP + `
-uniform float hz, haze, own;
+uniform float hz, haze, own, crisp;
 const vec3 SUN = vec3(-.5, -.65, .57);
 // sprays of leaves are wider than they are tall, and what lies in shade turns dark and cool
 const vec2 SPRAY = vec2(1., 1.9);
@@ -851,7 +851,7 @@ void main() {
   // the hairs of the brush leave fine streaks, level in the sky, on water and on sand, and upright in grass
   float hairs = mix(noise(vec2(p.x * .03, p.y * .5) / k + 20.), noise(vec2(p.x * .45, p.y * .07) / k + 30.), grassy * smoothstep(.36, .6, luma(c0))) - .5;
   col *= 1. + .045 * hairs * soft * (1. - .5 * sk);
-  col = mix(col, mix(S(p), blur(p, 1.6 * k), .5) * (1. + .5 * lam) * (1. + .08 * (fbm(p * .04 / k + 9.) - .5) + .04 * hairs), sub);
+  col = mix(col, mix(S(p), blur(p, 1.6 * k), .5 * (1. - crisp)) * (1. + .5 * lam) * (1. + .08 * (fbm(p * .04 / k + 9.) - .5) + .04 * hairs), sub);
   col = grade(col);
   // distance pales toward the horizon
   float dy = (p.y - hz) / k;
@@ -1561,10 +1561,11 @@ void main() {
   }
   Restyle.add({
     name: 'pastoral', title: 'Pastoral river landscape', family: 'masters',
-    // frame false leaves off the gilt frame and the wall, and fills the screen with the painting
-    defaults: { frame: true },
+    // frame false leaves off the gilt frame and the wall, and fills the screen with the painting. crisp, from 0 to 1,
+    // keeps the subject as sharply as it was drawn, for figures painted with detail of their own.
+    defaults: { frame: true, crisp: 0 },
     post: [HEIGHT, PASTORAL],
-    uniforms: (o, t, ctx) => ({ hr1: 46 * ctx.S, hr2: 14 * ctx.S, hr3: 26 * ctx.S, hz: o.own ? PAS_HZ * ctx.S : o.horizon || 720 * ctx.S, haze: o.own ? 0.15 : 0.22 }),
+    uniforms: (o, t, ctx) => ({ hr1: 46 * ctx.S, hr2: 14 * ctx.S, hr3: 26 * ctx.S, hz: o.own ? PAS_HZ * ctx.S : o.horizon || 720 * ctx.S, haze: o.own ? 0.15 : 0.22, crisp: o.crisp || 0 }),
     paint: { line: 0, shade: 0.22, dark: '#26302a' },
     box: pasBox,
     // The style's own river scene, from pasScene, with the land mirrored in the water. It is still, so it is painted

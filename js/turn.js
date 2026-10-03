@@ -809,6 +809,14 @@
       const clipped = (path, rule, fn) => { for (const c of ctxs) { c.save(); c.clip(path, rule); } try { fn(); } finally { for (const c of ctxs) c.restore(); } };
       const byDepth = (a, b) => a.depth - b.depth;
       for (const p of parts.filter(p => p.place === 'back').sort(byDepth)) { p.draw(Ly); p.prims(); }
+      // leaning forward we see down into the collar: the inside of the shirt's back, in shadow behind the neck
+      if (G.lean > 0.1) {
+        const ring = new P2();
+        G.collar.slice(0, 48).forEach((q, i) => { const a = pic(q); i ? ring.lineTo(a[0], a[1]) : ring.moveTo(a[0], a[1]); });
+        ring.closePath();
+        fill(Ly, ring, cotton, idOf('shirt'), { loose: 0.5 });
+        Ly.alb.save(); Ly.alb.fillStyle = 'rgba(20,10,10,0.5)'; Ly.alb.fill(ring); Ly.alb.restore();
+      }
       // the head and hair, the head's frame put at the ear and nodding with the lean
       const ear = G.ear, eP = pic(ear), hs = B.head * sc, hy = Y.head, pitch = (G.lean + (o.nod || 0)) * Math.sin(hy * DEG);
       const J = [-1.2 * Math.sin(hy * DEG) * hs, 10 * hs], cP = Math.cos(pitch), sP = Math.sin(pitch);
@@ -838,7 +846,14 @@
       for (let j = -12; j <= 12; j++) frontArc.push(pic(cm[(iMax + j + 48) % 48]));
       const neckHole = new P2();
       neckHole.rect(-1e5, -1e5, 2e5, 2e5);
-      neckHole.moveTo(frontArc[0][0], -1e5); frontArc.forEach(p => neckHole.lineTo(p[0], p[1])); neckHole.lineTo(frontArc[frontArc.length - 1][0], -1e5); neckHole.closePath();
+      if (G.lean > 0.1) {
+        // Leaning forward, the back of the shirt rises behind the collar. The hole closes down from everything above
+        // the collar's near half to the collar's own opening, or the neck would stand in a gap cut out of the back.
+        const lift = 40 * (1 - smooth(clamp((G.lean - 0.1) / 0.35)));
+        frontArc.forEach((p, i) => (i ? neckHole.lineTo(p[0], p[1]) : neckHole.moveTo(p[0], p[1])));
+        for (let j = 13; j <= 35; j++) { const q = pic(cm[(iMax + j) % 48]); neckHole.lineTo(q[0], q[1] - lift * sc); }
+        neckHole.closePath();
+      } else { neckHole.moveTo(frontArc[0][0], -1e5); frontArc.forEach(p => neckHole.lineTo(p[0], p[1])); neckHole.lineTo(frontArc[frontArc.length - 1][0], -1e5); neckHole.closePath(); }
       const shid = idOf('shirt');
       clipped(neckHole, 'evenodd', () => fill(Ly, shirt, cotton, shid, { loose: clothLoose }));
       if (PL || look.suspenders) {

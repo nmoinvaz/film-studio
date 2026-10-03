@@ -9,6 +9,9 @@ seamless. Cutting on phrase lines between different sections is what sounds clip
 
 Prints the best jumps anywhere, then the best edits of --bars bars with one cut and with two, each as chunks
 for py/songcut.py. A score near 1.0 is inaudible; below about 0.8 you'll hear the join.
+
+To trim a finished film a few bars at a time, --skips 2,4,8 lists every cut of those lengths, on even bars, that
+scores at least --min (0.9). Pick the ones that fall on the film's shot changes and leave out nothing the story needs.
 """
 import argparse
 import glob
@@ -33,6 +36,8 @@ def main():
     ap.add_argument('--bars', type=int, help='length of the edit to search for')
     ap.add_argument('--min-skip', type=int, default=8, help='shortest jump worth listing, in bars')
     ap.add_argument('--top', type=int, default=12)
+    ap.add_argument('--skips', help='cut lengths in bars to list every good short cut of, such as 2,4,8')
+    ap.add_argument('--min', type=float, default=0.9, help='the lowest score --skips lists')
     a = ap.parse_args()
     m = json.load(open(a.songmap))
     off, bar = m['offset'], m['bar']
@@ -61,6 +66,12 @@ def main():
     best = sorted(((jump(p, q), p, q) for p in range(2, N - 2) for q in range(p + a.min_skip, N - 2)), reverse=True)
     for sc, p, q in best[:a.top]:
         print(f'  {sc:.3f}  {p:3d} -> {q:3d}  skips {q - p} bars')
+    if a.skips:
+        print(f'\nshort cuts scoring {a.min} or more (play to bar a, carry on from bar b):')
+        for k in (int(v) for v in a.skips.split(',')):
+            hits = [(p, jump(p, p + k)) for p in range(2, N - k - 2, 2)]
+            hits = [f'{p}->{p + k} {sc:.2f}' for p, sc in hits if sc >= a.min]
+            print(f'  {k:2d} bars: ' + ('  '.join(hits) if hits else 'none'))
     if not a.bars:
         return
     cut = N - a.bars

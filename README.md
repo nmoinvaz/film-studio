@@ -51,7 +51,7 @@ film-studio/
 │   ├── sampled.py       real instruments for synth songs: parts rendered through a SoundFont with FluidSynth
 │   ├── audioreport.py   loudness (LUFS), true peak, balance per section, silences, loop clicks
 │   ├── songmap.py       an existing song's tempo, first downbeat, bar levels and sections
-│   ├── songjumps.py     where a song can be cut without it being heard, and the best edits to a length
+│   ├── songjumps.py     where a song can be cut without it being heard, the best edits to a length, short trims
 │   ├── songcut.py       a song and its stems cut to whole bars, with sample-aligned joins
 │   ├── band.py          per-instrument envelopes, onsets and bar levels from Demucs stems
 │   ├── mouth.py         lip shapes (open, round, wide) at 30 fps from a vocal stem
@@ -477,7 +477,7 @@ uv run --with scipy --with numpy py/band.py edit/stems band.json --bpm 108.329 -
 uv run --with librosa --with soundfile py/mouth.py edit/stems/vocals.wav mouth.json
 ```
 
-`songjumps.py` scores every possible cut by how alike the bars on either side sound. Songs repeat themselves, so the best cut usually jumps from one pass of a passage to a later pass of the same one, and scores above 0.95 are inaudible. Cutting on phrase lines between different sections is what sounds clipped. `band.json` and `mouth.json` go to the film as text globals. The Claude Code skill in `.claude/skills/music-video` walks through the whole process.
+`songjumps.py` scores every possible cut by how alike the bars on either side sound. Songs repeat themselves, so the best cut usually jumps from one pass of a passage to a later pass of the same one, and scores above 0.95 are inaudible. Cutting on phrase lines between different sections is what sounds clipped. To trim a finished film a few bars at a time, `--skips 2,4,8 --min 0.9` lists every short cut that scores that well. `band.json` and `mouth.json` go to the film as text globals. The Claude Code skill in `.claude/skills/music-video` walks through the whole process.
 
 ### audioreport.py
 ```sh

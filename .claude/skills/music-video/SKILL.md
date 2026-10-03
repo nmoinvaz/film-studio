@@ -58,6 +58,15 @@ uv run --with scipy --with numpy py/songcut.py film/song/song.wav film/song/stem
 - If the user wants something the best cut drops, like a breakdown, show them the trade-off with its score.
 - Put a cut where the picture changes anyway, like a bridge or a new scene.
 
+### Shortening a finished film
+
+- When the user finds scenes too long, list every short seamless cut with `py/songjumps.py ... --skips 2,4,8 --min 0.9`,
+  keep the ones that fall on a shot change and drop nothing the story needs, and let the user pick from them with the
+  seconds each saves. In an EDM song most good cuts sit in the intro and the last minutes, since the drops vary.
+- Cut the audio with `songcut.py` and leave the scenes alone: keep every time in the film in the full song's bars,
+  and map the edit's clock onto it (a `CUTS` list of bar spans and a `songT(te)` that skips them, as in the Focus
+  film's launch2d.js). A `--define FULL=1` that empties the cuts keeps bar times like `147b` right for checks.
+
 ## 3. Sync the picture to the instruments
 
 ```sh

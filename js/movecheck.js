@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // movecheck: runs every movement module's own check over its presets and fails when a figure misses its contacts.
 //
-//   node js/movecheck.js                 every module: walk, stand, seat, handle, throw, gesture, pair, grasp, typing
+//   node js/movecheck.js                 every module: walk, stand, seat, handle, throw, gesture, pair, grasp, typing, turn
 //   node js/movecheck.js walk pair       just these
 //   node js/movecheck.js --table         every case's worst numbers, not only the failures
 //
@@ -26,6 +26,8 @@ const LIMIT = {
   // a fingertip off the key or trackpad it presses or outside it, a finger sunk into keys it shouldn't press, a palm
   // in the palm rest, in centimetres
   fingertip: 0.15, offkey: 0.3, stray: 0.1, deck: 0.1,
+  // a turn going the wrong way round, in degrees, and a turned figure at +-90 off the profile it cuts to, in centimetres
+  wrong: 0.5, cut: 2,
 };
 
 // ---------- the cases ----------
@@ -163,6 +165,20 @@ const CASES = {
       ['laptop seated: capitals, chords, arrows', run(laptop, stool, 12, [{ t: 0.5, type: 'Hello, World!{cmd+s}{left}{left}{bksp}{enter}', rate: 6 }])],
       ['laptop seated: a burst on the beat', run(laptop, stool, 12, [{ t: 0.5, end: 4, burst: true, at: eighths(0.5, 16) }])],
       ['desk seated: type, flourish with cmd', run(desk, stool, 12, [{ t: 0.5, type: 'make test{enter}', rate: 7 }, { t: 3, enter: 'flourish', cmd: 'right' }, { t: 4, end: 5.5, hover: 2 }])],
+    ];
+  },
+  turn() {
+    const T = J('turn'), chair = { seat: { top: -48, edge: 34.4, floor: 0 }, chair: true };
+    const run = (fig, turn) => () => T.check({ ...fig, turn });
+    return [
+      ['swivel in a chair, a mug in both hands', run({ ...chair, hold: 'mug' }, { from: 90, to: -90, start: 0, end: 1.5 })],
+      ['swivel the other way, via the back', run({ ...chair, hold: 'mug' }, { from: -90, to: 90, via: 'back', start: 0, end: 1.5 })],
+      ['swivel, leaning, hands in the lap', run({ ...chair, arms: 'lap', lean: 0.2 }, { from: 90, to: 20, start: 0, end: 0.8 })],
+      ['spin in a chair', run({ ...chair, arms: 'lap' }, { from: 90, to: 90, spins: 1, start: 0, end: 3 })],
+      ['turn round standing', run({ arms: 'hang' }, { from: 90, to: -90, start: 0, end: 2, stand: true })],
+      ['quarter turn standing, a mug held', run({ hold: 'mug' }, { from: 90, to: 0, start: 0, end: 1, stand: true })],
+      ['slow spin standing', run({ arms: 'hang' }, { from: 90, to: 90, spins: 1, start: 0, end: 8, stand: true, ease: 'sine' })],
+      ['two spins standing, quick', run({ arms: 'hang' }, { from: -90, to: -90, spins: 2, start: 0, end: 3, stand: true })],
     ];
   },
 };

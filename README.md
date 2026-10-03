@@ -31,6 +31,7 @@ film-studio/
 │   ├── throw.js         drawn figures: throwing, catching and kicking, one ball timed between two figures
 │   ├── pair.js          drawn figures: handshakes, hugs, high fives, lifting a child, walking hand in hand
 │   ├── typing.js        drawn figures: hands on a laptop or keyboard, keys struck on the beat, Enter, the trackpad
+│   ├── turn.js          drawn figures: turning round in the round, in a swivel chair or stepping on the spot, lit
 │   ├── flight.js        figures flying into and out of portals and tunnels, and the camera diving after them
 │   ├── jump.js          figures jumping as an animator draws it: anticipation, pop, tuck, reach and landing
 │   ├── dance.js         fifty dance moves as keyed body elements on the beat, solo or with a partner in hold
@@ -315,8 +316,16 @@ Pose every hand that types through this. Hands posed by eye float over the keys 
 - **`Typing.check(plan)`** reports in centimetres how far a fingertip is off the key or trackpad it should touch (`fingertip`) or outside it (`offkey`), how far a finger sinks into keys it shouldn't press (`stray`), how far a palm sinks into the palm rest (`deck`) and how far an arm falls short.
 - The hand model is passed in as `hand: { size, joints }`, the adult man's skeleton Hand2D and Grasp draw by default, and the fingers are solved for its bones.
 
+### turn.js: turning round in the round
+Draw every turn of a flat, lit figure through this, never as a mirror flip or a profile squeezed across. The figure is built in its own frame (x forward, y down, z out of its right side, in centimetres) and turned by yaw, 90 facing +x, 0 facing the viewer and -90 facing -x. The head and hair are Face2D's. The T-shirt is cut in level sections twisted from the hips up to the shoulders. The arms, legs, hands, a held mug and an office chair are capsules in the body's frame, projected onto the picture and drawn far ones first. Where an arm passes behind the shirt, a small depth test cuts it. For films painted with `Paint.flat`.
+- **`Turn.at(o, t)`** gives the yaws `{ head, shoulders, hips }` through a turn from `from` to `to` between `start` and `end`, eased (`ease`: `'smooth'`, `'smoother'`, `'sine'`, `'linear'` or a function). It turns the way that brings the face round to the viewer, through 0, unless `via: 'back'`. `spins` adds whole turns. The head leads the shoulders and the shoulders lead the hips by `lag` seconds, at most `lead` degrees (22). With `stand: true` it steps round on the spot, the pivot foot swivelling and the other stepping every 108 degrees or `steps`, and adds `feet` and `hip`. `cut` sets `side` to +1 or -1 while every part is within that many degrees of a profile. **`Turn.plan(o)`** is the same as an object.
+- **`Turn.create(env, { tex })`** returns **`figure(layers, o)`**, which draws into Paint.flat's `{ alb, dat, loose, prims }` with `at` the floor point under the turning axis and `yaw` a number or `Turn.at`'s result. `seat: { top, edge, floor }` sits the figure through `Seat.sit` (or pass `sit`, Seat's result). `arms` is `'hang'`, `'lap'`, `'hold'` or `{ wrist, pole }` per side. `hold: 'mug'` puts a mug in both hands (or `{ draw }` for your own prop). `chair: true` adds an office chair that turns with the seat, its base too unless `chair.base` holds it. `look`, `face`, `prop`, `lean`, `nod`, `idBase` or `ids`, `planes` and `scale` set the rest. It returns where the eye, mouth and prop are.
+- **`Turn.project(yaw, origin, s)`** maps a point of the body's frame onto the picture, with `.depth`, for anything else that turns with the figure. **`Turn.pose`** gives every joint in the world without drawing.
+- At +-90 the figure has Figure2D's proportions (**`Turn.PROFILE`**), so a film can cut between its own profile figure and this one. Draw the profile figure while `Turn.at` gives a `side` (with `cut: 20`, say) and this one in between. A standing turn ends `2 * body.pivot` along, and `hip` says where.
+- **`Turn.check(o)`** runs `o.turn` over the figure `o` and reports in degrees how far it goes the wrong way round (`wrong`), how far a lead passes 25 (`over`) and how far the ends miss (`ends`). In centimetres it reports a planted foot's `slide`, `sink` and `hover`, a hand or foot short of its target (`reach`), a hand off the mug (`held`), the hips off the chair (`float`, `sink`), and how far the figure at +-90 is from the profile it cuts to (`cut`).
+
 ### movecheck.js: checking the movement modules
-**`node js/movecheck.js`** runs every movement module's own check over its presets: every gait and route, mood, sitting move, pick-up, throw, gesture, grasp, pair and typing performance. A planted foot that slides, sinks or hovers, or a hand, ball or touch that misses, by more than half a unit fails, and it exits 1, so CI catches a pose that breaks. Name modules to run only those, and pass `--table` for every case's worst numbers.
+**`node js/movecheck.js`** runs every movement module's own check over its presets: every gait and route, mood, sitting move, pick-up, throw, gesture, grasp, pair, typing performance and turn. A planted foot that slides, sinks or hovers, or a hand, ball or touch that misses, by more than half a unit fails, and it exits 1, so CI catches a pose that breaks. Name modules to run only those, and pass `--table` for every case's worst numbers.
 
 ### examples/movement: seeing the moves
 Each movement module has a study film here that draws its moves on a man, a woman or a child in profile, at three-quarters and from the front, with red ticks where planted feet and hands should stay. The time picks the board, as each study's header explains, so one sheet command shows any move. Keep `--zoom` at 0.5 or below, since the default of 2 makes 3840-pixel frames.
@@ -325,6 +334,7 @@ node js/pix.js sheet examples/movement/walk.json --times 0.5,600.5 --zoom 0.5 --
 node js/pix.js sheet examples/movement/throw.json --times 0.6,1.1,1.9 --zoom 0.5 --out pass.png  # wind-up, release, catch
 node js/pix.js sheet examples/movement/grasp.json --times 2.5,106.5 --zoom 0.5 --out grasp.png    # a domino stood up, a two-hand task
 node js/pix.js sheet examples/movement/typing.json --times 4.3,201.2 --zoom 0.5 --out typing.png   # a flourish, the keys from above
+node js/shoot.js examples/movement/turn.json sheet --times 100,101 --cols 1 --zoom 0.5 --out turn.png  # the swivel, the turn round
 ```
 
 ### flight.js: flying into and out of portals

@@ -1,0 +1,20 @@
+{
+  "title": "Turn study: turning round in the round",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 20,
+  "film": {
+    "global": "TurnStudy",
+    "scripts": [
+      "../../js/paint.js",
+      "../../js/face2d.js",
+      "../../js/seat.js",
+      "../../js/turn.js",
+      "turn-study.js"
+    ]
+  },
+  "out": "dist/turn.html"
+}

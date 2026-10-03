@@ -4,7 +4,7 @@
 //   shoot <film.json> sheet --times 3,20,40 [--cols 3] [--zoom 0.5] [--out sheet.png]
 //   shoot <film.json> still --t 12.5 [--out still.png]
 //   shoot <film.json> video [--from 0] [--to <loop>] [--fps 30] [--crf 14] [--preset slow] [--out film.mp4] [--silent]
-//                           [--chunk 30] [--jobs 2] [--single]
+//                           [--chunk 30] [--jobs 2] [--single] [--reuse film-v3.mp4 --only 147b-151b,186b-188b]
 //   shoot <film.json> probe [--from 0] [--to <loop>] [--step 0.05] [--out probe.json]
 //   shoot <film.json> crops --times 3,20,40 --crop 760:380:420:320 [--cols 2] [--zoom 1] [--out crops.png]
 //   shoot <film.json> check [--from 0] [--to <loop>] [--fps 30] [--size 480x270]
@@ -26,6 +26,12 @@
 // fresh Chrome, --jobs at a time, then joined and given the soundtrack in one pass, so there are no seams in the
 // sound. One long Chrome session slows down and can crash partway through a film; short ones don't, and a chunk
 // that fails is rendered again. --single renders the whole range in one session instead.
+//
+// --reuse takes an earlier render of the same range with the same --fps, --chunk and size, and --only the times that
+// changed since it. Only the chunks that touch those times are rendered; the rest are copied from the earlier video as
+// they are, without encoding them again. A chunk is copied only where the earlier video has a keyframe on its first
+// frame, as every chunk shoot encodes does, and comes out with all its frames; any other chunk is rendered. The chunks
+// left to render are split among the jobs. A one-chunk fix takes about 3 minutes where a whole film takes 20.
 //
 // The page loads the film's scripts and texts exactly as the player does, waits for the film's ready promise if it
 // has one, then draws each requested time.
@@ -275,6 +281,32 @@ async function videoRange(o) {
   console.log(file);
 }
 
+// The frames of a video that are keyframes, by index at fps.
+async function keyframes(file, fps) {
+  const out = await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-skip_frame', 'nokey', '-show_entries', 'frame=pts_time', '-of', 'csv=p=0', file]);
+  return new Set(out.split('\n').filter(Boolean).map(v => Math.round(parseFloat(v) * fps)));
+}
+// Frames a to b of an earlier render copied into a chunk of their own without encoding them again. It starts half a
+// frame in, so the seek lands on the keyframe at a, and it is kept only if it holds every frame.
+async function copyPart(src, a, b, fps, out) {
+  try {
+    await run('ffmpeg', ['-y', '-loglevel', 'error', '-ss', ((a + 0.5) / fps).toFixed(6), '-i', src, '-map', '0:v:0', '-frames:v', String(b - a), '-c', 'copy', '-avoid_negative_ts', 'make_zero', out]);
+    const n = parseInt(await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', out]), 10);
+    if (n === b - a) return true;
+  } catch (e) { /* rendered instead */ }
+  fs.rmSync(out, { force: true });
+  return false;
+}
+// a command's output, or an error with what it printed
+function run(cmd, argv) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(cmd, argv, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { err += d; });
+    p.on('close', code => (code === 0 ? resolve(out) : reject(new Error(`${cmd} exited with ${code}\n${err.slice(-2000)}`))));
+  });
+}
+
 // Renders the range in chunks, each in its own shoot process, then joins them and adds the soundtrack.
 async function video(o) {
   if (o.single || o.part) return videoRange(o);
@@ -284,19 +316,48 @@ async function video(o) {
   const file = draft(o.out || path.join(base, 'dist', 'film.mp4'));
   fs.mkdirSync(path.dirname(file), { recursive: true });
   // chunks are whole frames, so they join without a frame lost or doubled
-  const n = Math.round((to - from) * fps), parts = [];
+  const n = Math.round((to - from) * fps);
+  let parts = [];
   for (let a = 0; a < n; a += per) parts.push([a, Math.min(n, a + per)]);
-  const dir = fs.mkdtempSync(path.join(path.dirname(file), '.parts-')), partFile = i => path.join(dir, `part-${String(i).padStart(3, '0')}.mp4`);
+  // each chunk's file is named by its first frame, so they join in order
+  const dir = fs.mkdtempSync(path.join(path.dirname(file), '.parts-')), partFile = a => path.join(dir, `part-${String(a).padStart(7, '0')}.mp4`);
+  // with --reuse, the chunks that don't touch a time given in --only are copied from the earlier render
+  const reuse = o.reuse ? path.resolve(String(o.reuse)) : null;
+  let copied = parts.map(() => false);
+  if (reuse) {
+    if (!o.only) throw new Error('--reuse needs --only, the times that changed');
+    if (!fs.existsSync(reuse)) throw new Error(`no earlier render at ${reuse}`);
+    const spans = String(o.only).split(',').map(r => { const [a, b = a] = r.split('-'); const s0 = seconds(a, map), s1 = seconds(b, map); return [Math.min(s0, s1), Math.max(s0, s1)]; });
+    const keys = await keyframes(reuse, fps);
+    for (let i = 0; i < parts.length; i++) {
+      const [a, b] = parts[i];
+      if (spans.some(([s0, s1]) => from + a / fps <= s1 && from + b / fps >= s0) || !keys.has(a)) continue;
+      copied[i] = await copyPart(reuse, a, b, fps, partFile(a));
+    }
+    process.stderr.write(`copied ${copied.filter(Boolean).length} of ${parts.length} chunks from ${path.basename(reuse)}\n`);
+    // The chunks left to render are cut finer, so every job has a share of them. Each piece is encoded on its own and
+    // starts on a keyframe, so the chunk boundaries a later --reuse looks for are still keyframes.
+    const left = copied.filter(c => !c).length, k = left ? Math.max(1, Math.floor(jobs / left)) : 1;
+    if (k > 1) {
+      const P = [], C = [];
+      parts.forEach(([a, b], i) => {
+        if (copied[i]) { P.push([a, b]); C.push(true); return; }
+        const m = Math.ceil((b - a) / k);
+        for (let c = a; c < b; c += m) { P.push([c, Math.min(b, c + m)]); C.push(false); }
+      });
+      parts = P; copied = C;
+    }
+  }
   // each chunk gets every option this render was given, except its range, output and the chunking itself
-  const passOn = Object.entries(o).filter(([k]) => !['_', 'from', 'to', 'out', 'chunk', 'jobs', 'single', 'silent'].includes(k))
+  const passOn = Object.entries(o).filter(([k]) => !['_', 'from', 'to', 'out', 'chunk', 'jobs', 'single', 'silent', 'reuse', 'only'].includes(k))
     .flatMap(([k, v]) => (v === true ? [`--${k}`] : [`--${k}`, String(v)]));
-  const done = parts.map(() => 0), start = Date.now();
+  const done = parts.map(([a, b], i) => (copied[i] ? b - a : 0)), start = Date.now();
   const report = () => {
     const f = done.reduce((s, v) => s + v, 0), el = (Date.now() - start) / 1000;
     process.stderr.write(`\r${f}/${n} frames, ${el.toFixed(0)} s, ${(f ? el / f * (n - f) : 0).toFixed(0)} s left   `);
   };
   function renderPart(i) {
-    const [a, b] = parts[i], out = partFile(i);
+    const [a, b] = parts[i], out = partFile(a);
     const argv = [__filename, configPath, 'video', '--part', '--silent', '--from', String(from + a / fps), '--to', String(from + b / fps), '--out', out, ...passOn];
     return new Promise((resolve, reject) => {
       const p = spawn(process.execPath, argv, { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -315,10 +376,11 @@ async function video(o) {
       });
     });
   }
+  const todo = parts.map((_, i) => i).filter(i => !copied[i]);
   let next = 0;
   async function worker() {
-    while (next < parts.length) {
-      const i = next++;
+    while (next < todo.length) {
+      const i = todo[next++];
       for (let tries = 1; ; tries++) {
         try { await renderPart(i); break; } catch (e) {
           if (tries >= 3) throw e;
@@ -328,11 +390,11 @@ async function video(o) {
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(jobs, parts.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(jobs, todo.length) }, worker));
   process.stderr.write('\n');
   const list = path.join(dir, 'list.txt');
   // ffmpeg reads the list's paths relative to the list, which sits beside the chunks
-  fs.writeFileSync(list, parts.map((_, i) => `file '${path.basename(partFile(i))}'`).join('\n') + '\n');
+  fs.writeFileSync(list, parts.map(([a]) => `file '${path.basename(partFile(a))}'`).join('\n') + '\n');
   const audio = !o.silent && cfg.audio ? path.join(base, cfg.audio.src) : null;
   const ff = ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list];
   if (audio) ff.push('-ss', String(from), '-t', String(to - from), '-i', audio, '-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '256k', '-shortest');

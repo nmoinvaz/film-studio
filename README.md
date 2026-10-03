@@ -38,6 +38,7 @@ film-studio/
 │   │                    and a run that leaps gaps when it is told to, for a chase or a game
 │   ├── dance.js         fifty dance moves as keyed body elements on the beat, solo or with a partner in hold
 │   ├── charcoal.js      drawn films: charcoal on toothy paper, smudged tone, pressure strokes, the eraser
+│   ├── ink.js           drawn films: pen and ink, tones hatched and crosshatched, brick and stone, a paper grain
 │   ├── beads.js         drawn films: strung in glass seed beads, like Maasai beadwork, with a scene light and relief
 │   ├── paint.js         films painted in oil: three.js scenes, or flat drawings lit as solids, in layered brushstrokes
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
@@ -413,6 +414,14 @@ For films drawn like a charcoal sketch, in the manner of William Kentridge. Ever
 - **`layer(w, h, draw, { cover })`** draws something once onto its own sheet, and **`sprite`** places it each frame. Blur is only for these cached sheets. A canvas `filter` blur costs tens of milliseconds a shape in napi-rs, so live soft edges are feathered strokes instead.
 - **Boil:** set **`boil`** to redraw every line with fresh jitter. Changing it on the song's hi-hats makes the drawing shimmer in time with the rhythm.
 - **Finished sheets:** **`bake(L, from, to)`** presses a `layer` into the paper's tooth once and gives it as a finished picture, see-through where the paper is bare, for a film that sets its sheets down on a frame it composes itself. `from` and `to` press a share of its height at a time. **`finish(ctx, { over: true, region, solid })`** then presses only the charcoal drawn this frame over what is on `ctx` already, in the `region` that moved, with paper laid under anything darker than `solid` so a toned figure hides what is behind it.
+
+### ink.js: drawing in pen and ink
+For films drawn in pen and ink, as the Lightning film is (`~/Source/pixel-films/lightning-ink`). Tone comes from hatching, in seven steps from bare paper (0) through single hatching and crosshatching to solid ink (7). A shape is filled with paper before its tone, so it hides what is behind it and a scene is painted back to front. Outlines wobble like a hand-held pen. Drawing is in 960 x 540 logical units, scaled to the canvas. It is all plain canvas drawing with nothing read back, so a frame is quick enough for a game.
+- **`Ink.create(env, { ink, paper })`** makes the pen. **`begin(g)`** lays the paper, and **`finish(g)`** multiplies its grain over the frame.
+- **Shapes:** **`shape(g, pts, tone, o)`** fills and outlines a closed curve through points, **`box`** a rectangle, and **`line`** an open stroke. `o` takes `line` (its width, 0 for none), `sharp` (straight edges), `jitter`, `seed` and `k`, the drawing's scale, so hatching keeps the same density on screen however large the shape is drawn. **`fill(g, path, tone, k, paper)`** fills a path alone, **`strokes`** draws many short strokes at once and **`stipple`** dots.
+- **`texture(g, path, 'brick' | 'stone', k)`** lays courses over a filled shape. **`light(g, x, y, r, rays)`** is a ragged disc of bare paper with rays, for a lamp.
+- **Boil:** set **`boil`** each frame to redraw the lines with fresh jitter and step the hatching through three hand-drawn variants. Set **`still`** while drawing what should hold still, such as a backdrop.
+- **`layer(w, h, draw)`** draws something once on its own sheet, and **`sprite`** places it. **`text`** sets type, in Baskerville unless told otherwise.
 
 ### beads.js: films strung in beads
 For films that look strung in glass seed beads, like Maasai beadwork. Draw each frame flat in bead colours, and **`frame()`** strings it as beads: each bead takes the colour under its centre, snapped to the palette. Needs `gl.js`, so these films render with `shoot.js`. About 120 ms a 1080p frame.

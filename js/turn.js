@@ -322,9 +322,18 @@
     const Rs = shU.dir, armsO = o.arms || {};
     const trail = clamp(Y.hips - Y.shoulders, -25, 25);
     sides.forEach((s, i) => {
-      const side = i ? 'r' : 'l', sh = shL([B.sh[0], B.sh[1], s * B.sh[2]]);
+      const side = i ? 'r' : 'l';
       const A = typeof armsO === 'string' ? { kind: armsO } : typeof armsO[side] === 'string' ? { kind: armsO[side] } : armsO[side] || armsO;
       const kind = A.kind || (A.grip ? 'grip' : A.wrist ? 'at' : G.prop ? 'hold' : seated ? 'lap' : 'hang');
+      // o.girdle (0 to 1): the shoulder rides with its arm, as the shoulder blade does. It comes forward as the hand
+      // reaches ahead and lifts toward the ear as the hand goes overhead, the more the further the arm is stretched.
+      let at = [B.sh[0], B.sh[1], s * B.sh[2]];
+      const aim = o.girdle && (kind === 'grip' ? A.grip.at : kind === 'at' ? A.wrist : null);
+      if (aim) {
+        const v = sub(aim, at), L = norm(v) || 1, k = o.girdle * clamp(L / (B.upper + B.fore)), up = Math.max(0, -v[1] / L), fwd = Math.max(0, v[0] / L);
+        at = [at[0] + 6.5 * fwd * k, at[1] - 7 * up ** 1.3 * k, s * (B.sh[2] - (3.5 * up + 2 * fwd) * k)];
+      }
+      const sh = shL(at);
       let wr, pole, hand, grip;
       if (kind === 'hold' && G.prop) {
         // round the prop's side, the palm along it and the fingers wrapped round its front
@@ -475,6 +484,7 @@
     //   hat            Face2D's hat, such as 'beanie'; look.beard gives him Face2D's beard
     //   seat           seated: { top, edge, floor } solved by Seat.sit, or sit, a Seat.sit result, given outright
     //   lean, nod      the upper body's forward lean and the head's nod, radians
+    //   girdle         0 to 1, how far each shoulder rides forward and up with its arm as it reaches
     //   arms           'hang', 'lap', 'hold' or per side { l, r }, each a kind or { wrist: [x, y, z], pole }, or
     //                  { grip: { at, axis, r }, pole }, the hand closed round a bar through at along axis, thumb toward axis
     //   hold           'mug' or { kind, r, h, color, handle (degrees), at } in both hands; or { draw(Ly, part) } for your own
@@ -567,12 +577,11 @@
         if (look.sleeves === 'long' || look.sleeves === 'rolled') {
           // A sleeve is one cloth with the chest, the shirt's own object, so the light runs over the shoulder into the
           // body without a seam. A solid from the slope of the neck out over the top of the arm fills the hollow
-          // between them, so the shoulder slopes into the body and isn't set on its side like a ball.
+          // between them in the light.
           const cid = idOf('shirt'), ru = [rs + 0.7, B.r.upper[1] + 0.9], up = cloth(A.sh, A.el, ...ru, cid, 5), fd = sub(A.wr, A.el);
           const slope = G.shL([B.sh[0], B.sh[1] - 3.2, A.s * B.sh[2] * 0.6]), over = add(A.sh, mul(d, 5));
           parts.push({ key: 'upper' + i, caps: [{ a: A.sh, b: A.el, r0: ru[0], r1: ru[1] }], depth: (A.sh[2] + A.el[2]) / 2, body: true,
-            draw: L => { up.draw(L); fill(L, capsule(pic(slope), pic(over), 4.4 * sc, (ru[0] - 0.3) * sc), cotton, cid, { loose: clothLoose }); },
-            prims: () => { up.prims(); cap(slope, over, 4.4, ru[0], cid, 8); } });
+            draw: up.draw, prims: () => { up.prims(); cap(slope, over, 4.4, ru[0], cid, 8); } });
           if (look.sleeves === 'long') {
             const cuff = add(A.el, mul(fd, 0.92)), rf = [B.r.fore[0] + 0.9, lerp(B.r.fore[0], B.r.fore[1], 0.92) + 0.9], lo = cloth(A.el, cuff, ...rf, cid, 5);
             parts.push({ key: 'fore' + i, caps: [{ a: A.el, b: cuff, r0: rf[0], r1: rf[1] }], depth: (A.el[2] + A.wr[2]) / 2, body: true, draw: lo.draw, prims: lo.prims });

@@ -809,14 +809,14 @@
       const clipped = (path, rule, fn) => { for (const c of ctxs) { c.save(); c.clip(path, rule); } try { fn(); } finally { for (const c of ctxs) c.restore(); } };
       const byDepth = (a, b) => a.depth - b.depth;
       for (const p of parts.filter(p => p.place === 'back').sort(byDepth)) { p.draw(Ly); p.prims(); }
-      // Leaning forward we look down into the collar, at the back of the neck where it widens into the shoulders. It
-      // fills the collar, a little in shadow, with the collar's rim round the back of it.
+      // Leaning forward, the top of the shirt's back shows behind the neck, inside the collar's ring. It is the shirt's
+      // own cloth with no rim round it, so the back runs on up to the nape and the neck doesn't stand in an opening.
       if (G.lean > 0.1) {
         const ring = new P2(), g = Ly.alb;
         G.collar.slice(0, 48).forEach((q, i) => { const a = pic(q); i ? ring.lineTo(a[0], a[1]) : ring.moveTo(a[0], a[1]); });
         ring.closePath();
-        fill(Ly, ring, look.skin, idOf('shirt'), { loose: 0.45 });
-        g.save(); g.fillStyle = 'rgba(70,30,20,0.22)'; g.fill(ring); g.lineJoin = 'round'; g.strokeStyle = look.collar || 'rgba(205,195,175,0.9)'; g.lineWidth = 0.9 * sc; g.stroke(ring); g.restore();
+        fill(Ly, ring, cotton, idOf('shirt'), { loose: clothLoose });
+        if (PL) { g.save(); g.globalAlpha = 0.45; g.fillStyle = PL.color; g.fill(ring); g.restore(); }
       }
       // the head and hair, the head's frame put at the ear and nodding with the lean
       const ear = G.ear, eP = pic(ear), hs = B.head * sc, hy = Y.head, pitch = (G.lean + (o.nod || 0)) * Math.sin(hy * DEG);
@@ -889,7 +889,14 @@
       {
         const g = Ly.alb;
         g.save(); g.clip(shirt); g.lineCap = 'round'; g.strokeStyle = look.collar || 'rgba(205,195,175,0.9)'; g.lineWidth = 0.9 * sc;
-        g.beginPath(); frontArc.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke();
+        const collarLine = () => { g.beginPath(); frontArc.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); };
+        if (G.lean > 0.1) {
+          // leaning, the collar's line shows only where it lies against the neck, or it would ring the cloth behind
+          // the neck like the lip of an opening
+          const sh = Math.sin(hy * DEG), ch = Math.cos(hy * DEG), c = headTo([-3.4 * sh * hs, 19 * hs]), near = new P2();
+          near.arc(c[0], c[1], hs * Math.hypot(5 * sh, 6.3 * ch) * lerp(2.2, 1.15, smooth(clamp((G.lean - 0.1) / 0.35))), 0, TAU);
+          g.save(); g.clip(near); collarLine(); g.restore();
+        } else collarLine();
         // the hem's fold
         g.strokeStyle = 'rgba(90,90,100,0.25)'; g.lineWidth = 0.5 * sc; g.beginPath();
         const hemR = G.rings[G.rings.length - 4].pts, side = hemR.filter(p => p[2] > G.H[2] - 2);

@@ -3,6 +3,7 @@
 //   rococo       pastel skies and soft clouds in an asymmetric gilded frame hung with flower garlands
 //   romantic     the sublime, with a glowing vortex sky, mist in the valleys and the figure dark against it on a crag
 //   hudson       the Hudson River School, with a luminous sky, hazy blue mountains, a mirror lake and dark framing trees
+//   pastoral     a river landscape in thin oil on coarse canvas, with stippled leaves and a teal sky, in a gilt frame
 //   regionalism  American Regionalism, with pillowy hills stitched with crop rows, lollipop trees and sculpted forms
 //   naive        naive folk painting in bright flat colour, every tree the same size and every field patterned in dots
 //   persian      a Persian miniature in jewel tones, with a high tilted ground, fine outlines and a gold-ruled page
@@ -751,6 +752,395 @@ void main() {
       const clump = (cx, cy, rx, ry, n) => { for (let i = 0; i < n; i++) { const a = rnd() * TAU, q = Math.sqrt(rnd()); disc(f, cx + Math.cos(a) * rx * q, cy + Math.sin(a) * ry * q, 8 + 14 * rnd(), ['#1f281a', '#26301f', '#33402a', '#3f4e30'][Math.floor(rnd() * 4)]); } };
       for (const [cx, cy, rx, ry] of [[U - 60, 80, 240, 120], [U - 120, 260, 200, 110], [U - 40, 420, 120, 140], [U - 300, 120, 140, 70], [470, 320, 90, 40], [360, 290, 60, 30], [80, 160, 70, 40]]) clump(cx, cy, rx, ry, Math.round(rx * ry / 140));
       f.restore();
+    },
+  });
+
+  // ---------- pastoral ----------
+  // Thin oil on coarse canvas. Greens break into leaf dabs, each taking the colour under its own centre, so a crown
+  // or a bank ends in ragged leaves. Sprays of them are lit from the upper left and dark beneath. The sky is
+  // scumbled, with the weave and rubbed patches showing, and colour sinks to teal, sap green and ochre under varnish.
+  const PASTORAL = MLIB + BUMP + `
+uniform float hz, haze;
+const vec3 SUN = vec3(-.5, -.65, .57);
+// sprays of leaves are wider than they are tall, and what lies in shade turns dark and cool
+const vec2 SPRAY = vec2(1., 1.9);
+const vec3 SHADE = vec3(.52, .62, .64);
+// how leafy a flat colour is: a green, or the dull gold of a turning leaf
+float leafy(vec3 c) {
+  float g = max(c.g, .1);
+  float green = smoothstep(.07, .14, (c.g - max(c.r, c.b)) / g);
+  float gold = smoothstep(.45, .55, (c.g - c.b) / g) * smoothstep(1.22, 1.16, c.r / g) * step(c.b, c.g);
+  return max(green, gold);
+}
+float skyish(vec3 c) { return smoothstep(.0, .08, c.b - c.r - .04) * smoothstep(-.06, .02, c.b - c.g) * smoothstep(.3, .45, luma(c)); }
+// the painting's palette: blues turn teal, strong colour is knocked back, and old varnish greys it all a little
+vec3 grade(vec3 c) {
+  c.g = mix(c.g, c.b, .8 * smoothstep(0., .2, c.b - c.g) * smoothstep(-.05, .05, c.g - c.r));
+  float ch = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  c = mix(vec3(luma(c)), c, mix(1., .23 / max(ch, .23), .85));
+  return c * vec3(.93, .95, .9) + vec3(.03, .045, .04);
+}
+// the topmost leaf over p in a layer of dabs laid on a jittered grid c px across, each lying at about angle a: xy
+// its centre, z how far out p is from its middle (1 at its edge, 9 where no leaf covers p), w its place in the pile
+vec4 dab(vec2 p, float c, float a, float layer) {
+  vec2 i0 = floor(p / c);
+  vec4 hit = vec4(p, 9., -1.);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 ci = i0 + vec2(x, y), key = ci + layer * 71.3;
+    float h = h21(key);
+    if (h < hit.w) continue;
+    vec2 cc = (ci + .5 + (vec2(h21(key + 3.7), h21(key + 9.1)) - .5) * .7) * c;
+    float e = length(rot2(p - cc, -a - (h21(key + 5.3) - .5) * 1.2) / (c * vec2(.8, .36)));
+    if (e < 1. && leafy(S(cc)) > .5 && subject(cc) < .5) hit = vec4(cc, e, h);
+  }
+  return hit;
+}
+void main() {
+  vec2 p = px();
+  float sub = subject(p);
+  // the brush wanders a little, so no edge runs quite true
+  vec2 wob = 3. * k * (vec2(noise(p * .02 / k + seed), noise(p * .02 / k + 9.3)) - .5);
+  vec2 q = p + wob * (1. - sub);
+  vec3 c0 = S(q);
+  // clouds are as soft as the sky they lie in
+  float pale = smoothstep(.78, .9, luma(c0)) * smoothstep(.16, .06, max(c0.r, max(c0.g, c0.b)) - min(c0.r, min(c0.g, c0.b)));
+  float sk = max(skyish(c0), pale * skyish(blur(q, 16. * k))) * (1. - sub);
+  // everything is blended smooth, the sky softest, and rounded a little toward the light
+  vec3 col = mix(c0, blur(q, mix(2.5, 8., sk) * (1. - .6 * sub) * k), mix(.6, .9, sk) * (1. - .5 * sub));
+  float lam = dot(bump(p, 3. * k, 1.3, .6, 4. * sub), SUN) - SUN.z;
+  col *= 1. + mix(.28, .9, sub) * lam * (1. - sk);
+  // foliage hangs in sprays, each lit along its top and dark beneath, with its leaves fanned out from its middle
+  vec2 qs = (q + 14. * k * vec2(noise(q * .012 / k), noise(q * .012 / k + 4.)) + 70. * k * vec2(noise(q * .0025 / k + 8.), noise(q * .0025 / k + 1.))) * SPRAY;
+  vec4 d2 = cells(qs, 60. * k, .9);
+  vec2 sd = (qs - d2.xy) / SPRAY;
+  float spray = clamp(-(sd.y * SPRAY.y + .35 * sd.x) / (30. * k), -1., 1.), fan = atan(sd.y * .6, sd.x) + 2. * (noise(q * .03 / k + 6.) - .5);
+  float big = dot(bump(q, 3. * k, 1.5, .7, 0.), SUN) - SUN.z;
+  // under the leaves is shade, deepest in dark foliage, which is leafier than pale grass
+  col = mix(col, col * SHADE, leafy(c0) * smoothstep(.6, .36, luma(c0)) * (1. - sub));
+  // then the leaves, each a dab of the colour under its own centre, so a crown or a bank ends in ragged leaves
+  vec4 h1 = dab(q, 9. * k, fan, 0.);
+  if (h1.z < 1.) {
+    vec3 lc = S(h1.xy);
+    float rough = smoothstep(.6, .36, luma(lc)), light = clamp(3. * big + .75 * spray * rough, -1., 1.);
+    vec3 lcol = lc * mix(SHADE, vec3(1.), smoothstep(-.9, .25, light + (.2 + .5 * rough) * (h21(h1.xy) - .5)));
+    col = mix(col, lcol, smoothstep(1., .7, h1.z));
+  }
+  // and the lit leaves touched in last, yellow, and thickest toward the light
+  vec4 h2 = dab(q, 6.5 * k, fan, 1.);
+  if (h2.z < 1.) {
+    vec3 lc = S(h2.xy);
+    float rough = smoothstep(.6, .36, luma(lc)), light = clamp(3. * big + .75 * spray * rough, -1., 1.);
+    float touch = smoothstep(.5, .75, h21(h2.xy + 2.7) + .6 * light * mix(.4, 1., rough)) * mix(.3, 1., rough);
+    col = mix(col, lc * vec3(1.5, 1.34, .8) + vec3(.05, .05, 0.), touch * .85 * smoothstep(1., .7, h2.z));
+  }
+  col = grade(mix(col, mix(S(p), blur(p, 1.2 * k), .4) * (1. + .9 * lam), sub));
+  // distance pales toward the horizon
+  float dy = (p.y - hz) / k;
+  float far = exp(-pow(dy / (dy < 0. ? 130. : 40.), 2.)) * (1. - sub);
+  col = mix(col, vec3(.8, .84, .8), far * haze);
+  // thin paint dragged over coarse canvas: long streaks, rubbed patches, and the weave showing through
+  float drag = fbm(vec2(p.x * .004, p.y * .03) / k + 3.) - .5;
+  float rub = smoothstep(.5, .8, fbm(p * .006 / k + 2.)) * (noise(vec2(p.x * .07, p.y * .012) / k + 11.) - .4);
+  col += (.035 * drag + .03 * rub) * mix(.5, 1.5, sk) * (1. - .7 * sub);
+  float wv = weave(p, 1.7) * (.6 + .8 * noise(p * .04 / k));
+  col *= 1. + (.03 + .035 * sk + .03 * smoothstep(.3, .8, luma(col))) * wv;
+  col *= 1. - .02 * craquelure(p, 16.) * smoothstep(.3, .7, luma(col));
+  // the foreground corners sink into shadow, framing the view
+  vec2 uv = p / res;
+  float corner = smoothstep(.62, 1., uv.y) * smoothstep(.18, .5, abs(uv.x - .5)) * (1. - sub);
+  col = mix(col, col * vec3(.3, .38, .36), corner * .75);
+  col *= vignette(p, .25);
+  o = vec4(col, 1.);
+}`;
+  const PAS = { skyTop: '#7aa3a8', skyMid: '#96c0c2', skyLow: '#c6dcda', glow: '#e2e3d2', far: '#c3cfc6', far2: '#8fa99d',
+    hill: '#b4bb8f', hillLit: '#cdd0a0', scarp: '#cdbb86', grass: '#8ba672', grassDark: '#5a7858',
+    leafDark: '#1f352b', leaf: '#2f4b39', leafMid: '#44683f', leafLit: '#7d9848', leafGold: '#a8943e', leafRust: '#6b6a2e',
+    trunk: '#3a3226', sand: '#d9c283', sandPale: '#e6d7a6', sandDark: '#a9935f', water: '#bad2c1', waterFar: '#d0dccb',
+    waterDeep: '#9db8ae', rock: '#8a9284', rockLit: '#c4c8b6', rockDark: '#39423d', wall: '#ddd7bf', wallShade: '#b3ad98',
+    roof: '#c9ad9a', brick: '#8c765a' };
+  const PAS_HZ = 640, PAS_T = 106;
+  const pasBox = (ctx, o) => o.frame === false ? [0, 0, ctx.W, ctx.H] : [ctx.W * 0.105, ctx.H * 0.105, ctx.W * 0.79, ctx.H * 0.79];
+  // a soft-edged patch of colour, given as 'r,g,b', for clouds, light on grass and shade on water
+  function soft(f, x, y, rx, ry, rgb, a, turn = 0) {
+    const gr = f.createRadialGradient(0, 0, 0, 0, 0, 1);
+    gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(0.55, `rgba(${rgb},${a * 0.6})`); gr.addColorStop(1, `rgba(${rgb},0)`);
+    f.save(); f.translate(x, y); f.rotate(turn); f.scale(rx, ry); f.fillStyle = gr; f.beginPath(); f.arc(0, 0, 1, 0, TAU); f.fill(); f.restore();
+  }
+  // a bush: a dark heap with a ragged edge, lighter along its top toward the light, and its shadow on the ground.
+  // sx is the side the light is on, -1 for the left.
+  function thicket(f, rnd, x, y, rx, ry, sx = -1) {
+    soft(f, x - sx * rx * 0.15, y + ry * 0.8, rx * 1.25, ry * 0.45, '36,56,44', 0.6);
+    f.fillStyle = PAS.leafDark; f.beginPath(); f.ellipse(x, y, rx * 0.86, ry * 0.8, 0, 0, TAU); f.fill();
+    const n = Math.max(8, Math.round(rx * ry / 60));
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * TAU, q = 0.55 + 0.45 * Math.sqrt(rnd());
+      disc(f, x + Math.cos(a) * rx * q, y + Math.sin(a) * ry * q, 5 + 8 * rnd(), rnd() < 0.55 ? PAS.leafDark : PAS.leaf);
+    }
+    for (let i = 0; i < n * 0.5; i++) {
+      const a = Math.PI * (0.95 + 0.75 * rnd()), q = 0.35 + 0.6 * Math.sqrt(rnd());
+      disc(f, x - sx * Math.cos(a) * rx * q, y + Math.sin(a) * ry * q, 4 + 7 * rnd(), rnd() < 0.7 ? PAS.leafMid : PAS.leafLit);
+    }
+  }
+  // a tall tree on slender trunks. Boughs fan up and out, and sprays of fronds hang along them, each dark beneath,
+  // green in the body and yellow on top. The lower sprays on the far side from the light have turned gold.
+  function tallTree(f, rnd, x, base, h, sx = -1) {
+    const fork = base - h * 0.24, sprays = [], nt = 2 + Math.floor(rnd() * 2), nb = 11 + Math.floor(rnd() * 4);
+    f.strokeStyle = PAS.trunk; f.lineCap = 'round';
+    for (let i = 0; i < nt; i++) {
+      const u = i / (nt - 1) - 0.5, x0 = x + u * h * 0.1;
+      f.lineWidth = h * (0.02 + 0.012 * rnd());
+      f.beginPath(); f.moveTo(x0, base + 6); f.quadraticCurveTo(x0 + (rnd() - 0.5) * 50, (base + fork) / 2, x + u * h * 0.3 + (rnd() - 0.5) * 40, fork - h * 0.12); f.stroke();
+    }
+    for (let i = 0; i < nb; i++) {
+      // the boughs that climb are the longest, so the crown stands taller than a fan
+      const u = (i + 0.25 + 0.5 * rnd()) / nb, a = -Math.PI * (0.08 + 0.84 * u), side = Math.abs(Math.cos(a));
+      const len = h * (0.56 - 0.2 * side + 0.14 * rnd()), bx = x + (u - 0.5) * h * 0.12, by = fork - h * (0.1 + 0.06 * rnd());
+      // the side boughs droop
+      const ex = bx + Math.cos(a) * len, ey = by + Math.sin(a) * len + side * h * 0.1;
+      f.lineWidth = h * 0.007;
+      f.beginPath(); f.moveTo(bx, by); f.quadraticCurveTo(bx + Math.cos(a) * len * 0.5, by + Math.sin(a) * len * 0.6 - h * 0.03, ex, ey); f.stroke();
+      const ns = Math.round(len / (h * 0.06));
+      for (let j = 0; j < ns; j++) {
+        const v = 0.12 + 0.88 * (j + rnd()) / ns;
+        // sprays lie flat and point outward, the way the bough runs
+        sprays.push({ x: bx + (ex - bx) * v + (rnd() - 0.5) * h * 0.1, y: by + (ey - by) * v - h * 0.03 * Math.sin(v * Math.PI) + (rnd() - 0.5) * h * 0.09,
+          a: Math.atan2(Math.sin(a) * 0.45, Math.cos(a)) + (rnd() - 0.5) * 0.5, s: h * (0.1 + 0.05 * rnd()) * (1.1 - 0.25 * v) });
+      }
+    }
+    // the crown's heart is solid shade, and hides where the boughs leave the trunks
+    for (let i = 0; i < 60; i++) { const a = rnd() * TAU, q = Math.sqrt(rnd()); disc(f, x + Math.cos(a) * h * 0.22 * q, fork - h * 0.2 + Math.sin(a) * h * 0.17 * q, h * 0.045, rnd() < 0.7 ? PAS.leafDark : PAS.leaf); }
+    const fan = (s, col, dx, dy, k) => {
+      f.fillStyle = col;
+      for (let i = -3; i <= 3; i++) {
+        const a = s.a + i * 0.3, l = s.s * k * (1 - 0.1 * Math.abs(i));
+        f.beginPath(); f.ellipse(s.x + dx + Math.cos(a) * l * 0.55, s.y + dy + Math.sin(a) * l * 0.55, l * 0.7, l * 0.13, a, 0, TAU); f.fill();
+      }
+    };
+    // From the top down, so each spray lies over the shade under the one above. Every frond is lit along its top,
+    // and the sprays toward the light are greener and more broadly lit.
+    sprays.sort((a, b) => a.y - b.y);
+    for (const s of sprays) {
+      const gold = sx * (x - s.x) > h * 0.16 && s.y > fork - h * 0.34 && rnd() < 0.75;
+      const lit = Math.min(1, Math.max(0, 0.45 + 1.6 * (sx * (s.x - x) + (fork - h * 0.3 - s.y)) / h));
+      fan(s, PAS.leafDark, -sx * s.s * 0.06, s.s * 0.2, 1.1);
+      fan(s, gold ? PAS.leafGold : PAS.leafLit, sx * s.s * 0.03, -s.s * (0.05 + 0.13 * lit), 0.97);
+      fan(s, gold ? PAS.leafRust : lit < 0.5 ? Restyle.mix(PAS.leafDark, PAS.leaf, lit * 2) : Restyle.mix(PAS.leaf, PAS.leafMid, lit * 2 - 1), 0, 0, 1);
+    }
+  }
+  // the gilt frame: a broad band carved with a running scroll of acanthus, a plain cove and a beaded inner edge.
+  // Each side is drawn running left to right with its outer edge on top, then turned into place and mitred.
+  let pasFrame = null;
+  function pasGilt(ctx) {
+    const { W, H, S } = ctx, key = W + 'x' + H;
+    if (pasFrame && pasFrame.key === key) return pasFrame.c;
+    const { c, g } = ctx.layer(), [bx, by, bw, bh] = pasBox(ctx, {}), T = PAS_T * S, rnd = Restyle.rng(17);
+    const GOLD = '#bb8d3c', PALE = '#ecd083', DEEP = '#6e4a1a', PIT = '#4a3114', INK = '#1c1005';
+    const tint = v => v > 0 ? Restyle.mix(GOLD, PALE, v) : Restyle.mix(GOLD, DEEP, -v);
+    const sides = [[bx - T, by - T, 0, bw + 2 * T], [bx + bw + T, by - T, 1, bh + 2 * T], [bx + bw + T, by + bh + T, 2, bw + 2 * T], [bx - T, by + bh + T, 3, bh + 2 * T]];
+    for (const [x, y, q, L] of sides) {
+      g.save();
+      g.translate(x, y); g.rotate(q * Math.PI / 2);
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(L, 0); g.lineTo(L - T, T); g.lineTo(T, T); g.closePath(); g.clip();
+      // the light is from the upper left: (lx, ly) points toward it in this side's own axes
+      const th = q * Math.PI / 2, lx = -0.7 * (Math.cos(th) + Math.sin(th)), ly = -0.7 * (Math.cos(th) - Math.sin(th)), out = -ly / 0.7;
+      g.fillStyle = tint(out * 0.9); g.fillRect(0, 0, L, T * 0.07);
+      g.fillStyle = tint(-out * 0.9); g.fillRect(0, T * 0.07, L, T * 0.03);
+      // the carved band: relief cut three times, as its shadow, its gold and the light along its upper left
+      const y0 = T * 0.1, hb = T * 0.5, yc = y0 + hb / 2, per = L / Math.round(L / (hb * 1.9)), A = hb * 0.16;
+      g.fillStyle = PIT; g.fillRect(0, y0, L, hb);
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      const carve = (w, draw) => {
+        g.save(); g.translate(-lx * 2.4 * S, -ly * 2.4 * S); g.strokeStyle = INK; g.lineWidth = w + 1.5 * S; draw(); g.restore();
+        g.strokeStyle = GOLD; g.lineWidth = w; draw();
+        g.save(); g.translate(lx * w * 0.2, ly * w * 0.2); g.strokeStyle = PALE; g.lineWidth = w * 0.34; draw(); g.restore();
+      };
+      const spiral = (cx, cy, r0, a0, dir) => {
+        g.beginPath();
+        for (let j = 0; j <= 32; j++) { const u = j / 32, a = a0 + dir * u * TAU * 1.5, r = r0 * (1 - 0.8 * u); g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+        g.stroke();
+      };
+      // an acanthus leaf: a spine that curls over at its tip
+      const leaf = (x0, y0, a, l, curl) => { g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(x0 + Math.cos(a) * l * 0.7, y0 + Math.sin(a) * l * 0.7, x0 + Math.cos(a + curl) * l, y0 + Math.sin(a + curl) * l); g.stroke(); };
+      for (let i = -1; i <= L / per; i++) {
+        const x0 = i * per;
+        // leaves thrown back from the stem into the corners of the band, above and below
+        for (const [xz, up] of [[x0, -1], [x0 + per / 2, 1]]) {
+          for (let j = 0; j < 4; j++) carve(hb * (0.2 - 0.025 * j), () => leaf(xz - per * 0.04, yc, up * (0.5 + 0.42 * j), hb * (0.52 - 0.05 * j), up * 0.5));
+          for (let j = 0; j < 3; j++) carve(hb * 0.15, () => leaf(xz + per * 0.02, yc, Math.PI - up * (0.55 + 0.45 * j), hb * (0.46 - 0.05 * j), -up * 0.5));
+        }
+        // a volute curled into each bay of the stem
+        carve(hb * 0.16, () => spiral(x0 + per * 0.25, yc - hb * 0.1, hb * 0.34, Math.PI / 2, 1));
+        carve(hb * 0.16, () => spiral(x0 + per * 0.75, yc + hb * 0.1, hb * 0.34, -Math.PI / 2, -1));
+        carve(hb * 0.17, () => { g.beginPath(); for (let j = 0; j <= 24; j++) g.lineTo(x0 + per * j / 24, yc + A * Math.sin(TAU * j / 24)); g.stroke(); });
+        for (const [dx, dy] of [[0.25, 0.1], [0.75, -0.1]]) { g.fillStyle = PALE; g.beginPath(); g.arc(x0 + per * dx, yc - hb * dy, hb * 0.07, 0, TAU); g.fill(); }
+      }
+      g.fillStyle = tint(out * 0.8); g.fillRect(0, y0 + hb, L, T * 0.03);
+      // the cove, hollowed toward the picture
+      const cove = g.createLinearGradient(0, T * 0.63, 0, T * 0.86);
+      cove.addColorStop(0, tint(-out * 0.9)); cove.addColorStop(0.6, tint(out * 0.2)); cove.addColorStop(1, tint(out * 0.8));
+      g.fillStyle = cove; g.fillRect(0, T * 0.63, L, T * 0.23);
+      // a row of beads along the inner edge
+      g.fillStyle = PIT; g.fillRect(0, T * 0.86, L, T * 0.11);
+      const nbead = Math.round(L / (T * 0.085)), bd = L / nbead;
+      for (let i = 0; i < nbead; i++) {
+        const cx = (i + 0.5) * bd, cy = T * 0.915;
+        g.fillStyle = GOLD; g.beginPath(); g.ellipse(cx, cy, bd * 0.42, T * 0.045, 0, 0, TAU); g.fill();
+        g.fillStyle = PALE; g.beginPath(); g.arc(cx + lx * bd * 0.16, cy + ly * bd * 0.16, bd * 0.15, 0, TAU); g.fill();
+      }
+      g.fillStyle = tint(-out * 0.7); g.fillRect(0, T * 0.97, L, T * 0.03);
+      // the sides turned from the light are duller, and the gilding is rubbed and flecked with age
+      if (out < 0) { g.fillStyle = 'rgba(40,22,4,0.22)'; g.fillRect(0, 0, L, T); }
+      for (let i = 0; i < L * T / (160 * S * S); i++) { g.fillStyle = rnd() < 0.7 ? 'rgba(40,24,8,0.35)' : 'rgba(255,236,170,0.3)'; g.fillRect(rnd() * L, rnd() * T, (1 + 2 * rnd()) * S, (1 + 2 * rnd()) * S); }
+      g.restore();
+    }
+    // the mitres
+    g.strokeStyle = 'rgba(28,16,5,0.6)'; g.lineWidth = 1.5 * S;
+    for (const [x, y, dx, dy] of [[bx, by, -1, -1], [bx + bw, by, 1, -1], [bx + bw, by + bh, 1, 1], [bx, by + bh, -1, 1]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx * T, y + dy * T); g.stroke(); }
+    pasFrame = { key, c };
+    return c;
+  }
+  Restyle.add({
+    name: 'pastoral', title: 'Pastoral river landscape', family: 'masters',
+    // frame false leaves off the gilt frame and the wall, and fills the screen with the painting
+    defaults: { frame: true },
+    post: [HEIGHT, PASTORAL],
+    uniforms: (o, t, ctx) => ({ hr1: 46 * ctx.S, hr2: 14 * ctx.S, hr3: 26 * ctx.S, hz: o.own ? PAS_HZ * ctx.S : o.horizon || 720 * ctx.S, haze: o.own ? 0.15 : 0.22 }),
+    paint: { line: 0, shade: 0.22, dark: '#26302a' },
+    box: pasBox,
+    // A braided river under a teal sky: far mountains, a sunlit ridge, a hill with a fortress, one tall tree, bushes
+    // down the far bank, boulders in the shallows and a sandy spit under the figure. The seed arranges it, and may
+    // mirror it.
+    backdrop(f, t, o, ctx) {
+      const U = units(f, ctx), hz = PAS_HZ, fl = (o.floor || 905 * ctx.S) / ctx.S, rnd = Restyle.rng((o.seed || 1) * 13 + 5);
+      const flip = rnd() < 0.5, fx0 = (o.focus ? o.focus[0] : ctx.W / 2) / ctx.S, fx = flip ? U - fx0 : fx0;
+      const ph = [rnd() * 6, rnd() * 6, rnd() * 6];
+      // a mirrored scene is still lit from the left, so what is drawn takes the light on its other side
+      const sx = flip ? 1 : -1, bush = (x, y, rx, ry) => thicket(f, rnd, x, y, rx, ry, sx);
+      if (flip) { f.translate(U, 0); f.scale(-1, 1); }
+      const sky = f.createLinearGradient(0, 0, 0, hz);
+      sky.addColorStop(0, PAS.skyTop); sky.addColorStop(0.45, PAS.skyMid); sky.addColorStop(0.8, PAS.skyLow); sky.addColorStop(1, PAS.glow);
+      f.fillStyle = sky; f.fillRect(0, 0, U, hz + 4);
+      // long bars of haze low in the sky, and small heaped clouds riding on them
+      const WHITE = '246,246,238';
+      for (let i = 0; i < 16; i++) soft(f, U * rnd(), hz - 30 - 340 * rnd() ** 1.5, 200 + 340 * rnd(), 7 + 12 * rnd(), WHITE, 0.2 + 0.3 * rnd());
+      for (let i = 0, n = 4 + Math.floor(rnd() * 4); i < n; i++) {
+        const x = U * (0.38 + 0.6 * rnd()), y = hz - 130 - 300 * rnd(), w = 110 + 150 * rnd();
+        soft(f, x, y + 12, w * 1.3, 14 + 8 * rnd(), WHITE, 0.6);
+        for (let j = 0; j < 8; j++) { const u = rnd() - 0.5, r = 14 + 22 * rnd(); soft(f, x + u * w * 1.2, y - 14 * rnd() * (1 - Math.abs(u) * 1.6), r * 1.3, r, WHITE, 0.75); }
+      }
+      // far mountains, palest at the back and climbing to one side
+      const ridge = (x, a, fr) => 0.6 * Math.abs(Math.sin(x / U * Math.PI * fr + a)) + 0.25 * Math.abs(Math.sin(x / 83 + a * 2.1)) + 0.15 * Math.abs(Math.sin(x / 31 + a * 3.7));
+      const range = (top, col) => { f.beginPath(); f.moveTo(0, hz + 6); for (let x = 0; x <= U; x += 12) f.lineTo(x, hz + 6 - top(x)); f.lineTo(U, hz + 6); f.closePath(); f.fillStyle = col; f.fill(); };
+      range(x => (50 + 170 * (x / U) ** 2) * ridge(x, ph[0], 2.3), PAS.far);
+      range(x => 10 + (30 + 90 * (x / U) ** 1.5) * ridge(x, ph[1], 3.1), PAS.far2);
+      // a sunlit ridge across the middle distance, its scarps bare and pale, with a watchtower on its back
+      const mid = x => 16 + 95 * Math.sin(Math.PI * ctx.clamp((x - U * 0.3) / (U * 0.62), 0, 1)) ** 0.8 * (0.75 + 0.25 * Math.sin(x / 140 + ph[2]));
+      range(mid, PAS.hill);
+      f.save(); f.clip();
+      f.strokeStyle = PAS.hillLit; f.lineWidth = 26; f.beginPath(); for (let x = 0; x <= U; x += 12) f.lineTo(x, hz + 6 - mid(x)); f.stroke();
+      f.fillStyle = PAS.scarp;
+      for (let i = 0; i < 6; i++) { const x = U * (0.48 + 0.38 * rnd()); f.beginPath(); f.ellipse(x, hz - mid(x) * (0.2 + 0.4 * rnd()), 40 + 80 * rnd(), 8 + 12 * rnd(), -0.15, 0, TAU); f.fill(); }
+      f.restore();
+      const wx = U * (0.52 + 0.2 * rnd());
+      f.fillStyle = PAS.wallShade; f.fillRect(wx, hz - mid(wx) - 12, 12, 20);
+      for (let i = 0; i < 9; i++) { const x = U * (0.4 + 0.5 * rnd()); bush(x, hz - 2 - 0.3 * mid(x) * rnd(), 18 + 22 * rnd(), 8); }
+      // the river, pale as the sky, and sandbars lying across the shallows, each with a darker wet edge
+      const wat = f.createLinearGradient(0, hz, 0, 1080);
+      wat.addColorStop(0, PAS.waterFar); wat.addColorStop(0.3, PAS.water); wat.addColorStop(1, PAS.waterDeep);
+      f.fillStyle = wat; f.fillRect(0, hz, U, 1080 - hz);
+      for (let i = 0; i < 6; i++) {
+        const y = hz + 14 + i * i * 7 + 8 * rnd(), w = U * (0.22 + 0.3 * rnd()), x = U * (0.4 + 0.36 * rnd()), h = 6 + i * 3.5;
+        f.fillStyle = PAS.sandDark; f.beginPath(); f.ellipse(x, y + h * 0.4, w / 2, h, 0, 0, TAU); f.fill();
+        f.fillStyle = i % 2 ? PAS.sand : PAS.sandPale; f.beginPath(); f.ellipse(x, y, w / 2, h, 0, 0, TAU); f.fill();
+      }
+      // light lying in streaks on the still water
+      f.strokeStyle = 'rgba(236,244,236,0.5)'; f.lineWidth = 3;
+      for (let i = 0; i < 16; i++) { const x = fx + 180 + (U * 0.5 - 180) * rnd(), y = hz + 230 + (1080 - hz - 250) * rnd(); f.beginPath(); f.moveTo(x, y); f.lineTo(x + 70 + 130 * rnd(), y); f.stroke(); }
+      // each bank throws a dark reflection on the water under it, fading as it goes down
+      const reflect = path => { f.save(); f.fillStyle = 'rgba(40,62,54,0.2)'; for (let i = 1; i <= 4; i++) { f.translate(0, 12); f.fill(path); } f.restore(); };
+      // the far bank: a grassy slope climbing out of the frame, bushes thick along its crest
+      const crest = [[U + 20, hz - 150], [U * 0.93, hz - 60], [U * 0.84, hz + 30], [U * 0.74, hz + 110], [U * 0.66, hz + 150]];
+      const rb = C(ctx, [...crest, [U * 0.7, hz + 200], [U * 0.84, fl - 10], [U * 0.9, 1100], [U + 20, 1100]]);
+      reflect(rb);
+      fill(f, rb, PAS.grass);
+      f.save(); f.clip(rb);
+      soft(f, U * 0.9, hz + 170, 260, 90, '190,200,150', 0.8, -0.5);
+      soft(f, U * 0.83, fl - 14, 190, 30, '217,194,131', 0.9, -0.25);
+      f.restore();
+      for (let i = 0; i < 9; i++) {
+        const u = i / 8, j = Math.min(3, Math.floor(u * 4)), v = u * 4 - j, x = crest[j][0] + (crest[j + 1][0] - crest[j][0]) * v, y = crest[j][1] + (crest[j + 1][1] - crest[j][1]) * v;
+        bush(x - 10 + 30 * (rnd() - 0.5), y + 6, (96 - 62 * u) * (0.8 + 0.4 * rnd()), (70 - 50 * u) * (0.8 + 0.4 * rnd()));
+      }
+      bush(U * 0.975, hz - 250, 110, 130);
+      // boulders in the shallows, each with a lit top and a dark foot in the water
+      for (let i = 0, n = 3 + Math.floor(rnd() * 3); i < n; i++) {
+        const w = (i ? 70 + 50 * rnd() : 170 + 40 * rnd()), h = w * (0.4 + 0.12 * rnd()), x = U * 0.66 + (i ? 110 + i * 95 + 30 * rnd() : 0), y = fl + 112 + 26 * rnd() - i * 5;
+        const j = () => 1 + 0.2 * (rnd() - 0.5), X = u => x - sx * u * w;
+        soft(f, x, y + 10, w * 0.62, h * 0.36, '36,52,48', 0.75);
+        fill(f, P(ctx, [[X(-0.5), y + 4], [X(-0.47 * j()), y - h * 0.55 * j()], [X(-0.2), y - h * j()], [X(0.22 * j()), y - h * 0.9], [X(0.46), y - h * 0.45 * j()], [X(0.5), y + 4]]), PAS.rockDark);
+        fill(f, P(ctx, [[X(-0.44), y - h * 0.3], [X(-0.4 * j()), y - h * 0.6], [X(-0.18), y - h * 0.95 * j()], [X(0.2), y - h * 0.86], [X(0.3 * j()), y - h * 0.5], [X(-0.05), y - h * 0.3 * j()]]), PAS.rock);
+        fill(f, P(ctx, [[X(-0.38), y - h * 0.62], [X(-0.17), y - h * 0.92], [X(0.18), y - h * 0.84], [X(0.02), y - h * 0.62 * j()]]), PAS.rockLit);
+      }
+      // the near bank: the fortress hill falling to a sandy shore, and a spit run out under the figure
+      const shore = [[U * 0.455, hz + 62], [U * 0.43, hz + 120], [fx - 70, fl - 78], [fx + 150, fl - 46], [fx + 235, fl + 6], [fx + 170, fl + 74], [fx - 60, fl + 118], [fx - 330, 1100]];
+      const lb = C(ctx, [[-20, hz - 150], [U * 0.1, hz - 168], [U * 0.2, hz - 120], [U * 0.3, hz - 40], [U * 0.4, hz + 30], ...shore, [-20, 1100]]);
+      reflect(lb);
+      fill(f, lb, PAS.grass);
+      f.save(); f.clip(lb);
+      for (const [x, y, rx, ry, a] of [[U * 0.13, hz - 70, 330, 90, 0.25], [U * 0.3, hz + 150, 300, 70, 0.3], [U * 0.09, hz + 200, 260, 60, 0.2]]) soft(f, x, y, rx, ry, '190,200,150', 0.85, a);
+      soft(f, U * 0.2, hz + 60, 300, 60, '80,112,84', 0.5, 0.3);
+      for (let i = 0; i < 5; i++) soft(f, U * 0.42 * rnd(), hz + 40 + 380 * rnd(), 120 + 160 * rnd(), 24 + 30 * rnd(), '176,168,104', 0.45, 0.25);
+      f.strokeStyle = PAS.sand; f.lineWidth = 130; f.lineJoin = 'round'; f.stroke(C(ctx, shore, false));
+      f.strokeStyle = PAS.sandPale; f.lineWidth = 46; f.stroke(C(ctx, shore.map(([x, y]) => [x - 14, y - 4]), false));
+      f.fillStyle = PAS.sand; f.beginPath(); f.ellipse(fx + 40, fl + 16, 250, 96, 0.08, 0, TAU); f.fill();
+      soft(f, fx - 20, fl - 10, 200, 46, '230,215,166', 0.9, 0.06);
+      f.strokeStyle = PAS.sandDark; f.lineWidth = 12; f.stroke(C(ctx, shore, false));
+      // stones on the sand
+      for (let i = 0; i < 9; i++) { const a = rnd() * TAU, q = Math.sqrt(rnd()); f.fillStyle = rnd() < 0.5 ? PAS.rock : PAS.sandDark; f.beginPath(); f.ellipse(fx + 40 + Math.cos(a) * 230 * q, fl + 30 + Math.sin(a) * 70 * q, 6 + 10 * rnd(), 4 + 4 * rnd(), 0, 0, TAU); f.fill(); }
+      f.restore();
+      // the fortress: round towers under cone roofs, a keep between them, and a curtain wall running down the hill
+      const kx = U * (0.035 + 0.05 * rnd()), ky = hz - 150;
+      const tower = (x, w, h) => {
+        f.fillStyle = PAS.wall; f.fillRect(x, ky - h, w, h + 14);
+        f.fillStyle = PAS.wallShade; f.fillRect(sx < 0 ? x + w * 0.62 : x, ky - h, w * 0.38, h + 14);
+        fill(f, P(ctx, [[x - w * 0.14, ky - h], [x + w / 2, ky - h - Math.min(w * 0.42, 26)], [x + w * 1.14, ky - h]]), PAS.roof);
+        f.fillStyle = PAS.brick; for (let i = 0; i < Math.round(w / 34); i++) f.fillRect(x + w * 0.2 + i * 30, ky - h * 0.62, 5, 12);
+      };
+      tower(kx + 44, 124, 44); tower(kx, 46, 78); tower(kx + 160, 40, 66); tower(kx + 214, 52, 40);
+      f.fillStyle = PAS.brick; f.fillRect(kx + 90, ky - 4, 300, 24);
+      for (const x of [kx + 200, kx + 300, kx + 384]) f.fillRect(x, ky - 16, 15, 36);
+      bush(kx + 150, ky + 40, 190, 34);
+      bush(U * 0.22, hz - 40, 80, 46);
+      // the tree, bushes in its shade, and dark growth in the near corner
+      const tx = U * (0.3 + 0.07 * rnd()), tb = hz + 76;
+      f.fillStyle = PAS.grassDark; f.beginPath(); f.ellipse(tx - sx * 70, tb + 4, 190, 26, 0, 0, TAU); f.fill();
+      bush(tx - sx * 110, tb - 30, 120, 44);
+      tallTree(f, rnd, tx, tb, tb - 110 - 40 * rnd(), sx);
+      bush(U * 0.045, fl + 20, 150, 110);
+      bush(U * 0.15, fl + 150, 130, 60);
+      f.restore();
+    },
+    // a plastered wall, and the shadow the frame throws on it
+    under(g, t, o, ctx) {
+      if (o.frame === false) return;
+      const { W, H, S } = ctx, [bx, by, bw, bh] = pasBox(ctx, o), T = PAS_T * S, wall = g.createLinearGradient(0, 0, W, H);
+      wall.addColorStop(0, '#d8d3c8'); wall.addColorStop(1, '#bdb7ab');
+      g.fillStyle = wall; g.fillRect(0, 0, W, H);
+      g.save();
+      g.shadowColor = 'rgba(30,24,16,0.45)'; g.shadowBlur = 34 * S; g.shadowOffsetX = 10 * S; g.shadowOffsetY = 16 * S;
+      g.fillStyle = '#5e3b15'; g.fillRect(bx - T, by - T, bw + 2 * T, bh + 2 * T);
+      g.restore();
+    },
+    // the frame, and its shadow on the canvas along the top and the left
+    dress(g, t, o, ctx) {
+      if (o.frame === false) return;
+      const { S } = ctx, [bx, by, bw, bh] = pasBox(ctx, o);
+      for (const [x1, y1, w, h] of [[0, 14 * S, bw, 14 * S], [14 * S, 0, 14 * S, bh]]) {
+        const sh = g.createLinearGradient(bx, by, bx + x1, by + y1);
+        sh.addColorStop(0, 'rgba(20,14,6,0.4)'); sh.addColorStop(1, 'rgba(20,14,6,0)');
+        g.fillStyle = sh; g.fillRect(bx, by, w, h);
+      }
+      g.drawImage(pasGilt(ctx), 0, 0);
     },
   });
 

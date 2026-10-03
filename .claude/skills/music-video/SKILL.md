@@ -308,6 +308,8 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   more oil painting-esque"). Lay it in as a stroke for every feather, in broken colour with a lighter stroke along
   each, shade the body, run a few dry flicks past the tips, and set its looseness to about 0.5 so the painter strokes
   it too.
+- Move, turn or scale a drawn group in a lit 2D film with `Paint.group`, which takes the group's solids along, so a
+  log that tumbles or a stump set far off is still lit as a solid.
 
 ## Three.js and WebGL films
 

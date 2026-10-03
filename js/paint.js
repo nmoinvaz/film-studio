@@ -930,5 +930,27 @@
     return { render };
   }
 
-  return { create, flat, LOOKS };
+  // Paint.group(layers, { at, move, turn, scale }, draw) draws a group of things into Paint.flat's layers turned by
+  // `turn` (radians) and scaled by `scale` about the point `at`, then carried by `move`. The solids the things add to
+  // layers.prims go with them, so something that tumbles, floats or stands far off is still lit as the solid it is.
+  // It returns what draw returns.
+  function group(Ly, o, draw) {
+    const [x, y] = o.at || [0, 0], [dx, dy] = o.move || [0, 0], a = o.turn || 0, s = o.scale ?? 1, c = Math.cos(a) * s, sn = Math.sin(a) * s;
+    const ctxs = [Ly.alb, Ly.dat].concat(Ly.loose ? [Ly.loose] : []), n = Ly.prims.length;
+    const at = p => [x + dx + (p[0] - x) * c - (p[1] - y) * sn, y + dy + (p[0] - x) * sn + (p[1] - y) * c];
+    for (const g of ctxs) { g.save(); g.translate(x + dx, y + dy); g.rotate(a); g.scale(s, s); g.translate(-x, -y); }
+    let out;
+    try { out = draw(); } finally { for (const g of ctxs) g.restore(); }
+    for (let i = n; i < Ly.prims.length; i++) {
+      const p = Ly.prims[i];
+      // a facet keeps its slope: its plane's points go with the group, their heights scaled about the solid's own
+      if (p.plane) p.plane = p.plane.map(q => [...at(q), (p.z || 0) + (q[2] - (p.z || 0)) * s]);
+      p.a = at(p.a); p.b = at(p.b); p.r0 *= s;
+      if (p.r1 != null) p.r1 *= s;
+      if (p.k != null) p.k *= s;
+    }
+    return out;
+  }
+
+  return { create, flat, group, LOOKS };
 });

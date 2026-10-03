@@ -374,8 +374,9 @@ CROP=900:560:510:300 .claude/skills/music-video/crops.sh film/film.json /tmp/pos
   stills and as a short looping clip, and let them pick. Don't guess a single value.
 - For a look the user is unsure of, render labelled options: a sheet of each at three moments, or a 2×2 clip when
   it moves. Switch each option with a tiny script that sets `self.X` before `film.js` in a copy of `film.json`. The
-  user picked quickly from sheets for a night sky, a clock face and a rewind effect. This `ffmpeg` has no `drawtext`
-  filter, so label tiles with `@napi-rs/canvas`.
+  user picked quickly from sheets for a night sky, a clock face and a rewind effect. Tile the options under their labels with
+  `node .claude/skills/music-video/options.js out.png "A  Label=a.png" "B  Label=b.png" --cols 1`, since this `ffmpeg`
+  has no `drawtext` filter.
 - Show options at the size the film shows them, and over the film's own background. A gap between two arms that
   read clearly in a big study looked like one arm at film size, and the user rejected two values chosen from studies
   before picking one from a sheet at film size.
@@ -418,6 +419,9 @@ python3 player/build.py film/film.json && node js/pix.js check film/dist/film.ht
 - When a render is stopped to restart it with a change, delete its partial `-vN.mp4` so the next one reuses the
   number.
   Do the same with a finished draft the user never saw, so the numbers match what they watched.
+- Check the finished file itself with `.claude/skills/music-video/frames.sh film-v3.mp4 /tmp/v3.png 29.97 30 33.2`,
+  which pulls those frames out of the video and tiles them: the join between reused chunks, the last frames before a
+  fade. `CROP=w:h:x:y` looks at one region.
 - Before changing a film after a draft, copy all its source files to `versions/vN/`, named for the draft they made.
   When the user asks to undo something ("change the land back"), diff against the draft they liked and restore
   exactly that, rather than rewriting it from memory.

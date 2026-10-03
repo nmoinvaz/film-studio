@@ -391,6 +391,7 @@ For films drawn like a charcoal sketch, in the manner of William Kentridge. Ever
 - **Colour:** **`colour()`** gives a layer laid under the charcoal. Keep colour for one idea, like a sunset or the warmth of home.
 - **`layer(w, h, draw, { cover })`** draws something once onto its own sheet, and **`sprite`** places it each frame. Blur is only for these cached sheets. A canvas `filter` blur costs tens of milliseconds a shape in napi-rs, so live soft edges are feathered strokes instead.
 - **Boil:** set **`boil`** to redraw every line with fresh jitter. Changing it on the song's hi-hats makes the drawing shimmer in time with the rhythm.
+- **Finished sheets:** **`bake(L, from, to)`** presses a `layer` into the paper's tooth once and gives it as a finished picture, see-through where the paper is bare, for a film that sets its sheets down on a frame it composes itself. `from` and `to` press a share of its height at a time. **`finish(ctx, { over: true, region, solid })`** then presses only the charcoal drawn this frame over what is on `ctx` already, in the `region` that moved, with paper laid under anything darker than `solid` so a toned figure hides what is behind it.
 
 ### beads.js: films strung in beads
 For films that look strung in glass seed beads, like Maasai beadwork. Draw each frame flat in bead colours, and **`frame()`** strings it as beads: each bead takes the colour under its centre, snapped to the palette. Needs `gl.js`, so these films render with `shoot.js`. About 120 ms a 1080p frame.

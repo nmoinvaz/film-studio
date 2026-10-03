@@ -398,6 +398,29 @@
       g.drawImage(L.canvas, x, y, w, h);
       g.restore();
     }
+    // Press a sheet made by layer into the paper's tooth once, so that a film which composes its own frame can
+    // set it down as a finished picture instead of pressing every frame. Where the sheet covers, o.paper is laid
+    // under the charcoal, and the rest stays see-through. from and to (0..1) press only that share of its
+    // height, for work spread over several frames. Gives the pressed canvas, kept as L.baked.
+    function bake(L, from = 0, to = 1, o = {}) {
+      const c = L.canvas, w = c.width, h = c.height, y0 = Math.round(from * h), n = Math.round(to * h) - y0;
+      if (!L.baked) L.baked = env.makeCanvas(w, h);
+      if (n <= 0) return L.baked;
+      const d = c.getContext('2d').getImageData(0, y0, w, n).data, k = L.cover ? L.cover.getContext('2d').getImageData(0, y0, w, n).data : null;
+      const bg = L.baked.getContext('2d'), im = bg.createImageData(w, n), q = im.data, pap = o.paper || PAPER;
+      for (let y = 0, p = 0; y < n; y++) {
+        const row = ((y + y0) % PH) * PW;
+        for (let x = 0; x < w; x++, p += 4) {
+          const a = d[p + 3] / 255, cov = k ? k[p + 3] : 0;
+          if (!a && !cov) continue;
+          const a2 = a * (1 - valley[row + x % PW] * TOOTH * (1 - a * a * a));
+          if (cov) { q[p] = pap[0] * (1 - a2) + INK[0] * a2; q[p + 1] = pap[1] * (1 - a2) + INK[1] * a2; q[p + 2] = pap[2] * (1 - a2) + INK[2] * a2; q[p + 3] = Math.max(cov, a2 * 255); }
+          else { q[p] = INK[0]; q[p + 1] = INK[1]; q[p + 2] = INK[2]; q[p + 3] = a2 * 255; }
+        }
+      }
+      bg.putImageData(im, 0, y0);
+      return L.baked;
+    }
     // draw something faintly: into a scratch sheet first, then onto the drawing at a given strength,
     // softened, as the trace an eraser leaves of what was there before
     function ghost(g, amount, draw, o = {}) {
@@ -439,9 +462,35 @@
     }
     // press the charcoal into the paper and write the frame; o.dust adds a soft halo of loose powder,
     // o.fade (0..1) lightens the whole drawing towards bare paper, and o.paper is a canvas the size of the
-    // frame to draw on instead of the plain sheet, like a printed ledger page, with the sheet's mottling kept
-    let img = null;
+    // frame to draw on instead of the plain sheet, like a printed ledger page, with the sheet's mottling kept.
+    // o.over writes only the charcoal, laid over what the film has drawn on out already and see-through where the
+    // paper is bare. o.region ([x, y, w, h] in units) limits that to the part of the frame that moved, and o.solid
+    // lays o.paper under any charcoal darker than it (0..1), so a toned figure hides what is behind it.
+    let img = null, lay = null, layImg = null;
     function finish(out, o = {}) {
+      if (o.over) {
+        const R = o.region || [0, 0, W, H], x0 = clamp(Math.floor(R[0] * S), 0, PW), y0 = clamp(Math.floor(R[1] * S), 0, PH);
+        const w = clamp(Math.ceil((R[0] + R[2]) * S), 0, PW) - x0, h = clamp(Math.ceil((R[1] + R[3]) * S), 0, PH) - y0;
+        if (w <= 0 || h <= 0) return;
+        if (!lay || lay.width !== w || lay.height !== h) { lay = env.makeCanvas(w, h); layImg = lay.getContext('2d').createImageData(w, h); }
+        const d = dg.getImageData(x0, y0, w, h).data, q = layImg.data, fade = 1 - (o.fade || 0), solid = o.solid ?? 2, pap = o.paper || PAPER;
+        for (let y = 0, p = 0; y < h; y++) {
+          const row = (y + y0) * PW + x0;
+          for (let x = 0; x < w; x++, p += 4) {
+            const a = d[p + 3] / 255 * fade;
+            if (!a) { q[p + 3] = 0; continue; }
+            const a2 = a * (1 - valley[row + x] * TOOTH * (1 - a * a * a));
+            if (a > solid) { q[p] = pap[0] * (1 - a2) + INK[0] * a2; q[p + 1] = pap[1] * (1 - a2) + INK[1] * a2; q[p + 2] = pap[2] * (1 - a2) + INK[2] * a2; q[p + 3] = 255; }
+            else { q[p] = INK[0]; q[p + 1] = INK[1]; q[p + 2] = INK[2]; q[p + 3] = a2 * 255; }
+          }
+        }
+        lay.getContext('2d').putImageData(layImg, 0, 0);
+        out.save();
+        out.setTransform(1, 0, 0, 1, 0, 0);
+        out.drawImage(lay, x0, y0);
+        out.restore();
+        return;
+      }
       if (o.dust !== 0) {
         xg.setTransform(1, 0, 0, 1, 0, 0);
         xg.clearRect(0, 0, PW, PH);
@@ -478,7 +527,7 @@
       out.putImageData(img, 0, 0);
     }
 
-    return Object.assign(self, { mk, path, resample, cover, feather, outline, residue, tone, grad, smudge, stroke, strokes, sweep, hatch, erase, rub, glow, shape, box, rectPts, circle, line, layer, sprite, ghost, text, begin, finish, zoomOf });
+    return Object.assign(self, { mk, path, resample, cover, feather, outline, residue, tone, grad, smudge, stroke, strokes, sweep, hatch, erase, rub, glow, shape, box, rectPts, circle, line, layer, sprite, bake, ghost, text, begin, finish, zoomOf });
   }
   return { create, hash };
 });

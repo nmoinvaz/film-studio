@@ -166,10 +166,23 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   or hat then passes in front. Tilt heads about the base of the neck, not the eyes.
 - **Props:** work out each hand's point after every arm is posed (`handAt`), and draw props there. Drawn at the
   target instead, props float when an arm is mid-blend or can't reach.
+- **Phones and small held things:** a phone lies in the palm, over the curled fingers, with the fingertips over its
+  far edge and the thumb along its near edge, tipped back toward the eyes. Drawn on top of a fist it reads like a
+  lollipop, and drawn flat to the camera it reads as showing it to us. Things that stand behind a forearm in a tight
+  close-up lose their feet and look as if they float ("the coffee is off the table"), so leave them out of that shot.
+- **Animals in profile:** draw their heads in profile all through, ears included, one just ahead of the other and
+  each with its own lit solid. Front-view ears set side by side on a profile head read as horns, and an ear without a
+  solid gets painted over and looks cut off.
 - **Food and drink:** aim what's held at the mouth with `bring` and `mouthOf`. Aiming the wrist lands food on
   the cheek. Open the receiver's mouth as it arrives.
 - **Hands:** pick a hand pose for each action (`open` to dance or wave, `point`, `pinch` a grape or flower,
   `hold` a cup or book, `fist` on an oar, `relaxed` otherwise). Flip the hands on one side of the body.
+- **Wrists:** scan the whole film for crooked wrists before every full render, rather than waiting for the user to
+  find them. Have the film's `probe(t)` return each wrist's bend (`F.wristBends` in `js/figure2d.js`) and flag
+  anything past about 50 degrees. Turn every hand placed by a point and an angle chosen by eye back within reach of
+  its forearm (`F.settle`), and pose every contact through `js/grasp.js` and `js/typing.js`. In the Focus film the
+  user asked "why so many crooked hands"; the scan found 326 frames, both of the user's timestamps among them, and
+  after settling, the worst bend in the film was 49 degrees.
 - **Moves:** blend between poses with eased windows, and move a hand between poses round the outside of its
   shoulder (`arcLerp`), never across the face. Chain dance moves so the arms don't drop between them.
 - **Eyes:** ease the gaze to a new spot every few bars, and make glances eased windows. A gaze that switches
@@ -214,7 +227,9 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   different decades, date the story so each move lands in its own era. Keep joined hands up through the whole of a
   spin, because hands dropping halfway read as her touching her face and the user counted one spin, not two. Dance
   on the spot inside a frame, like a canvas, by zeroing the move's travel.
-- **Staging:** draw things on water back to front by depth. Clip figures just under the rim of whatever they sit
+- **Staging:** stage every action against a background that contrasts with it. Coffee poured in front of a brown
+  door and shelf couldn't be seen through two rounds of notes, until the pour moved in front of cream tiles. Draw
+  things on water back to front by depth. Clip figures just under the rim of whatever they sit
   in. Give standing things ground that contrasts with the sky behind, or they float.
 
 ## Drawn films
@@ -276,6 +291,9 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
   (`--jobs`), each in its own fresh Chrome, then joins them and adds the soundtrack in one pass. One long Chrome
   session slowed to about 3 frames a second and crashed partway through a 4-minute film. Chunks run at about 7
   frames a second each at 1080p30, and a chunk that fails is rendered again. `--single` renders in one session.
+- Re-render a fix with `--reuse film-v8.mp4 --only 147b-151b`: only the chunks that touch those times are rendered
+  and the rest are copied from the earlier video, about 3 minutes instead of 20. A change that shows in many shots
+  (a colour, a prop on the set) or moves the film's timing still needs a full render.
 - Keep film grain off, because it doubles the bitrate.
 - `--define KEY=value` sets `self.KEY` in the page, so one render can try a variant without editing the film. A
   value can hold commas, so a list or JSON works.

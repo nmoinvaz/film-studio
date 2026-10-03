@@ -243,6 +243,9 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   songbird drawn 30 cm long was "huge" and at 15 cm still too big; 10 cm was right.
 - **A new figure:** its costume and its movement can be built by two subagents at once while the set and the story
   are built here. Give each its own files, name the calls the other code will make, and set a render budget.
+  When its work comes back, run the whole of `node js/movecheck.js`, not only the new module's cases. A limit added
+  for the swing's `pop` was applied to every module and failed Grasp and Typing in CI after the push; a limit meant
+  for one module goes in `LIMIT_IN`.
 - **Flying into portals:** move every figure that flies into or out of a portal with `js/flight.js`. Give the
   tunnel one held flying pose at one held spot, and have every way in (`Flight.takeoff`) end there. Ride on into the
   heart (`Flight.away`) and dive the camera after him (`Flight.dive`), then start the next shot pulling back out of

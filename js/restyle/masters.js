@@ -1200,10 +1200,11 @@ void main() {
         const d = y - shore, far = shore <= base + 2 * S, bank = !far && shore - run > 50 * S, ys = shore - (bank ? 2 : 1) * d, yh = 2 * base - y;
         const xs = Math.min(W - 1, Math.max(0, x + Math.round(Math.sin(y * 0.5 / S + x * 0.02 / S) * Math.min(1.6, 0.3 + d * 0.012) * S)));
         let j = shore >= 0 && ys >= run ? (ys * W + xs) * 4 : -1, a = far ? 0.6 : 0.92 - 0.24 * Math.min(1, d / (320 * S));
-        // A bank shows only what stands taller than most of the ground between it and the shore, so a bush back on
-        // the sand is not seen. A thing in the water shows its leaves, and whatever rises straight from the water.
+        // A bank shows only what stands taller than most of the ground between it and the shore, and a broad flat of
+        // sand shows nothing. A thing in the water shows its leaves, and whatever rises straight from it.
         const green = solid(j) && L[j + 1] > L[j] + 4 && L[j + 1] > L[j + 2] + 4;
-        const seen = far || (bank ? tall[ys] >= LOW && tall[ys] > 0.7 * (shore - foot[ys]) : green || (tall[ys] > 0 && foot[ys] > shore));
+        const beach = bank && [3, 24, 48].every(k => { const yb = shore - Math.round(k * S); return yb >= 0 && sandy((yb * W + x) * 4); });
+        const seen = far || (bank ? !beach && tall[ys] >= LOW && tall[ys] > 0.7 * (shore - foot[ys]) : green || (tall[ys] > 0 && foot[ys] > shore));
         if (!solid(j) || !seen) { j = !bank && yh >= 0 ? (yh * W + xs) * 4 : -1; a = 0.6; }
         // the sky first, and the land over it
         const k = (Math.max(0, 2 * top - y) * W + xs) * 4;
@@ -1459,11 +1460,22 @@ void main() {
     const tx = U * (0.3 + 0.07 * rnd()), tb = hz + 76;
     cast(tx - sx * 20, tb + 16, 340, 40);
     for (let i = 0; i < 5; i++) bush(tx - sx * (40 + 150 * rnd()), tb - 16 - 30 * rnd(), 40 + 50 * rnd(), 18 + 20 * rnd());
-    tallTree(f, rnd, tx, tb, tb - 110 - 40 * rnd(), sx);
+    // the tree is painted on a layer of its own, so the river can mirror it about its foot
+    const TREE = ctx.layer();
+    units(TREE.g, ctx);
+    if (flip) { TREE.g.translate(U, 0); TREE.g.scale(-1, 1); }
+    tallTree(TREE.g, rnd, tx, tb, tb - 110 - 40 * rnd(), sx);
+    TREE.g.restore();
     for (const [x, y, rx, ry] of [[U * 0.045, fl + 20, 150, 100], [U * 0.15, fl + 150, 130, 60], [U * 0.02, fl - 90, 90, 50]]) { bush(x, y, rx, ry); clump(f, rnd, x, y - ry * 0.4, rx * 0.8, ry * 0.6, sx, PAS.green); }
     f.restore();
-    // the river mirrors the sky and the land, a few ripples catch the light, and the land goes on over it
+    // the river mirrors the sky and the land, and the tree upside down from its foot, darker than it stands. A few
+    // ripples catch the light, and the land goes on over it all.
     const water = pasMirror(out, f, ctx, hz);
+    out.save(); out.setTransform(1, 0, 0, 1, 0, 0);
+    out.globalAlpha = 0.8; out.filter = `brightness(0.58) blur(${(1.4 * ctx.S).toFixed(1)}px)`;
+    out.translate(0, 2 * tb * ctx.S); out.scale(1, -1); out.drawImage(TREE.c, 0, 0);
+    out.restore();
+    f.drawImage(TREE.c, 0, 0);
     out.lineCap = 'round';
     for (let i = 0; i < 30; i++) {
       const x = U * rnd(), y = hz + 60 + (1010 - hz) * rnd() ** 0.7, l = (16 + 70 * rnd()) * (0.4 + (y - hz) / 440);

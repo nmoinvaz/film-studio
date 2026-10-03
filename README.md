@@ -32,6 +32,7 @@ film-studio/
 │   ├── pair.js          drawn figures: handshakes, hugs, high fives, lifting a child, walking hand in hand
 │   ├── typing.js        drawn figures: hands on a laptop or keyboard, keys struck on the beat, Enter, the trackpad
 │   ├── turn.js          drawn figures: turning round in the round, in a swivel chair or stepping on the spot, lit
+│   ├── swing.js         drawn figures: swinging an axe, a maul or a sledge overhead, each blow landing on its hit
 │   ├── flight.js        figures flying into and out of portals and tunnels, and the camera diving after them
 │   ├── jump.js          figures jumping as an animator draws it: anticipation, pop, tuck, reach and landing
 │   ├── dance.js         fifty dance moves as keyed body elements on the beat, solo or with a partner in hold
@@ -327,8 +328,17 @@ Draw every turn of a flat, lit figure through this, never as a mirror flip or a 
 - At +-90 the figure has Figure2D's proportions (**`Turn.PROFILE`**), so a film can cut between its own profile figure and this one. Draw the profile figure while `Turn.at` gives a `side` (with `cut: 20`, say) and this one in between. A standing turn ends `2 * body.pivot` along, and `hip` says where.
 - **`Turn.check(o)`** runs `o.turn` over the figure `o` and reports in degrees how far it goes the wrong way round (`wrong`), how far a lead passes 25 (`over`) and how far the ends miss (`ends`). In centimetres it reports a planted foot's `slide`, `sink` and `hover`, a hand or foot short of its target (`reach`), a hand off the mug (`held`), the hips off the chair (`float`, `sink`), and how far the figure at +-90 is from the profile it cuts to (`cut`).
 
+### swing.js: swinging an axe, a maul or a sledgehammer
+Swing every two-handed tool through this. An axe posed by eye lands beside the wood, late or early, and leaves the hands behind. Here each blow is timed back from its hit: the lift with the bottom hand at the handle's end and the top hand sliding up toward the head, a short hold at the top with the head of the tool up behind his own, and a strike that accelerates and lands on the hit exactly, the top hand sliding down to meet the other, the knees bending and the torso folding from the hips. The feet stay planted. Geometry and poses only, in Turn's terms, and the film draws the figure with `Turn.figure`, and the wood.
+- **`Swing.plan({ tool, hits, target, through, hand, start, end, amp, side, stance, toe, body })`** plans the performance in seconds. `tool` is `'axe'`, `'maul'` or `'sledge'`, or `{ kind, length, grip, slide, colors }` over `Turn.TOOLS`' sizes. `hits` are the times the bit lands, 0.7 s or more apart, or `{ t, kind, target }` each. A `'split'` carries on down `through` to the block (30), a `'stick'` stops buried and is wrenched free, and a `'glance'` skids off the side of the wood. `hand` is the top hand, and `amp` the size of the swing.
+- **`target`** is where the bit lands, `[forward, up as a negative y, right]` in centimetres from the floor point under the hips. Leave it out, or its forward part `null`, and the plan puts it where a level handle and long arms reach, about a metre ahead for an axe, and says where in `target`. Stand the wood there. A mark much nearer than that leaves no room for the handle, and `check` reports it.
+- Blows close together shorten the lift and the hold, and take a little off the swing. In a gap of about 2.4 s or more he brings the tool to rest across his thighs and breathes until the next lift. `start` is when he first takes it up, and `end` when he is at rest again.
+- **`at(t)`** gives `phase` (`'rest'`, `'lift'`, `'top'`, `'strike'`, `'impact'` or `'recover'`), `u`, the hit's `index`, `since` and `until` in seconds, `impact` (1 on a hit, gone in 0.4 s, for dust and shakes), the `bit`, `tool` and `hands` in the floor frame, and `figure`. **`keys(i)`** gives the times of a blow's telling moments, for a filmstrip.
+- **`Swing.figure(s, { yaw, head })`** turns a moment into `Turn.figure`'s options: the yaws with the planted feet and the hips, `lean`, `nod`, the two `grip` arms and the `tool`. `head` turns the head that much further, so a film can have him glance away. The plan itself never turns the head, and `nod` keeps the face on the wood through the strike.
+- **`Swing.check(plan)`** measures the plan through `Turn.pose`, 30 times a second. In centimetres it reports the bit off its mark at each hit (`miss`), a hand off the handle (`held`), a limb short of its target (`reach`), the planted feet's `slide`, `sink` and `hover`, the tool passing into his head or torso (`body`) and a hand, an elbow or a knee jumping between frames (`pop`), and in degrees a wrist bent more than 45 from its forearm (`over`). `bend`, `level`, `top` and `speed` describe the swing.
+
 ### movecheck.js: checking the movement modules
-**`node js/movecheck.js`** runs every movement module's own check over its presets: every gait and route, mood, sitting move, pick-up, throw, gesture, grasp, pair, typing performance and turn. A planted foot that slides, sinks or hovers, or a hand, ball or touch that misses, by more than half a unit fails, and it exits 1, so CI catches a pose that breaks. Name modules to run only those, and pass `--table` for every case's worst numbers.
+**`node js/movecheck.js`** runs every movement module's own check over its presets: every gait and route, mood, sitting move, pick-up, throw, gesture, grasp, pair, typing performance, turn and swing. A planted foot that slides, sinks or hovers, or a hand, ball or touch that misses, by more than half a unit fails, and it exits 1, so CI catches a pose that breaks. Name modules to run only those, and pass `--table` for every case's worst numbers.
 
 ### examples/movement: seeing the moves
 Each movement module has a study film here that draws its moves on a man, a woman or a child in profile, at three-quarters and from the front, with red ticks where planted feet and hands should stay. The time picks the board, as each study's header explains, so one sheet command shows any move. Keep `--zoom` at 0.5 or below, since the default of 2 makes 3840-pixel frames.
@@ -338,6 +348,7 @@ node js/pix.js sheet examples/movement/throw.json --times 0.6,1.1,1.9 --zoom 0.5
 node js/pix.js sheet examples/movement/grasp.json --times 2.5,106.5 --zoom 0.5 --out grasp.png    # a domino stood up, a two-hand task
 node js/pix.js sheet examples/movement/typing.json --times 4.3,201.2 --zoom 0.5 --out typing.png   # a flourish, the keys from above
 node js/shoot.js examples/movement/turn.json sheet --times 100,101 --cols 1 --zoom 0.5 --out turn.png  # the swivel, the turn round
+node js/pix.js sheet examples/movement/swing.json --times 100,200.75 --zoom 0.5 --out swing.png    # a blow's keys, the hit from three sides
 ```
 
 ### flight.js: flying into and out of portals

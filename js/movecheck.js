@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // movecheck: runs every movement module's own check over its presets and fails when a figure misses its contacts.
 //
-//   node js/movecheck.js                 every module: walk, stand, seat, handle, throw, gesture, pair, grasp, typing, turn
+//   node js/movecheck.js                 every module: walk, stand, seat, handle, throw, gesture, pair, grasp, typing, turn, swing
 //   node js/movecheck.js walk pair       just these
 //   node js/movecheck.js --table         every case's worst numbers, not only the failures
 //
@@ -28,6 +28,8 @@ const LIMIT = {
   fingertip: 0.15, offkey: 0.3, stray: 0.1, deck: 0.1,
   // a turn going the wrong way round, in degrees, and a turned figure at +-90 off the profile it cuts to, in centimetres
   wrong: 0.5, cut: 2,
+  // a hand or an elbow jumping between frames by more than a swing's speed explains, in centimetres
+  pop: 0.5,
 };
 
 // ---------- the cases ----------
@@ -179,6 +181,19 @@ const CASES = {
       ['quarter turn standing, a mug held', run({ hold: 'mug' }, { from: 90, to: 0, start: 0, end: 1, stand: true })],
       ['slow spin standing', run({ arms: 'hang' }, { from: 90, to: 90, spins: 1, start: 0, end: 8, stand: true, ease: 'sine' })],
       ['two spins standing, quick', run({ arms: 'hang' }, { from: -90, to: -90, spins: 2, start: 0, end: 3, stand: true })],
+    ];
+  },
+  swing() {
+    const S = J('swing'), run = o => () => S.check(S.plan(o));
+    return [
+      ['an axe at a steady beat', run({ tool: 'axe', hits: [1.76, 3.52, 5.28] })],
+      ['a fast flurry', run({ hits: [1.5, 2.38, 3.26, 4.14] })],
+      ['as fast as it goes', run({ hits: [1.5, 2.2, 2.9] })],
+      ['a long gap', run({ hits: [1.5, 5.5] })],
+      ['a glance, then a stuck bit', run({ hits: [{ t: 1.5, kind: 'glance' }, { t: 3.3, kind: 'stick' }, 5] })],
+      ['a maul', run({ tool: 'maul', hits: [1.6, 3.6] })],
+      ['a sledge, left handed', run({ tool: 'sledge', hand: 'left', hits: [1.6, 3.2] })],
+      ['a small swing at a low block', run({ amp: 0.6, target: [null, -40, 0], through: 20, hits: [1.6, 3.2] })],
     ];
   },
 };

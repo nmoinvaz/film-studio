@@ -1,0 +1,20 @@
+{
+  "title": "Swing study: splitting wood",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 15,
+  "film": {
+    "global": "SwingStudy",
+    "scripts": [
+      "../../js/paint.js",
+      "../../js/face2d.js",
+      "../../js/turn.js",
+      "../../js/swing.js",
+      "swing-study.js"
+    ]
+  },
+  "out": "dist/swing.html"
+}

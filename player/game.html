@@ -1,13 +1,14 @@
 <title>/*@TITLE@*/</title>
 <style>
-  :root { color-scheme: light dark; --focus: /*@ACCENT@*/; }
+  /* one look, set by the game: the ground round the picture, a note for when it cannot start, the focus ring */
+  :root { --ground: #0e0b0a; --note-ground: rgba(14, 11, 10, 0.86); --note: #f6f2ee; --focus: /*@ACCENT@*/; }
   html, body { height: 100%; }
-  body { margin: 0; overflow: hidden; background: #0e0b0a; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  body { margin: 0; overflow: hidden; background: var(--ground); color: var(--note); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .stage { position: fixed; inset: 0; overflow: hidden; }
   #screen { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: block; image-rendering: pixelated; touch-action: none; outline: none; cursor: pointer; }
   #screen.smooth { image-rendering: auto; }
   #screen:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-  .note { position: fixed; left: 16px; right: 16px; bottom: 16px; margin: 0; font: 13px ui-sans-serif, system-ui, sans-serif; color: #f6f2ee; text-align: center; }
+  .note { position: fixed; left: 16px; right: 16px; bottom: 16px; margin: 0; padding: 8px 12px; border-radius: 6px; font: 13px ui-sans-serif, system-ui, sans-serif; background: var(--note-ground); color: var(--note); text-align: center; }
 </style>
 <div class="stage"><canvas id="screen" tabindex="0" aria-label="/*@ALT@*/"></canvas></div>
 <p class="note" id="note" hidden></p>
@@ -19,7 +20,7 @@ const CONFIG = /*@CONFIG@*/;
 const W = CONFIG.art.width, H = CONFIG.art.height, GAME = CONFIG.game === true ? {} : CONFIG.game;
 const KEYS = GAME.keys || { Space: 'action' };
 const $ = id => document.getElementById(id);
-if (GAME.background) document.body.style.background = GAME.background;
+if (GAME.background) document.documentElement.style.setProperty('--ground', GAME.background);
 
 // ---------- clock: seconds the page has been showing, so a hidden tab holds the game still ----------
 const C = { base: performance.now() / 1000, pos: 0, held: document.hidden, fixed: null };

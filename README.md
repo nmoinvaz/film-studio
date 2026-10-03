@@ -59,6 +59,7 @@ film-studio/
 │   ├── songcut.py       a song and its stems cut to whole bars, with sample-aligned joins
 │   ├── band.py          per-instrument envelopes, onsets and bar levels from Demucs stems
 │   ├── mouth.py         lip shapes (open, round, wide) at 30 fps from a vocal stem
+│   ├── lyricmatch.py    where a song's words fit a film's idea, by time and bar, never printing a lyric
 │   ├── photo2pixel.py   photo or crop to pixel art, with palette fitting, dithering and outlines
 │   ├── portrait.py      face-aware pixel portraits: skin ramps, feature lines, rim light
 │   ├── palette.py       palettes from a website, CSS or image; hue-shifted ramps; contrast checks
@@ -532,9 +533,10 @@ uv run --with librosa --with soundfile py/songjumps.py song.wav stems/htdemucs_6
 uv run --with scipy --with numpy py/songcut.py song.wav stems/htdemucs_6s/song --bpm 108.329 --offset 2.0273 --chunks 0-38 110-138 --out edit
 uv run --with scipy --with numpy py/band.py edit/stems band.json --bpm 108.329 --bars 66
 uv run --with librosa --with soundfile py/mouth.py edit/stems/vocals.wav mouth.json
+uv run --with sentence-transformers py/lyricmatch.py lyrics.json --songmap songmap.json --bars 17 --idea "waiting=I have waited a long time for you"
 ```
 
-`songjumps.py` scores every possible cut by how alike the bars on either side sound. Songs repeat themselves, so the best cut usually jumps from one pass of a passage to a later pass of the same one, and scores above 0.95 are inaudible. Cutting on phrase lines between different sections is what sounds clipped. To trim a finished film a few bars at a time, `--skips 2,4,8 --min 0.9` lists every short cut that scores that well. `band.json` and `mouth.json` go to the film as text globals. The Claude Code skill in `.claude/skills/music-video` walks through the whole process.
+`songjumps.py` scores every possible cut by how alike the bars on either side sound. Songs repeat themselves, so the best cut usually jumps from one pass of a passage to a later pass of the same one, and scores above 0.95 are inaudible. Cutting on phrase lines between different sections is what sounds clipped. To trim a finished film a few bars at a time, `--skips 2,4,8 --min 0.9` lists every short cut that scores that well. `band.json` and `mouth.json` go to the film as text globals. `lyricmatch.py` finds the passage whose words fit the film's idea. It scores each sung line of a Whisper transcription (`--transcribe` writes one from the vocal stem) against the idea put in your own words, lists the best windows of `--bars` bars, and with `--gist` names what each line is about. It prints times, bars and scores, never a lyric. The Claude Code skill in `.claude/skills/music-video` walks through the whole process.
 
 ### audioreport.py
 ```sh

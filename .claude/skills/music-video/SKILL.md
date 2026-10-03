@@ -34,6 +34,13 @@ uv run --project ~/Source/ACE-Step-1.5 --with demucs python -m demucs -n htdemuc
   NaN for the fade-out and renders blank frames.
 - For lyrics, transcribe the vocal stem with `mlx_whisper` (`mlx-community/whisper-large-v3-turbo`, word
   timestamps). If it returns only "Thank you.", the vocal has no words, so lip-sync to the sound instead (section 4).
+- When the user asks for the part of the song whose words fit the film's idea, find it with `py/lyricmatch.py`.
+  `--transcribe` writes the lyrics to a file, `--idea` scores every sung line against the idea in your own words,
+  `--gist` names what each line is about, and `--bars` lists the best windows of that length. It prints times, bars and
+  scores, never the words, so no lyric reaches the reply. For the Good Log film it picked the verse about a long wait
+  that ends on being seen looking, and the story's turns were then placed on those lines.
+- Cut a short clip to whole bars and say so. A "30 second clip" became 19 bars, 33.4 s, so the first and last sung
+  lines both finish.
 - For a song in another language, cut the vocal stem into its sung passages. Transcribe each one with a `language`
   hint for every likely language, and keep the reading whose words make sense. Whisper's translate task invents
   text on chants, so translate from the transcription yourself, and tell the user how sure you are of each line.

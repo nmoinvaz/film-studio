@@ -172,6 +172,12 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   above benches or sink into them and push the feet through the floor, and the user notices it in every film.
   For figures in profile, draw benches and chairs end-on. A long bench seen from the front means the people on
   it face the camera, so show a row of people on one from behind or from the front. Crop-check every seated pose.
+- **Turning round:** draw every turn in the round, through three-quarter and front views, with the head leading the
+  body a little, and turn toward the camera so the face comes round to us. A mirrored profile pops, a profile squeezed
+  across reads as "a 2d object layer being rotated", and a turn through the back view read to the user as the wrong
+  way. Spins in the Barry White film needed 3D mannequins (`body3d.js`); the chair swivel in the Focus film worked with
+  a Face2D head and the body's sections and limbs projected from one yaw (`turning()` in its launch2d.js). Plan any
+  turn when choosing the figure system, and show the user a short clip of it before the full render.
 - **Kneeling, crouching, lying:** pose these with `Ground.kneel`, `Ground.crouch`, `Ground.lie` and `Ground.stand` from
   `js/ground.js`, and move between them with `Ground.blend`, which keeps every knee, foot and hand on the floor. A
   blend between two poses measured from different places made a figure pop as he lay down, and eyeballed kneels sank

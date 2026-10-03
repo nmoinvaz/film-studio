@@ -32,3 +32,6 @@ The goal of every change here is a reusable script that other film projects can 
   temporary `GIT_INDEX_FILE`, add the blobs, then run `git write-tree` and `git commit-tree -S`.
 * Move `main` with `git update-ref refs/heads/main <new> <old>`, which fails if another session committed first.
   Then point the real index at the new blobs for those paths, so `git status` stays clean.
+* `.claude/commit.sh message.txt path[=source] ...` does all of that in one step. When another session has uncommitted
+  changes in a file you also changed, such as `README.md`, give `path=source` with a copy of HEAD's version that has
+  only your own edit.

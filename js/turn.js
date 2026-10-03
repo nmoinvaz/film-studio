@@ -565,14 +565,20 @@
         const sleeve = { draw: L => fill(L, capsule(pic(s0), pic(s1), (rs + 0.6) * sc, (rs + 0.6) * sc), cotton, slid, { loose: 0.9 }), prims: () => cap(s0, s1, rs + 0.6, rs + 0.6, slid, 2) };
         // look.sleeves 'long' covers the arm to a cuff at the wrist, and 'rolled' to a roll below the elbow
         if (look.sleeves === 'long' || look.sleeves === 'rolled') {
-          const ru = [rs + 0.7, B.r.upper[1] + 0.9], up = cloth(A.sh, A.el, ...ru, slid, 3), fd = sub(A.wr, A.el);
-          parts.push({ key: 'upper' + i, caps: [{ a: A.sh, b: A.el, r0: ru[0], r1: ru[1] }], depth: (A.sh[2] + A.el[2]) / 2, body: true, draw: up.draw, prims: up.prims });
+          // A sleeve is one cloth with the chest, the shirt's own object, so the light runs over the shoulder into the
+          // body without a seam. A solid from the slope of the neck out over the top of the arm fills the hollow
+          // between them, so the shoulder slopes into the body and isn't set on its side like a ball.
+          const cid = idOf('shirt'), ru = [rs + 0.7, B.r.upper[1] + 0.9], up = cloth(A.sh, A.el, ...ru, cid, 5), fd = sub(A.wr, A.el);
+          const slope = G.shL([B.sh[0], B.sh[1] - 3.2, A.s * B.sh[2] * 0.6]), over = add(A.sh, mul(d, 5));
+          parts.push({ key: 'upper' + i, caps: [{ a: A.sh, b: A.el, r0: ru[0], r1: ru[1] }], depth: (A.sh[2] + A.el[2]) / 2, body: true,
+            draw: L => { up.draw(L); fill(L, capsule(pic(slope), pic(over), 4.4 * sc, (ru[0] - 0.3) * sc), cotton, cid, { loose: clothLoose }); },
+            prims: () => { up.prims(); cap(slope, over, 4.4, ru[0], cid, 8); } });
           if (look.sleeves === 'long') {
-            const cuff = add(A.el, mul(fd, 0.92)), rf = [B.r.fore[0] + 0.9, lerp(B.r.fore[0], B.r.fore[1], 0.92) + 0.9], lo = cloth(A.el, cuff, ...rf, slid, 3);
+            const cuff = add(A.el, mul(fd, 0.92)), rf = [B.r.fore[0] + 0.9, lerp(B.r.fore[0], B.r.fore[1], 0.92) + 0.9], lo = cloth(A.el, cuff, ...rf, cid, 5);
             parts.push({ key: 'fore' + i, caps: [{ a: A.el, b: cuff, r0: rf[0], r1: rf[1] }], depth: (A.el[2] + A.wr[2]) / 2, body: true, draw: lo.draw, prims: lo.prims });
           } else {
             const end = add(A.el, mul(fd, 0.36)), rr = lerp(B.r.fore[0], B.r.fore[1], 0.36) + 1.5;
-            limb('fore' + i, A.el, A.wr, ...B.r.fore, look.skin, id, skinO, cloth(A.el, end, B.r.fore[0] + 1.0, rr, slid, 2));
+            limb('fore' + i, A.el, A.wr, ...B.r.fore, look.skin, id, skinO, cloth(A.el, end, B.r.fore[0] + 1.0, rr, cid, 4));
           }
         } else {
         limb('upper' + i, A.sh, A.el, ...B.r.upper, look.skin, id, skinO, sleeve);

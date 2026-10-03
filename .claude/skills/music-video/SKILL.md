@@ -204,6 +204,10 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   `js/ground.js`, and move between them with `Ground.blend`, which keeps every knee, foot and hand on the floor. A
   blend between two poses measured from different places made a figure pop as he lay down, and eyeballed kneels sank
   the feet into the floor. Crop-check the start, middle and end of every move to or from the floor.
+- **Swinging an axe or a hammer:** swing every two-handed tool through `js/swing.js`, and stand the wood where
+  `Swing.plan().target` says, about a metre ahead of him. A mark close to his feet leaves no room for the handle. His
+  face is clear of his arms only at the top of a swing and just after a blow, so put a glance there, and stretch the
+  hold at the top with the film's own clock (a film time to plan time map between the blows) to give it time to read.
 - **Flying into portals:** move every figure that flies into or out of a portal with `js/flight.js`. Give the
   tunnel one held flying pose at one held spot, and have every way in (`Flight.takeoff`) end there. Ride on into the
   heart (`Flight.away`) and dive the camera after him (`Flight.dive`), then start the next shot pulling back out of
@@ -294,6 +298,9 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - Re-render a fix with `--reuse film-v8.mp4 --only 147b-151b`: only the chunks that touch those times are rendered
   and the rest are copied from the earlier video, about 3 minutes instead of 20. A change that shows in many shots
   (a colour, a prop on the set) or moves the film's timing still needs a full render.
+- Render a film shorter than a minute or two with `--chunk 5`, from its first draft. `--reuse` copies whole chunks,
+  and at the default 30 s a fix nearly anywhere touches most of a short film, so every draft renders in full. The
+  user expected only the changed part to render and asked why it was slow.
 - Keep film grain off, because it doubles the bitrate.
 - `--define KEY=value` sets `self.KEY` in the page, so one render can try a variant without editing the film. A
   value can hold commas, so a list or JSON works.
@@ -334,6 +341,9 @@ CROP=900:560:510:300 .claude/skills/music-video/crops.sh film/film.json /tmp/pos
   that spin's ring off the frame. Give every close-up an obvious subject: a cut to their feet left the user unsure
   what it was for. In a big crowd scene, push in on the leads for a while, then pull back to the room for a reveal.
 - Hold each story beat, like a sign or a reveal, for at least a second and a half.
+- Make a magic light by dimming and cooling what is round it, then adding the glow with `screen`. Added with
+  `lighter` it washed the whole frame to white. Draw a glow behind the figures, and hold its lamps down in a
+  close-up, or they bleach the face.
 - Keep flashes and sparkles subtle. Bright white blocks and strobing lines read as noise.
 - Things that fall off a moving character keep its speed until they land.
 - When the user says it feels less smooth, count repeated frames and single-frame jolts against the previous

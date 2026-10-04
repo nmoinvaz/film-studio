@@ -2277,27 +2277,17 @@ void main() {
     f.globalAlpha = 1 - 0.5 * far; f.fillStyle = sh; f.fillRect(lx - 4, top - h * 0.1, w + 8, hc + h * 0.1);
     f.globalAlpha = 1; f.restore();
   }
-  // The desert for these options, painted once and kept: the sky and the land apart, the clouds on a layer that wraps
-  // when they drift, clear, a mask of the cactus for the post to leave unbroken, the trail as points in px from the
-  // foot of the frame to the horizon, and with rim the ledge of the cliff the trail ends at. Drawn in 1080p units.
-  function pasDesert(o, ctx) {
-    const key = ['desert', ctx.W, ctx.H, o.seed, o.focus, o.mirror, !!o.drift, !!o.rim].join('|');
-    if (desKept.has(key)) return desKept.get(key);
-    if (desKept.size > 3) desKept.clear();
-    const OUT = ctx.layer(), out = OUT.g, LAND = ctx.layer(), f = LAND.g, MASK = ctx.layer(), m = MASK.g, SKY = o.drift ? ctx.layer() : null, U = units(f, ctx), hz = DES_HZ;
-    const rnd = Restyle.rng((o.seed || 1) * 17 + 3), coin = rnd() < 0.5, flip = o.mirror ?? coin, sx = flip ? 1 : -1, pick = list => list[Math.floor(rnd() * list.length)];
-    const fx0 = (o.focus ? o.focus[0] : ctx.W * 0.42) / ctx.S, fx = flip ? U - fx0 : fx0, fy = (o.focus ? o.focus[1] : 840 * ctx.S) / ctx.S;
-    for (const g of [out, m, SKY && SKY.g]) if (g) units(g, ctx);
-    if (flip) for (const g of [out, f, m, SKY && SKY.g]) if (g) { g.translate(U, 0); g.scale(-1, 1); }
-    // ---- the sky: long bars of haze, and clouds heaped over the far range, each grey beneath
-    const puff = (x, ...a) => { if (!SKY) soft(out, x, ...a); else for (const dx of [-U, 0, U]) soft(SKY.g, x + dx, ...a); };
+  // the sky: long bars of haze, and clouds heaped over the far range, each grey beneath. With a layer for them the
+  // clouds go on it three times over, so that it wraps.
+  function desSky(out, clouds, U, hz, rnd, sx) {
+    const puff = (x, ...a) => { if (!clouds) soft(out, x, ...a); else for (const dx of [-U, 0, U]) soft(clouds, x + dx, ...a); };
     const sky = out.createLinearGradient(0, 0, 0, hz);
     sky.addColorStop(0, DES.skyTop); sky.addColorStop(0.45, DES.skyMid); sky.addColorStop(0.8, DES.skyLow); sky.addColorStop(1, DES.glow);
     out.fillStyle = sky; out.fillRect(0, 0, U, hz + 4);
-    const WHITE = '248,244,232';
-    for (let i = 0; i < 24; i++) soft(out, U * rnd(), hz - 20 - 420 * rnd() ** 1.4, 160 + 380 * rnd(), 5 + 10 * rnd(), WHITE, 0.12 + 0.24 * rnd(), -0.02);
+    const WHITE = '248,244,232', tall = hz / DES_HZ;
+    for (let i = 0; i < 24; i++) soft(out, U * rnd(), hz - (20 + 420 * rnd() ** 1.4) * tall, 160 + 380 * rnd(), 5 + 10 * rnd(), WHITE, 0.12 + 0.24 * rnd(), -0.02);
     for (let i = 0, n = 5 + Math.floor(rnd() * 3); i < n; i++) {
-      const x = U * (0.08 + 0.9 * rnd()), y = hz - 150 - 300 * rnd(), w = 140 + 240 * rnd();
+      const x = U * (0.08 + 0.9 * rnd()), y = hz - (150 + 300 * rnd()) * tall, w = 140 + 240 * rnd();
       puff(x, y + 12, w * 1.4, 10 + 8 * rnd(), WHITE, 0.5);
       for (let j = 0; j < 22; j++) {
         const u = rnd() - 0.5, r = 12 + 30 * rnd(), cx = x + u * w * 1.3, cy = y - 54 * rnd() * (1 - Math.abs(u) * 1.6);
@@ -2305,7 +2295,9 @@ void main() {
         puff(cx, cy, r * 1.4, r, WHITE, 0.72);
       }
     }
-    // ---- the far range, blue with distance, its faces in light and shadow, and a lower one before it
+  }
+  // the far range, blue with distance, its faces in light and shadow, and a lower one before it
+  function desRanges(f, U, hz, rnd, sx) {
     const ph = [rnd() * 6, rnd() * 6, rnd() * 6];
     const ridge = (x, a, fr) => 0.6 * Math.abs(Math.sin(x / U * Math.PI * fr + a)) + 0.25 * Math.abs(Math.sin(x / 83 + a * 2.1)) + 0.15 * Math.abs(Math.sin(x / 31 + a * 3.7));
     const range = (top, col) => { f.beginPath(); f.moveTo(0, hz + 6); for (let x = 0; x <= U; x += 8) f.lineTo(x, hz + 6 - top(x)); f.lineTo(U, hz + 6); f.closePath(); f.fillStyle = col; f.fill(); };
@@ -2320,6 +2312,182 @@ void main() {
     const peaks = x => (36 + 80 * (1 - x / U) ** 2) * ridge(x, ph[0], 2.3), low = x => 8 + 34 * ridge(x, ph[1], 3.4);
     range(peaks, DES.range); faces(peaks, 70, '226,226,226', '124,142,166');
     range(low, DES.range2); faces(low, 60, '232,212,192', '150,130,138');
+  }
+  // looks closer at a scene: view is [how much larger, and the place in it, in 1080p units, that comes to the middle]
+  function desView(g, o, U) { if (!o.view) return; const [z, x, y] = o.view; g.translate(U / 2, 540); g.scale(z, z); g.translate(-x, -y); }
+  // a place in a scene, in its 1080p units before it is mirrored or looked at closer, as a place in the frame in px
+  const desPlace = (o, ctx, flip, U) => ([x, y]) => {
+    let px = flip ? U - x : x, py = y;
+    if (o.view) { px = (px - o.view[1]) * o.view[0] + U / 2; py = (py - o.view[2]) * o.view[0] + 540; }
+    return [px * ctx.S, py * ctx.S];
+  };
+  // The desert where it ends, for rim: a mesa seen from beside it and a little above its top, which runs in from the
+  // side the light is on to a brink. Its whole face stands in the frame, bedded and fluted, down to the fallen rock
+  // at its foot, with a ledge jutting from its top at the brink and the side that turns from the light in shade.
+  // Beyond it is a canyon: its bed far below with a river and trees along it, its far wall in the haze, and buttes
+  // on the plain past that. top and foot are the face's ends, hz the horizon, brink how far across the frame the
+  // brink stands, and size the px to a cm, at 1080p, for a figure on the top.
+  const CLIFF = { top: 392, foot: 1012, hz: 352, brink: 0.585, size: 0.27 };
+  const CLIFF_BEDS = [[0, 0.05, '#efd6aa', '#a98a70', 'cap'], [0.05, 0.21, '#d79062', '#7e4c42', 'wall'], [0.21, 0.25, '#ecc89c', '#9c7662', 'band'], [0.25, 0.53, '#cd7f55', '#753f39', 'wall'],
+    [0.53, 0.59, '#a65f49', '#5a3332', 'step'], [0.59, 0.82, '#bf7c5c', '#683d3b', 'wall']];
+  function desCliff(o, ctx) {
+    const OUT = ctx.layer(), out = OUT.g, LAND = ctx.layer(), f = LAND.g, MASK = ctx.layer(), m = MASK.g, SKY = o.drift && !o.view ? ctx.layer() : null, U = units(f, ctx), hz = CLIFF.hz;
+    const rnd = Restyle.rng((o.seed || 1) * 17 + 9), coin = rnd() < 0.5, flip = o.mirror ?? coin, sx = flip ? 1 : -1, r2 = Restyle.rng((o.seed || 1) * 17 + 73), mix = Restyle.mix;
+    for (const g of [out, m, SKY && SKY.g]) if (g) units(g, ctx);
+    for (const g of [out, f, m, SKY && SKY.g]) if (g) { desView(g, o, U); if (flip) { g.translate(U, 0); g.scale(-1, 1); } }
+    desSky(out, SKY && SKY.g, U, hz, rnd, sx);
+    desRanges(f, U, hz, rnd, sx);
+    const T = CLIFF.top, F = CLIFF.foot, BX = U * CLIFF.brink;
+    f.lineCap = 'round'; f.lineJoin = 'round';
+    // ---- the plain past the canyon, with buttes standing on it, and the canyon's far wall falling from its edge
+    const rim = hz + 22, wfoot = hz + 214;
+    f.fillStyle = DES.earthFar; f.fillRect(0, hz, U, rim - hz + 4);
+    for (const [cx, w, h, far] of [[U * (0.7 + 0.04 * rnd()), 150 + 60 * rnd(), 150 + 40 * rnd(), 0.42], [U * (0.84 + 0.03 * rnd()), 80 + 40 * rnd(), 104 + 30 * rnd(), 0.5], [U * (0.97 + 0.03 * rnd()), 220 + 60 * rnd(), 126 + 40 * rnd(), 0.4]]) butte(f, ctx, rnd, cx, hz + 3, w, h, sx, far);
+    const wall = [[BX - 60, rim]];
+    for (let x = BX - 60; x <= U + 20; x += 40) wall.push([x, wfoot + 16 * (rnd() - 0.5) + (rnd() < 0.2 ? 18 : 0)]);
+    wall.push([U + 20, rim]);
+    // ---- the canyon's bed: pale with distance under the far wall, warmer below us, with the river down it
+    const bed = f.createLinearGradient(0, wfoot - 20, 0, 1080);
+    bed.addColorStop(0, '#d9c8b4'); bed.addColorStop(0.35, '#ccae90'); bed.addColorStop(1, '#b08a68');
+    f.fillStyle = bed; f.fillRect(0, wfoot - 30, U, 1100 - wfoot);
+    for (let i = 0; i < 520; i++) {
+      const d = 520 * r2() ** 1.3, y = wfoot + d, x = BX + (U - BX + 80) * r2() - 40, l = 12 + 70 * r2() * (0.3 + d / 400);
+      f.strokeStyle = `rgba(${pick3(r2, ['240,226,200', '178,140,112', '150,118,104', '214,180,146', '128,134,104'])},${(0.14 + 0.26 * r2()).toFixed(2)})`; f.lineWidth = 0.8 + 3 * r2() * (0.3 + d / 500);
+      f.beginPath(); f.moveTo(x - l, y); f.lineTo(x + l, y + 3 * (r2() - 0.5)); f.stroke();
+    }
+    const course = [[U * 1.0, wfoot + 18], [U * 0.93, wfoot + 44], [U * 0.97, wfoot + 86], [U * 0.86, wfoot + 150], [U * 0.92, wfoot + 240], [U * 0.8, wfoot + 350], [U * 0.84, 1100]];
+    for (const [w, col] of [[20, 'rgba(120,132,96,0.34)'], [9, 'rgba(92,116,84,0.5)'], [4.4, 'rgba(184,210,208,0.95)']]) { f.strokeStyle = col; f.lineWidth = w; f.stroke(C(ctx, course, false)); }
+    // trees along it, small as they are from up here, each with its shadow
+    for (let i = 0; i < 70; i++) {
+      const k = Math.floor(rnd() * (course.length - 1)), u = rnd(), x = course[k][0] + (course[k + 1][0] - course[k][0]) * u + (rnd() - 0.5) * 120, y = course[k][1] + (course[k + 1][1] - course[k][1]) * u + (rnd() - 0.5) * 16, r = 1.6 + 5 * (y - wfoot) / 500;
+      if (y > 1080) continue;
+      soft(f, x - sx * r * 1.2, y + r * 0.4, r * 1.6, r * 0.6, '60,50,60', 0.5);
+      disc(f, x, y, r, tone(DES.sage, 0.2 + 0.2 * rnd(), 0.3)); disc(f, x + sx * r * 0.3, y - r * 0.3, r * 0.6, tone(DES.sage, 0.6, 0.3));
+    }
+    // the far wall: fluted cliff under a pale rim, cut by clefts, bedded level, on a skirt of fallen rock
+    const face = P(ctx, wall), turn = f.createLinearGradient(0, rim, 0, wfoot);
+    turn.addColorStop(0, desFar(DES.cliffLit, 0.42)); turn.addColorStop(0.55, desFar(DES.cliff, 0.48)); turn.addColorStop(1, desFar(DES.talusShade, 0.52));
+    fill(f, face, turn);
+    daub(f, ctx, rnd, wall, Math.PI / 2, 800, [desFar(DES.cliffLit, 0.42), desFar(DES.cliff, 0.48), desFar(DES.cliffShade, 0.5), desFar(DES.cap, 0.42)], 2.4);
+    f.save(); f.clip(face);
+    for (let i = 0; i < 7; i++) { const x = BX + (U - BX) * rnd(), w = 5 + 12 * rnd(), deep = rim + (wfoot - rim) * (0.45 + 0.5 * rnd()); fill(f, P(ctx, [[x - w, rim - 2], [x + w * 0.5, rim - 2], [x + w * 0.2, deep - 12], [x - w * 0.1, deep]]), 'rgba(96,70,92,0.28)'); }
+    for (let i = 0; i < 5; i++) { const y = rim + (wfoot - rim) * (0.12 + 0.17 * i + 0.05 * rnd()); f.fillStyle = i % 2 ? 'rgba(96,66,76,0.3)' : 'rgba(244,220,186,0.3)'; f.fillRect(0, y, U + 20, 1.6 + 2 * rnd()); }
+    f.fillStyle = 'rgba(244,224,190,0.65)'; f.fillRect(0, rim - 2, U + 20, 6);
+    f.restore();
+    // haze hangs in the canyon, thickest under the far wall
+    const haze = f.createLinearGradient(0, rim + 40, 0, wfoot + 260);
+    haze.addColorStop(0, 'rgba(214,204,200,0)'); haze.addColorStop(0.42, 'rgba(214,204,200,0.46)'); haze.addColorStop(1, 'rgba(214,204,200,0)');
+    f.fillStyle = haze; f.fillRect(0, rim + 40, U, wfoot + 220 - rim);
+    // ---- the mesa. Its top is seen from a little above: lip is its near edge and back its far one. The face under
+    // the lip turns the corner at the brink, and v is how far down it a place lies, from 0 at the lip to 1 at the foot.
+    const lip = x => T - 4 + 4 * x / BX, back = x => T - 36 + 9 * x / BX, C2 = [BX + 80, T - 27];
+    const fy = (x, v) => lip(x) + (F + 26 - 26 * x / BX - lip(x)) * v, corner = v => [BX + 12 * v, fy(BX, v)], far = v => [C2[0] + 8 * v, C2[1] + (F - 38 - C2[1]) * v];
+    // its shadow lies along the canyon's bed, away from the light
+    f.save(); f.filter = `blur(${(10 * ctx.S).toFixed(1)}px)`;
+    fill(f, P(ctx, [corner(1), far(1), [C2[0] + 470, F - 80], [C2[0] + 560, F + 40], [C2[0] + 420, 1100], [BX, 1100]]), 'rgba(74,54,74,0.42)');
+    f.restore();
+    // a bed of the front face, or of the side one, as its outline: level beds, a little uneven where they meet
+    const jit = (i, k) => 2.4 * Math.sin(i * 1.7 + k * 9.1) + 1.6 * Math.sin(i * 0.6 + k * 4.3);
+    const front = (v0, v1, k) => { const p = []; for (let i = 0; i <= 20; i++) { const x = -20 + (corner(v0)[0] + 20) * i / 20; p.push([x, fy(Math.min(x, BX), v0) + (v0 > 0 && i < 20 ? jit(i, k) : 0)]); } for (let i = 20; i >= 0; i--) { const x = -20 + (corner(v1)[0] + 20) * i / 20; p.push([x, fy(Math.min(x, BX), v1) + (i < 20 ? jit(i, k + 1) : 0)]); } return p; };
+    const side = (v0, v1) => [corner(v0), far(v0), far(v1), corner(v1)];
+    CLIFF_BEDS.forEach(([v0, v1, lit, shade, kind], k) => {
+      const A = front(v0, v1, k), B = side(v0, v1), tall = fy(BX, v1) - fy(BX, v0);
+      fill(f, P(ctx, A), lit); fill(f, P(ctx, B), shade);
+      if (kind === 'wall') {
+        // sheer rock: upright strokes, crevices, and buttresses that stand out of it into the light
+        daub(f, ctx, rnd, A, Math.PI / 2, Math.round((BX + 20) * tall / 150), [lit, mix(lit, shade, 0.35), mix(lit, '#f6ddb4', 0.4), mix(lit, shade, 0.6), lit], 3.6);
+        daub(f, ctx, rnd, B, Math.PI / 2, Math.round(90 * tall / 150), [shade, mix(shade, '#2c1c22', 0.4), mix(shade, lit, 0.25), mix(shade, '#7c6c80', 0.3)], 3.2);
+        f.save(); f.clip(P(ctx, A));
+        for (let i = 0; i < 12; i++) { const x = (BX + 20) * rnd() - 20; soft(f, x, fy(Math.max(0, x), (v0 + v1) / 2), 26 + 50 * rnd(), tall * 0.7, rnd() < 0.55 ? '70,36,40' : '250,222,180', 0.2 + 0.14 * rnd()); }
+        for (let i = 0, n = Math.round(BX / 26); i < n; i++) {
+          let x = (BX + 20) * rnd() - 20, y = fy(Math.max(0, x), v0) + tall * 0.3 * rnd() ** 2;
+          const len = tall * (0.3 + 0.7 * rnd());
+          f.strokeStyle = mix(shade, '#2c1c22', 0.3); f.globalAlpha = 0.3 + 0.4 * rnd(); f.lineWidth = 0.8 + 2.2 * rnd();
+          f.beginPath(); f.moveTo(x, y);
+          for (let j = 0; j < 4; j++) { x += 7 * (rnd() - 0.5); y += len / 4; f.lineTo(x, y); }
+          f.stroke();
+        }
+        f.globalAlpha = 1; f.restore();
+      } else if (kind === 'step') {
+        // a softer bed, worn back to a shelf: rubble on it, shade under the wall above, and scrub that has a hold
+        daub(f, ctx, rnd, A, 0.1, Math.round(BX / 5), [lit, mix(lit, shade, 0.5), mix(lit, '#d9a880', 0.5)], 3);
+        f.strokeStyle = 'rgba(52,26,30,0.5)'; f.lineWidth = 5; f.stroke(P(ctx, A.slice(0, 21).map(([x, y]) => [x, y + 2]), false));
+        for (let i = 0; i < 16; i++) { const x = (BX - 40) * rnd(); thicket(f, rnd, x, fy(x, (v0 + v1) / 2), 6 + 9 * rnd(), 4 + 4 * rnd(), sx, 0.1, DES.sage); }
+      } else {
+        daub(f, ctx, rnd, A, 0.02, Math.round(BX / 9), [lit, mix(lit, shade, 0.3), '#f8e6c2'], 2.6);
+        f.strokeStyle = 'rgba(70,40,40,0.5)'; f.lineWidth = 3; f.stroke(P(ctx, A.slice(21).map(([x, y]) => [x, y + 1.5]), false));
+      }
+    });
+    // the corner catches the light down its edge
+    f.strokeStyle = 'rgba(250,226,186,0.5)'; f.lineWidth = 2.4; f.beginPath(); f.moveTo(...corner(0.03)); f.lineTo(...corner(0.82)); f.stroke();
+    // ---- fallen rock at its foot, lit on the front and in shade round the corner, with boulders come to rest in it
+    const scree = P(ctx, ragged([[-20, fy(0, 0.8)], [BX * 0.5, fy(BX * 0.5, 0.8) - 6], corner(0.8), [BX + 40, F - 60], [BX + 110, F + 40], [BX + 190, 1100], [-20, 1100]], 0.04, rnd, 2));
+    const dim = P(ctx, ragged([corner(0.8), far(0.8), [C2[0] + 110, F - 40], [C2[0] + 300, F + 30], [C2[0] + 380, 1100], [BX + 190, 1100], [BX + 110, F + 40], [BX + 40, F - 60]], 0.04, rnd, 2));
+    fill(f, dim, DES.talusShade); fill(f, scree, DES.talus);
+    for (const [path, cols, n] of [[scree, ['214,170,126', '150,104,80', '236,204,160', '176,126,96'], 900], [dim, ['120,84,76', '86,58,60', '150,110,96'], 340]]) {
+      f.save(); f.clip(path);
+      for (let i = 0; i < n; i++) {
+        const x = -20 + (C2[0] + 420) * r2(), y = fy(0, 0.78) + (1100 - fy(0, 0.78)) * r2(), l = 6 + 22 * r2();
+        f.strokeStyle = `rgba(${pick3(r2, cols)},${(0.2 + 0.36 * r2()).toFixed(2)})`; f.lineWidth = 1.4 + 4 * r2();
+        f.beginPath(); f.moveTo(x, y); f.lineTo(x + l * (0.3 + 0.5 * r2()), y + l); f.stroke();
+      }
+      f.restore();
+    }
+    for (let i = 0; i < 9; i++) { const x = BX * (0.1 + 1.1 * rnd()), w = 26 + 64 * rnd(); slab(f, ctx, rnd, x, F + 30 * rnd() + (x > BX ? 20 : 26 - 26 * x / BX), w, w * (0.5 + 0.3 * rnd()), sx, rnd() < 0.6 ? -1 : 1, DES_ROCK); }
+    for (let i = 0; i < 14; i++) { const x = (BX + 260) * rnd(); thicket(f, rnd, x, fy(Math.min(x, BX), 0.86 + 0.12 * rnd()) + (x > BX ? 30 : 0), 9 + 12 * rnd(), 6 + 6 * rnd(), sx, 0.05, DES.sage); }
+    // ---- the ledge: the cap rock jutting out past the face at the brink, its side in shade and shade under it
+    const J = [BX + 44, T + 3], J2 = [C2[0] + 36, C2[1] + 2];
+    f.save(); f.filter = `blur(${(5 * ctx.S).toFixed(1)}px)`;
+    fill(f, P(ctx, [corner(0.03), far(0.03), [far(0.16)[0], far(0.16)[1]], corner(0.2)]), 'rgba(40,22,28,0.5)');
+    f.restore();
+    fill(f, P(ctx, [[BX - 6, T], J, [J[0] - 5, J[1] + 25], [BX - 2, T + 27]]), '#efd6aa');
+    fill(f, P(ctx, [J, J2, [J2[0] - 4, J2[1] + 21], [J[0] - 5, J[1] + 25]]), '#a48468');
+    daub(f, ctx, rnd, [[BX - 6, T], J, [J[0] - 5, J[1] + 25], [BX - 2, T + 27]], 0.05, 24, ['#f8e6c2', '#d9b88c', '#efd6aa'], 2.4);
+    f.strokeStyle = 'rgba(60,34,34,0.6)'; f.lineWidth = 2.6; f.beginPath(); f.moveTo(BX - 2, T + 27); f.lineTo(J[0] - 5, J[1] + 25); f.lineTo(J2[0] - 4, J2[1] + 21); f.stroke();
+    // ---- the top: pale earth laid in level strokes, the trail along it to the brink, scrub, and a saguaro or two
+    const top = P(ctx, [[-20, back(-20)], J2, J, [-20, lip(-20)]]), ground = f.createLinearGradient(0, T - 36, 0, T + 2);
+    ground.addColorStop(0, DES.earthFar); ground.addColorStop(1, DES.earth);
+    fill(f, top, ground);
+    f.save(); f.clip(top);
+    for (let i = 0; i < 260; i++) {
+      const x = (J[0] + 20) * r2() - 20, y = back(x) + (lip(x) - back(x)) * r2(), l = 8 + 40 * r2();
+      f.strokeStyle = `rgba(${pick3(r2, ['240,222,188', '236,206,160', '176,122,86', '214,170,120'])},${(0.2 + 0.3 * r2()).toFixed(2)})`; f.lineWidth = 0.8 + 2 * r2();
+      f.beginPath(); f.moveTo(x - l, y); f.lineTo(x + l, y + 0.6 * (r2() - 0.5)); f.stroke();
+    }
+    const way = x => (lip(x) + back(x)) / 2 + 5;
+    f.strokeStyle = Restyle.mix(DES.dust, DES.earth, 0.2); f.lineWidth = 7; f.beginPath(); for (let x = -20; x <= BX + 30; x += 40) f.lineTo(x, way(x)); f.stroke();
+    for (const dy of [-2.2, 2.2]) { f.strokeStyle = 'rgba(142,96,66,0.4)'; f.lineWidth = 1.2; f.beginPath(); for (let x = -20; x <= BX + 26; x += 40) f.lineTo(x, way(x) + dy); f.stroke(); }
+    f.restore();
+    f.strokeStyle = 'rgba(250,232,196,0.9)'; f.lineWidth = 2; f.beginPath(); f.moveTo(-20, lip(-20)); f.lineTo(...J); f.lineTo(...J2); f.stroke();
+    const grown = [];
+    for (let i = 0; i < 70; i++) { const x = (BX - 60) * rnd(), u = rnd(), y = back(x) + (lip(x) - back(x)) * u; if (Math.abs(y - way(x)) > 7) grown.push([y, x, u]); }
+    for (const x of [U * (0.04 + 0.05 * rnd()), U * (0.16 + 0.06 * rnd()), U * (0.29 + 0.05 * rnd())]) grown.push([back(x) + 5 + 4 * rnd(), x, -1, rnd()]);
+    grown.sort((a, b) => a[0] - b[0]);
+    for (const [y, x, u, r] of grown) {
+      if (u < 0) saguaro(f, m, rnd, x, y, (300 + 200 * r) * CLIFF.size, sx, 0.12);
+      else thicket(f, rnd, x, y - 2 - 2 * u, 5 + 5 * u + 3 * rnd(), 3 + 3 * u, sx, 0.12 * (1 - u), DES.sage);
+    }
+    for (const g of [out, f, m, SKY && SKY.g]) if (g) g.restore();
+    if (!SKY) out.drawImage(LAND.c, 0, 0);
+    const place = desPlace(o, ctx, flip, U), path = [];
+    for (let x = -20; x <= BX + 20; x += 20) path.push(place([x, way(x)]));
+    return { scene: OUT.c, land: SKY ? LAND.c : null, clouds: SKY && SKY.c, clear: MASK.c, flip, U, path, ledge: place([BX + 22, way(BX + 22)]), size: CLIFF.size * (o.view ? o.view[0] : 1) * ctx.S };
+  }
+  // The desert for these options, painted once and kept: the sky and the land apart, the clouds on a layer that wraps
+  // when they drift, clear, a mask of the cactus for the post to leave unbroken, and the trail as points in px from
+  // the foot of the frame to the horizon. Drawn in 1080p units. With rim it is the desert's cliff instead.
+  function pasDesert(o, ctx) {
+    const key = ['desert', ctx.W, ctx.H, o.seed, o.focus, o.mirror, !!o.drift, !!o.rim, o.view].join('|');
+    if (desKept.has(key)) return desKept.get(key);
+    if (desKept.size > 5) desKept.clear();
+    if (o.rim) { const kept = desCliff(o, ctx); desKept.set(key, kept); return kept; }
+    const OUT = ctx.layer(), out = OUT.g, LAND = ctx.layer(), f = LAND.g, MASK = ctx.layer(), m = MASK.g, SKY = o.drift && !o.view ? ctx.layer() : null, U = units(f, ctx), hz = DES_HZ;
+    const rnd = Restyle.rng((o.seed || 1) * 17 + 3), coin = rnd() < 0.5, flip = o.mirror ?? coin, sx = flip ? 1 : -1, pick = list => list[Math.floor(rnd() * list.length)];
+    const fx0 = (o.focus ? o.focus[0] : ctx.W * 0.42) / ctx.S, fx = flip ? U - fx0 : fx0, fy = (o.focus ? o.focus[1] : 840 * ctx.S) / ctx.S;
+    for (const g of [out, m, SKY && SKY.g]) if (g) units(g, ctx);
+    for (const g of [out, f, m, SKY && SKY.g]) if (g) { desView(g, o, U); if (flip) { g.translate(U, 0); g.scale(-1, 1); } }
+    desSky(out, SKY && SKY.g, U, hz, rnd, sx);
+    desRanges(f, U, hz, rnd, sx);
     // ---- mesas and buttes, the furthest first: a long mesa, buttes beside the gap the trail makes for, and a spire
     const gap = U * (0.66 + 0.06 * rnd());
     const stand = [[U * (0.2 + 0.1 * rnd()), 3, 430 + 160 * rnd(), 120 + 40 * rnd(), 0.5], [U * (0.47 + 0.04 * rnd()), 2, 90 + 50 * rnd(), 70 + 30 * rnd(), 0.55],
@@ -2343,77 +2511,11 @@ void main() {
     }
     // the shadows of clouds lie across it in long bars, cool and violet
     for (let i = 0; i < 5; i++) { const y = hz + 14 + 240 * rnd() ** 1.5; soft(f, U * rnd(), y, (300 + 500 * rnd()) * (0.3 + (y - hz) / 300), 3 + (y - hz) * 0.1, '92,70,92', 0.3); }
-    // ---- with rim, the floor ends at a cliff: a canyon opens on the side away from the tall saguaro, its far wall
-    // across it in the haze, its bed far below with a river in it, and the ledge the rider comes to standing out over
-    // the drop, the face under it in shade
-    let inVoid = () => false, ledge = null, canyon = null;
-    if (o.rim) {
-      const d = fy - hz, q0 = desPerCm(fy), tip = [fx + 150 * q0 + 40, fy - 2];
-      const lip = [[fx - 60, hz + 3], [fx + 20, hz + 0.16 * d], [fx + 70, hz + 0.38 * d], [fx + 120, hz + 0.66 * d], [fx + 150 * q0 + 10, hz + 0.9 * d], tip,
-        [fx + 150 * q0 + 46, fy + 0.12 * d], [fx + 150 * q0 - 10, fy + 0.3 * d], [fx + 60 * q0, fy + 0.55 * d], [fx - 40, 1100]];
-      const edge = ragged(lip, 0.05, rnd, 2), hole = [...edge, [U + 10, 1100], [U + 10, hz + 3]];
-      inVoid = (x, y) => { let inside = false; for (let i = 0, j = hole.length - 1; i < hole.length; j = i++) { const [xi, yi] = hole[i], [xj, yj] = hole[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside; } return inside; };
-      ledge = tip;
-      canyon = () => {
-      f.save(); f.clip(P(ctx, hole));
-      // the bed of the canyon, pale with distance at the far wall's foot and deep in shade below us
-      const bed = f.createLinearGradient(0, hz + 150, 0, 1080);
-      bed.addColorStop(0, '#d8c3ac'); bed.addColorStop(0.3, '#c4a48c'); bed.addColorStop(0.7, '#8d6e6a'); bed.addColorStop(1, '#5a4652');
-      f.fillStyle = bed; f.fillRect(0, hz, U + 10, 1100 - hz);
-      f.lineCap = 'round';
-      for (let i = 0; i < 260; i++) {
-        const y = hz + 170 + 300 * r2() ** 1.4, x = fx + (U - fx) * r2(), l = 20 + 90 * r2() * (y - hz) / 300;
-        f.strokeStyle = `rgba(${pick3(r2, ['236,220,196', '170,136,120', '120,96,104', '206,176,150'])},${(0.14 + 0.24 * r2()).toFixed(2)})`; f.lineWidth = 1 + 3 * r2() * (y - hz) / 300;
-        f.beginPath(); f.moveTo(x - l, y); f.lineTo(x + l, y + 4 * (r2() - 0.5)); f.stroke();
-      }
-      // the river down it, green along its banks
-      const river = C(ctx, [[U * 0.99, hz + 178], [U * 0.9, hz + 214], [U * 0.95, hz + 262], [U * 0.84, hz + 330], [U * 0.9, hz + 420], [U * 0.82, 1100]], false);
-      for (const [w, col] of [[11, 'rgba(92,116,84,0.5)'], [5, 'rgba(176,206,204,0.9)']]) { f.strokeStyle = col; f.lineWidth = w; f.stroke(river); }
-      // the far wall: the plain beyond ends at its rim, and it falls in fluted cliff to a skirt of fallen rock
-      const top = hz + 4, foot = hz + 150, wall = [[fx - 90, top]];
-      for (let x = fx - 90; x <= U + 20; x += 40) wall.push([x, foot + 14 * (rnd() - 0.5) + (rnd() < 0.2 ? 16 : 0)]);
-      wall.push([U + 20, top]);
-      const face = P(ctx, wall), turn = f.createLinearGradient(0, top, 0, foot);
-      turn.addColorStop(0, desFar(DES.cliffLit, 0.45)); turn.addColorStop(0.5, desFar(DES.cliff, 0.5)); turn.addColorStop(1, desFar(DES.talusShade, 0.55));
-      fill(f, face, turn);
-      daub(f, ctx, rnd, wall, Math.PI / 2, 700, [desFar(DES.cliffLit, 0.45), desFar(DES.cliff, 0.5), desFar(DES.cliffShade, 0.5), desFar(DES.cap, 0.45)], 2.4);
-      f.save(); f.clip(face);
-      // side canyons cut it in shadow, and its beds lie level
-      for (let i = 0; i < 6; i++) { const x = fx + (U - fx) * rnd(), w = 5 + 12 * rnd(), deep = top + (foot - top) * (0.45 + 0.5 * rnd()); fill(f, P(ctx, [[x - w, top - 2], [x + w * 0.5, top - 2], [x + w * 0.2, deep - 12], [x - w * 0.1, deep]]), 'rgba(96,70,92,0.26)'); }
-      for (let i = 0; i < 4; i++) { const y = top + (foot - top) * (0.14 + 0.2 * i + 0.06 * rnd()); f.fillStyle = i % 2 ? 'rgba(96,66,76,0.3)' : 'rgba(244,220,186,0.3)'; f.fillRect(0, y, U + 20, 1.6 + 2 * rnd()); }
-      f.fillStyle = 'rgba(244,224,190,0.6)'; f.fillRect(0, top - 2, U + 20, 7);
-      f.restore();
-      // haze lies in the canyon, thickest at the far wall's foot
-      const haze = f.createLinearGradient(0, hz + 60, 0, hz + 330);
-      haze.addColorStop(0, 'rgba(210,200,196,0)'); haze.addColorStop(0.35, 'rgba(210,200,196,0.42)'); haze.addColorStop(1, 'rgba(210,200,196,0)');
-      f.fillStyle = haze; f.fillRect(0, hz + 60, U + 10, 270);
-      // the face of our own cliff, under the ledge where the rim turns back toward us: sheer, in shade, bedded
-      const near = lip.slice(6), drop = P(ctx, [...near, [near[0][0], 1100]]), dark = f.createLinearGradient(0, near[0][1], 0, 1100);
-      dark.addColorStop(0, '#8a5646'); dark.addColorStop(0.5, '#5f3c38'); dark.addColorStop(1, '#34222a');
-      fill(f, drop, dark);
-      daub(f, ctx, rnd, [...near, [near[0][0], 1100]], Math.PI / 2, 260, ['#9a644e', '#6b4338', '#4a2e30', '#7c4e40'], 4);
-      f.save(); f.clip(drop);
-      for (let i = 0; i < 7; i++) { const y = near[0][1] + 26 + 34 * i + 10 * rnd(); f.strokeStyle = i % 2 ? 'rgba(30,18,22,0.5)' : 'rgba(190,140,104,0.4)'; f.lineWidth = 2 + 2 * rnd(); f.beginPath(); f.moveTo(fx - 80, y + 50); f.lineTo(near[0][0] + 10, y); f.stroke(); }
-      f.restore();
-      f.restore();
-      // the lip of the rim catches the light, cracked across, with shadow under it where it overhangs
-      f.lineJoin = 'round'; f.lineCap = 'round';
-      f.strokeStyle = 'rgba(60,36,40,0.5)'; f.lineWidth = 5; f.stroke(P(ctx, edge.map(([x, y]) => [x + 2.5, y + 1.5]), false));
-      f.strokeStyle = 'rgba(246,226,190,0.85)'; f.lineWidth = 2.6; f.stroke(P(ctx, edge.map(([x, y]) => [x - 2, y]), false));
-      for (let i = 0; i < 26; i++) {
-        const [x, y] = edge[Math.floor(rnd() * (edge.length - 1))], qq = Math.max(0.2, desPerCm(y)), l = (14 + 50 * rnd()) * qq;
-        f.strokeStyle = 'rgba(96,60,46,0.5)'; f.lineWidth = Math.max(0.7, 1.6 * qq);
-        f.beginPath(); f.moveTo(x - 2, y); f.lineTo(x - 2 - l, y + (rnd() - 0.4) * l * 0.5); f.stroke();
-      }
-      };
-    }
-    // ---- the trail: two ruts worn pale, from the foot of the frame under the rider and away to the gap, or to the
-    // ledge
+    // ---- the trail: two ruts worn pale, from the foot of the frame under the rider and away to the gap
     const path = [];
     {
       // the curve as points, by walking a line drawn along it
-      const knots = o.rim ? [[fx - 900, 1140], [fx - 640, fy + 110], [fx - 300, fy + 26], [fx, fy], [ledge[0] - 60, ledge[1] - 2], [ledge[0] - 20, ledge[1] - 2]]
-        : [[fx - 620, 1140], [fx - 420, fy + 120], [fx - 170, fy + 22], [fx, fy], [fx + 190, fy - 30], [Math.max(fx + 380, gap - 240), hz + 86], [gap - 50, hz + 38], [gap + 8, hz + 14], [gap, hz + 3]];
+      const knots = [[fx - 620, 1140], [fx - 420, fy + 120], [fx - 170, fy + 22], [fx, fy], [fx + 190, fy - 30], [Math.max(fx + 380, gap - 240), hz + 86], [gap - 50, hz + 38], [gap + 8, hz + 14], [gap, hz + 3]];
       for (let i = 0; i < knots.length - 1; i++) {
         const p0 = knots[Math.max(0, i - 1)], p1 = knots[i], p2 = knots[i + 1], p3 = knots[Math.min(knots.length - 1, i + 2)];
         for (let k = 0; k < 14; k++) {
@@ -2442,18 +2544,17 @@ void main() {
       const half = y => Math.max(0.5, 8 * desPerCm(y)), there = path.map(([x, y]) => [x + side * wide(y) - half(y), y]), back = path.map(([x, y]) => [x + side * wide(y) + half(y), y]).reverse();
       fill(f, P(ctx, [...there, ...back]), 'rgba(142,96,66,0.4)');
     }
-    if (canyon) canyon();
     // ---- what grows and lies on it, far to near: scrub thick far off and thin near, saguaros, stones
     const things = [];
     for (let i = 0; i < 420; i++) {
       const d = 5 + 440 * rnd() ** 2.1, y = hz + d, x = U * (rnd() * 1.1 - 0.05);
-      if (onTrail(x, y, 1.5) || (Math.abs(x - fx) < 200 * desPerCm(fy) && y > fy - 40 && y < fy + 90) || inVoid(Math.min(U, x + 30), y)) continue;
+      if (onTrail(x, y, 1.5) || (Math.abs(x - fx) < 200 * desPerCm(fy) && y > fy - 40 && y < fy + 90)) continue;
       things.push([y, rnd() < (y > 940 ? 0.4 : 0.6) ? 'sage' : rnd() < 0.55 ? 'grass' : 'stone', x, rnd()]);
     }
     // saguaros stand singly, a few of them, none between us and the rider
     for (let i = 0; i < 7; i++) {
       const d = 14 + 120 * rnd() ** 1.3, y = hz + d, x = U * (0.03 + 0.94 * rnd());
-      if (onTrail(x, y, 3) || (Math.abs(x - fx) < 330 && y > fy - 150) || inVoid(Math.min(U, x + 40), y)) continue;
+      if (onTrail(x, y, 3) || (Math.abs(x - fx) < 330 && y > fy - 150)) continue;
       things.push([y, 'saguaro', x, rnd()]);
     }
     // the tall one that frames the picture, on the side the light comes from, with prickly pear and yucca at its foot
@@ -2461,8 +2562,8 @@ void main() {
     things.push([930, 'tall', tall, rnd()], [962, 'pear', tall + 120 + 40 * rnd(), rnd()], [985, 'yucca', tall - 110, rnd()], [905, 'pear', U * (0.93 + 0.04 * rnd()), rnd()], [1010, 'yucca', U * (0.83 + 0.05 * rnd()), rnd()]);
     // rock breaks through the floor on the other side: slabs of sandstone, the largest nearest us
     const rx = U * (0.7 + 0.04 * rnd());
-    for (let i = 0, n = o.rim ? 0 : 4 + Math.floor(rnd() * 2), x = rx; i < n; i++) { const w = 230 - i * 34 + 60 * rnd(); things.push([900 - i * 16 + 24 * rnd(), 'rock', x + w / 2, rnd(), w]); x += w * (0.5 + 0.3 * rnd()); }
-    const open = things.filter(t => o.rim ? !inVoid(Math.min(U, t[2] + 30), t[0]) : !(['sage', 'grass'].includes(t[1]) && t[2] > rx - 60 && t[2] < rx + 560 && t[0] > 800 && t[0] < 960));
+    for (let i = 0, n = 4 + Math.floor(rnd() * 2), x = rx; i < n; i++) { const w = 230 - i * 34 + 60 * rnd(); things.push([900 - i * 16 + 24 * rnd(), 'rock', x + w / 2, rnd(), w]); x += w * (0.5 + 0.3 * rnd()); }
+    const open = things.filter(t => !(['sage', 'grass'].includes(t[1]) && t[2] > rx - 60 && t[2] < rx + 560 && t[0] > 800 && t[0] < 960));
     things.length = 0; things.push(...open);
     things.sort((a, b) => a[0] - b[0]);
     for (const [y, kind, x, r, w] of things) {
@@ -2485,7 +2586,7 @@ void main() {
     }
     for (const g of [out, f, m, SKY && SKY.g]) if (g) g.restore();
     if (!SKY) out.drawImage(LAND.c, 0, 0);
-    const kept = { scene: OUT.c, land: SKY ? LAND.c : null, clouds: SKY && SKY.c, clear: MASK.c, flip, U, ledge: ledge && [(flip ? U - ledge[0] : ledge[0]) * ctx.S, ledge[1] * ctx.S], path: path.filter(([, y]) => y <= 1080).reverse().map(([x, y]) => [(flip ? U - x : x) * ctx.S, y * ctx.S]) };
+    const kept = { scene: OUT.c, land: SKY ? LAND.c : null, clouds: SKY && SKY.c, clear: MASK.c, flip, U, path: path.filter(([, y]) => y <= 1080).reverse().map(desPlace(o, ctx, flip, U)) };
     desKept.set(key, kept);
     return kept;
   }
@@ -2507,13 +2608,14 @@ void main() {
     // rise. They need rise given.
     defaults: { frame: true, crisp: 0, drift: 0, wind: 0 },
     post: [HEIGHT, PASTORAL],
-    uniforms: (o, t, ctx) => ({ hr1: 46 * ctx.S, hr2: 14 * ctx.S, hr3: 26 * ctx.S, hz: o.own ? (o.scene === 'desert' ? DES_HZ : PAS_HZ) * ctx.S : o.horizon || 720 * ctx.S, haze: o.own ? 0.15 : 0.22, crisp: o.crisp || 0, wind: o.wind || 0, rain: o.rain || 0 }),
+    uniforms: (o, t, ctx) => ({ hr1: 46 * ctx.S, hr2: 14 * ctx.S, hr3: 26 * ctx.S, hz: o.own ? (o.scene !== 'desert' ? PAS_HZ : o.view ? 540 + ((o.rim ? CLIFF.hz : DES_HZ) - o.view[2]) * o.view[0] : o.rim ? CLIFF.hz : DES_HZ) * ctx.S : o.horizon || 720 * ctx.S, haze: o.own ? 0.15 : 0.22, crisp: o.crisp || 0, wind: o.wind || 0, rain: o.rain || 0 }),
     paint: { line: 0, shade: 0.22, dark: '#26302a' },
     box: pasBox,
     // scene 'desert' gives the style's desert in place of its river: mesas and buttes, saguaros, sagebrush and a
     // trail, with focus the place on the trail where the figure rides, and seed, mirror and drift as for the river.
-    // With rim true the desert ends at a cliff just past the focus: a canyon opens beyond it, and the trail runs to
-    // the ledge.
+    // With rim true it is the desert's cliff instead: a mesa seen from beside it, its whole face in the frame down
+    // to a canyon, with figures on its top all one size. view, as [how much larger, x, y], looks closer at either
+    // scene about a place in it, in px at 1080p, and paints it at that size.
     // The style's own river scene, from pasScene, with the land mirrored in the water. It is painted once for each
     // seed and place, and kept. Given the masks, it marks the river in the light mask, so the post leaves the water
     // clear. wade true ends the sandy spit short of the figure, who stands in the shallows, and mirror true or false
@@ -2578,10 +2680,14 @@ void main() {
     // from a place on it to its far water. For waves: flow(x, y), how far down the river's flow a place lies,
     // past(), the flow by which a wave has left the river in the frame, and pace(y), the px a unit of flow covers
     // at a height in the frame. The desert gives path, its trail as points from where it is lost at the horizon to
-    // the foot of the frame, horizon, scale(y), the px to a cm for a thing standing at a height in the frame, and
-    // ledge, the point of the cliff's ledge when it has a rim.
+    // the foot of the frame, or along the cliff's top to its brink, horizon, scale(y), the px to a cm for a thing
+    // standing at a height in the frame, and ledge, the place on the cliff's ledge where a post would stand.
     places(o, ctx) {
-      if (o.scene === 'desert') { const kept = pasDesert(o, ctx); return { path: kept.path, ledge: kept.ledge, horizon: DES_HZ * ctx.S, scale: y => desPerCm(y / ctx.S) * ctx.S }; }
+      if (o.scene === 'desert') {
+        // the view looks closer at the scene, and what stands in it grows with it
+        const kept = pasDesert(o, ctx), [z, , vy] = o.view || [1, 0, 540], at = y => (y / ctx.S - 540) / z + vy;
+        return { path: kept.path, ledge: kept.ledge, horizon: (540 + ((o.rim ? CLIFF.hz : DES_HZ) - vy) * z) * ctx.S, scale: y => (o.rim ? CLIFF.size : desPerCm(at(y))) * z * ctx.S };
+      }
       const kept = pasKept(o, ctx); return { path: kept.path, water: kept.water, depth: kept.deep, upstream: kept.upstream, flow: kept.flow, past: kept.past, pace: kept.pace };
     },
     // a plastered wall, and the shadow the frame throws on it

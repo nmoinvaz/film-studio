@@ -762,7 +762,7 @@ void main() {
   // Whatever is marked in the light mask, as the style's own river is, is left clear: no leaves are laid on it, and
   // it is not softened or mottled as the sky is, so a reflection stays sharp.
   const PASTORAL = MLIB + BUMP + `
-uniform float hz, haze, own, crisp;
+uniform float hz, haze, own, crisp, wind;
 const vec3 SUN = vec3(-.5, -.65, .57);
 // sprays of leaves are wider than they are tall, and what lies in shade turns dark and cool
 const vec2 SPRAY = vec2(1., 1.9);
@@ -806,6 +806,13 @@ vec3 leafTone(vec3 c, float l) {
   vec3 lit = mix(c * 1.35, vec3(.7, .68, .36) * (.55 + .9 * luma(c)), .55);
   return l < 0. ? mix(c, c * SHADE, min(-l, 1.)) : mix(c, lit, min(l, 1.));
 }
+// how far the wind has pushed the leaves of layer n at p: a slow gust crossing the picture, and a flutter
+vec2 sway(vec2 p, float n) {
+  if (wind <= 0.) return vec2(0.);
+  vec2 gust = vec2(noise(p * .0035 / k + vec2(t * .22, n * 3.1)), noise(p * .0035 / k + vec2(5.7 + n, t * .17))) - .5;
+  vec2 flutter = vec2(sin(t * (4. + n) + (p.x * .045 + p.y * .03) / k), cos(t * (3.3 + .7 * n) + p.y * .05 / k));
+  return wind * k * (2.4 * gust * (1. + .4 * n) + .35 * flutter);
+}
 // lays a layer of leaves c px long over col. Each is a dab of the colour under its own centre, so a crown or a bank
 // ends in ragged leaves. light is the light on the mass and on its spray, bias shifts it, and thin is the share
 // of leaves left out.
@@ -841,9 +848,9 @@ void main() {
   // under the leaves is shade, then the leaves go on from large to small and from dark to light
   float grassy = leafy(c0) * (1. - sub) * (1. - wet);
   col = mix(col, leafTone(col, -.9), grassy * smoothstep(.6, .36, luma(c0)));
-  col = leaves(col, q, 6. * k, fan, light, 0., -.3, 0.);
-  col = leaves(col, q, 4.6 * k, fan, light, 1., 0., .15);
-  col = leaves(col, q, 3.6 * k, fan, light, 2., .3, .6);
+  col = leaves(col, q + sway(p, 0.), 6. * k, fan, light, 0., -.3, 0.);
+  col = leaves(col, q + sway(p, 1.), 4.6 * k, fan, light, 1., 0., .15);
+  col = leaves(col, q + sway(p, 2.), 3.6 * k, fan, light, 2., .3, .6);
   // colour is broken across every passage, warmer here and cooler there
   float soft = (1. - sub) * (1. - .75 * wet);
   col *= 1. + (.12 * (fbm(p * .012 / k + 5.) - .5) + .08 * (fbm(p * .04 / k + 9.) - .5)) * soft * (1. - .5 * sk);
@@ -1177,10 +1184,12 @@ void main() {
   // what stands above it, upside down, sharp, darker than the thing itself and barely shaken by ripples. A rock
   // standing in the water is mirrored whole, and so are the far hills. A bank is land running back from the shore,
   // so it is mirrored at half its height, more strongly the deeper the land behind it. Flat sand and the stones on
-  // it, which the water cannot see, are left out. Returns a mask of the water, for the post to leave it clear.
+  // it, which the water cannot see, are left out. Returns water, a mask of the water for the post to leave it clear,
+  // and open, how much of the sky each part of the water gives back, for clouds that move.
   function pasMirror(out, land, ctx, hz) {
-    const { W, H, S } = ctx, top = Math.round(hz * S), base = top + Math.round(6 * S), R = ctx.layer(), B = ctx.layer(), M = ctx.layer();
+    const { W, H, S } = ctx, top = Math.round(hz * S), base = top + Math.round(6 * S), R = ctx.layer(), B = ctx.layer(), M = ctx.layer(), O = ctx.layer();
     const img = R.g.createImageData(W, H), D = img.data, bimg = B.g.createImageData(W, H), E = bimg.data, mask = M.g.createImageData(W, H), Q = mask.data;
+    const oimg = O.g.createImageData(W, H), V = oimg.data;
     const L = land.getImageData(0, 0, W, H).data, K = out.getImageData(0, 0, W, H).data;
     const solid = j => j >= 0 && L[j + 3] > 235, sandy = j => L[j] > L[j + 1] && L[j + 1] > L[j + 2] && L[j] - L[j + 2] > 0.27 * L[j];
     // how tall the stretch of land that is not sand stands at each height of the column in hand, and where it ends
@@ -1215,10 +1224,11 @@ void main() {
         const leafy = solid(j) && !far && L[j + 1] > L[j] + 4 && L[j + 1] > L[j + 2] + 4 && shore > base + 2 * S;
         if (solid(j) && (bank || leafy)) { E[i] = L[j] * 0.48 * edge; E[i + 1] = L[j + 1] * 0.53 * edge; E[i + 2] = L[j + 2] * 0.53 * edge; E[i + 3] = 255 * a * (bank ? Math.min(1, (shore - run - 50 * S) / (110 * S)) : 1); }
         else if (solid(j)) { r += (L[j] * 0.6 - r) * a; g += (L[j + 1] * 0.66 - g) * a; bl += (L[j + 2] * 0.66 - bl) * a; }
+        V[i + 3] = 255 - (solid(j) ? (bank || leafy ? E[i + 3] : 255 * a) : 0);
         D[i] = r * edge; D[i + 1] = g * edge; D[i + 2] = bl * edge; D[i + 3] = 255;
       }
     }
-    R.g.putImageData(img, 0, 0); B.g.putImageData(bimg, 0, 0); M.g.putImageData(mask, 0, 0);
+    R.g.putImageData(img, 0, 0); B.g.putImageData(bimg, 0, 0); M.g.putImageData(mask, 0, 0); O.g.putImageData(oimg, 0, 0);
     // the soft mirror is drawn narrow and stretched back out, which smooths it along the water, so a ragged shore
     // leaves no comb of bars in it
     const N = ctx.env.makeCanvas(Math.ceil(W / 20), H);
@@ -1227,13 +1237,14 @@ void main() {
     out.filter = `blur(${(0.6 * S).toFixed(1)}px)`; out.drawImage(R.c, 0, 0);
     out.filter = `blur(${(2 * S).toFixed(1)}px)`; out.drawImage(N, 0, 0, W, H);
     out.restore();
-    return M.c;
+    return { water: M.c, open: O.c };
   }
   // A braided river under a teal sky: far mountains, a sunlit ridge with a village, a hill with a fortress, one tall
   // tree, bushes down the far bank, a ledge of rock in the shallows and a sandy spit under the figure. The land is
   // painted on a layer of its own, so the river can mirror it. The seed arranges the scene and may mirror it, with
-  // the tree on the right, unless mirror says which way round it lies. Drawn in 1080p units. Returns a mask of the
-  // water.
+  // the tree on the right, unless mirror says which way round it lies. With drift the heaped clouds are kept off the
+  // picture, on a layer that wraps, with the land on another, for the backdrop to move the clouds between them. Drawn
+  // in 1080p units. Returns the masks and layers, and path, the way up from the shore to the gate, in px.
   function pasScene(out, o, ctx) {
     const LAND = ctx.layer(), f = LAND.g, U = units(f, ctx), hz = PAS_HZ, fl = (o.floor || 905 * ctx.S) / ctx.S, rnd = Restyle.rng((o.seed || 1) * 13 + 5);
     const coin = rnd() < 0.5, flip = o.mirror ?? coin, fx0 = (o.focus ? o.focus[0] : ctx.W / 2) / ctx.S, fx = flip ? U - fx0 : fx0;
@@ -1261,8 +1272,12 @@ void main() {
         f.beginPath(); f.moveTo(x, y); f.quadraticCurveTo(x + l / 2, y + 3 * (rnd() - 0.5), x + l, y + 1.5 * (rnd() - 0.5)); f.stroke();
       }
     };
+    const SKY = o.drift ? ctx.layer() : null;
     units(out, ctx);
-    if (flip) for (const g of [out, f]) { g.translate(U, 0); g.scale(-1, 1); }
+    if (SKY) units(SKY.g, ctx);
+    if (flip) for (const g of SKY ? [out, f, SKY.g] : [out, f]) { g.translate(U, 0); g.scale(-1, 1); }
+    // a puff of cloud, on the picture, or three times over on the layer that wraps
+    const puff = (x, ...a) => { if (!SKY) soft(out, x, ...a); else for (const dx of [-U, 0, U]) soft(SKY.g, x + dx, ...a); };
     const sky = out.createLinearGradient(0, 0, 0, hz);
     sky.addColorStop(0, PAS.skyTop); sky.addColorStop(0.45, PAS.skyMid); sky.addColorStop(0.8, PAS.skyLow); sky.addColorStop(1, PAS.glow);
     out.fillStyle = sky; out.fillRect(0, 0, U, hz + 4);
@@ -1271,11 +1286,11 @@ void main() {
     for (let i = 0; i < 28; i++) soft(out, U * rnd(), hz - 20 - 430 * rnd() ** 1.4, 160 + 380 * rnd(), 5 + 10 * rnd(), WHITE, 0.14 + 0.26 * rnd(), -0.02);
     for (let i = 0, n = 5 + Math.floor(rnd() * 4); i < n; i++) {
       const x = U * (0.38 + 0.6 * rnd()), y = hz - 120 - 320 * rnd(), w = 90 + 150 * rnd();
-      soft(out, x, y + 10, w * 1.4, 10 + 8 * rnd(), WHITE, 0.55);
+      puff(x, y + 10, w * 1.4, 10 + 8 * rnd(), WHITE, 0.55);
       for (let j = 0; j < 12; j++) {
         const u = rnd() - 0.5, r = 8 + 16 * rnd(), cx = x + u * w * 1.3, cy = y - 12 * rnd() * (1 - Math.abs(u) * 1.6);
-        soft(out, cx - sx * r * 0.5, cy + r * 0.55, r * 1.4, r * 0.8, '128,156,166', 0.5);
-        soft(out, cx, cy, r * 1.4, r, WHITE, 0.7);
+        puff(cx - sx * r * 0.5, cy + r * 0.55, r * 1.4, r * 0.8, '128,156,166', 0.5);
+        puff(cx, cy, r * 1.4, r, WHITE, 0.7);
       }
     }
     // far mountains, palest at the back and climbing to one side, their faces in light and shadow
@@ -1423,18 +1438,25 @@ void main() {
     const kx = U * (0.02 + 0.03 * rnd());
     pasFort(f, ctx, rnd, sx, kx, ground);
     fill(f, lb, PAS.grass);
-    // the turf falls into the same shade as the far bank's, and the sand of the spit into less
-    model(lb, brow, [[shore.slice(0, 18), 0.8], [shore.slice(17), 0.4]]);
+    // the turf falls into the same shade as the far bank's, and the low shore below the spit into less
+    model(lb, brow, [[shore.slice(0, 18), 0.8], [shore.slice(48), 0.4]]);
     turf(lb, 0, U * 0.5, hz - 150, 1080, 18);
     strand(lb, shore, 120);
     // its garden wall crosses the slope below it, and a path runs down from the gate to the shore
     const gate = pasGarden(f, ctx, rnd, sx, kx - 14, kx + 456, x => ground(x) + 46);
+    const way = [gate, [gate[0] + 60, gate[1] + 64], [gate[0] + 10, gate[1] + 150], [sp - 150, fl - 120], [sp - 60, fl - 60]];
     f.save(); f.clip(lb);
     misty(f, ctx, 3, () => {
       f.strokeStyle = 'rgba(210,194,140,0.6)'; f.lineWidth = 13; f.lineCap = 'round';
-      f.stroke(C(ctx, [gate, [gate[0] + 60, gate[1] + 64], [gate[0] + 10, gate[1] + 150], [sp - 150, fl - 120], [sp - 60, fl - 60]], false));
+      f.stroke(C(ctx, way, false));
     });
-    oval(sp + 40, fl + 16, 250, 96, PAS.sand, 0.08);
+    // The sand of the spit. Inland its edge wanders in and out as a beach's does, soft where sand has blown over
+    // the turf, with tufts standing along it. It has its own run of chance, so the rest of the scene is as it was.
+    const r2 = Restyle.rng((o.seed || 1) * 13 + 77);
+    const inland = ragged([[sp - 60, fl - 96], [sp - 150, fl - 52], [sp - 118, fl - 4], [sp - 190, fl + 40], [sp - 150, fl + 96], [sp - 250, fl + 132], [sp - 290, 1100]], 0.24, r2, 3);
+    misty(f, ctx, 5, () => fill(f, P(ctx, [...inland, [sp + 330, 1100], [sp + 330, fl - 70]]), PAS.sand));
+    for (const [x, y] of inland) if (r2() < 0.4) soft(f, x - 16 - 40 * r2(), y + 16 * (r2() - 0.5), 26 + 40 * r2(), 6 + 9 * r2(), '217,194,131', 0.7, 0.3 * (r2() - 0.5));
+    for (const [x, y] of inland) if (r2() < 0.45) thicket(f, r2, x + 30 * (r2() - 0.4), y + 10 * (r2() - 0.5), 8 + 16 * r2(), 3 + 4 * r2(), sx, 0.3);
     soft(f, sp - 20, fl - 10, 200, 46, '230,215,166', 0.9, 0.06);
     for (let i = 0; i < 12; i++) soft(f, sp + 40 + 420 * (rnd() - 0.6), fl + 16 + 150 * (rnd() - 0.5), 30 + 60 * rnd(), 5 + 12 * rnd(), pick(['196,170,110', '236,226,188', '170,156,104']), 0.6, 0.1);
     // the side of the spit away from the light in shade, ripples and stones on the sand, and a stick of driftwood
@@ -1470,11 +1492,14 @@ void main() {
     f.restore();
     // the river mirrors the sky and the land, and the tree upside down from its foot, darker than it stands. A few
     // ripples catch the light, and the land goes on over it all.
-    const water = pasMirror(out, f, ctx, hz);
+    const { water, open } = pasMirror(out, f, ctx, hz), tb2 = 2 * tb * ctx.S;
     out.save(); out.setTransform(1, 0, 0, 1, 0, 0);
     out.globalAlpha = 0.8; out.filter = `brightness(0.58) blur(${(1.4 * ctx.S).toFixed(1)}px)`;
-    out.translate(0, 2 * tb * ctx.S); out.scale(1, -1); out.drawImage(TREE.c, 0, 0);
+    out.translate(0, tb2); out.scale(1, -1); out.drawImage(TREE.c, 0, 0);
     out.restore();
+    // the tree's mirror hides the sky's
+    const og = open.getContext('2d');
+    og.save(); og.globalCompositeOperation = 'destination-out'; og.globalAlpha = 0.8; og.translate(0, tb2); og.scale(1, -1); og.drawImage(TREE.c, 0, 0); og.restore();
     f.drawImage(TREE.c, 0, 0);
     out.lineCap = 'round';
     for (let i = 0; i < 30; i++) {
@@ -1482,9 +1507,28 @@ void main() {
       out.strokeStyle = `rgba(240,248,244,${0.25 + 0.3 * rnd()})`; out.lineWidth = 0.8 + 0.8 * rnd();
       out.beginPath(); out.moveTo(x, y); out.lineTo(x + l, y + rnd() - 0.5); out.stroke();
     }
-    out.save(); out.setTransform(1, 0, 0, 1, 0, 0); out.drawImage(LAND.c, 0, 0); out.restore();
+    if (SKY) SKY.g.restore();
+    else { out.save(); out.setTransform(1, 0, 0, 1, 0, 0); out.drawImage(LAND.c, 0, 0); out.restore(); }
     out.restore();
-    return water;
+    // the path as it was drawn, from the gate down to the shore, as points a few px apart
+    const half = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], path = [];
+    for (let i = 1, from = way[0]; i < way.length - 1; i++) {
+      const to = half(way[i], way[i + 1]);
+      for (let k = 0; k < 16; k++) { const u = k / 16; path.push([0, 1].map(c => (1 - u) ** 2 * from[c] + 2 * u * (1 - u) * way[i][c] + u * u * to[c])); }
+      from = to;
+    }
+    path.push(way[way.length - 1]);
+    return { water, open, land: SKY ? LAND.c : null, clouds: SKY ? SKY.c : null, top: Math.round(hz * ctx.S), path: path.map(([x, y]) => [(flip ? U - x : x) * ctx.S, y * ctx.S]) };
+  }
+  // the scene for these options, painted once and kept
+  function pasKept(o, ctx) {
+    const key = [ctx.W, ctx.H, o.seed, o.floor, o.focus, o.wade, o.mirror, !!o.drift].join('|');
+    if (!pasScenes.has(key)) {
+      if (pasScenes.size > 7) pasScenes.clear();
+      const L = ctx.layer();
+      pasScenes.set(key, { scene: L.c, ...pasScene(L.g, o, ctx), temp: o.drift ? ctx.layer() : null });
+    }
+    return pasScenes.get(key);
   }
   const pasScenes = new Map();
   // the gilt frame: a broad band carved with a running scroll of acanthus, a plain cove and a beaded inner edge.
@@ -1562,27 +1606,37 @@ void main() {
   Restyle.add({
     name: 'pastoral', title: 'Pastoral river landscape', family: 'masters',
     // frame false leaves off the gilt frame and the wall, and fills the screen with the painting. crisp, from 0 to 1,
-    // keeps the subject as sharply as it was drawn, for figures painted with detail of their own.
-    defaults: { frame: true, crisp: 0 },
+    // keeps the subject as sharply as it was drawn, for figures painted with detail of their own. drift moves the
+    // scene's clouds across the sky, and across the river that mirrors them, in px a second at 1080p. wind stirs the
+    // leaves, by about that many px at 1080p, and a film can change it from frame to frame.
+    defaults: { frame: true, crisp: 0, drift: 0, wind: 0 },
     post: [HEIGHT, PASTORAL],
-    uniforms: (o, t, ctx) => ({ hr1: 46 * ctx.S, hr2: 14 * ctx.S, hr3: 26 * ctx.S, hz: o.own ? PAS_HZ * ctx.S : o.horizon || 720 * ctx.S, haze: o.own ? 0.15 : 0.22, crisp: o.crisp || 0 }),
+    uniforms: (o, t, ctx) => ({ hr1: 46 * ctx.S, hr2: 14 * ctx.S, hr3: 26 * ctx.S, hz: o.own ? PAS_HZ * ctx.S : o.horizon || 720 * ctx.S, haze: o.own ? 0.15 : 0.22, crisp: o.crisp || 0, wind: o.wind || 0 }),
     paint: { line: 0, shade: 0.22, dark: '#26302a' },
     box: pasBox,
-    // The style's own river scene, from pasScene, with the land mirrored in the water. It is still, so it is painted
-    // once for each seed and place, and kept. Given the masks, it marks the river in the light mask, so the post
-    // leaves the water clear. wade true ends the sandy spit short of the figure, who stands in the shallows, and
-    // mirror true or false sets which way round the scene lies.
+    // The style's own river scene, from pasScene, with the land mirrored in the water. It is painted once for each
+    // seed and place, and kept. Given the masks, it marks the river in the light mask, so the post leaves the water
+    // clear. wade true ends the sandy spit short of the figure, who stands in the shallows, and mirror true or false
+    // sets which way round the scene lies. With drift the clouds cross the sky behind the land, and their mirror
+    // crosses the open water.
     backdrop(f, t, o, ctx, m) {
-      const key = [ctx.W, ctx.H, o.seed, o.floor, o.focus, o.wade, o.mirror].join('|');
-      if (!pasScenes.has(key)) {
-        if (pasScenes.size > 7) pasScenes.clear();
-        const L = ctx.layer();
-        pasScenes.set(key, { scene: L.c, water: pasScene(L.g, o, ctx) });
-      }
-      const kept = pasScenes.get(key);
+      const kept = pasKept(o, ctx), { W, H } = ctx;
       f.drawImage(kept.scene, 0, 0);
+      if (kept.clouds) {
+        const dx = (((o.drift * ctx.S * t) % W) + W) % W, T = kept.temp;
+        for (const x of [dx, dx - W]) f.drawImage(kept.clouds, x, 0);
+        T.g.setTransform(1, 0, 0, 1, 0, 0); T.g.globalCompositeOperation = 'source-over'; T.g.clearRect(0, 0, W, H);
+        T.g.translate(0, 2 * kept.top); T.g.scale(1, -1);
+        for (const x of [dx, dx - W]) T.g.drawImage(kept.clouds, x, 0);
+        T.g.setTransform(1, 0, 0, 1, 0, 0); T.g.globalCompositeOperation = 'destination-in'; T.g.drawImage(kept.open, 0, 0);
+        f.save(); f.globalAlpha = 0.92; f.drawImage(T.c, 0, 0); f.restore();
+        f.drawImage(kept.land, 0, 0);
+      }
       if (m) m.light.drawImage(kept.water, 0, 0);
     },
+    // where things are in that scene, in px, for a film to set its figures in it: path, the way up from the shore to
+    // the fortress gate as points a few px apart, starting at the gate, and water, a mask of the river
+    places(o, ctx) { const kept = pasKept(o, ctx); return { path: kept.path, water: kept.water }; },
     // a plastered wall, and the shadow the frame throws on it
     under(g, t, o, ctx) {
       if (o.frame === false) return;

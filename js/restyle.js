@@ -153,7 +153,8 @@ float vignette(vec2 p, float a) { vec2 v = p / res - .5; return 1. - a * dot(v, 
 `;
 
   // ---------- the styles ----------
-  // A style is { name, title, family, defaults, palette, post, uniforms, textures, paint, backdrop, box, under, dress }:
+  // A style is { name, title, family, defaults, palette, post, uniforms, textures, paint, backdrop, box, under, dress,
+  // places }:
   //   defaults  its own options, overridden by the set and then by set[name]
   //   palette   up to sixteen hex colours, for nearest() in the shader
   //   post      the shader body after Gl.LIB and Restyle.LIB, or a list of them run in turn, each reading the last
@@ -166,6 +167,7 @@ float vignette(vec2 p, float a) { vec2 v = p / res - .5; return 1. - a * dot(v, 
   //   backdrop(f, t, o, ctx, m) draws the style's world flat, and its lights and heat into the masks m when given
   //   box(ctx, o) gives [x, y, w, h] in px where the finished frame goes, under(g, t, o, ctx) draws behind it and
   //   dress(g, t, o, ctx) over it
+  //   places(o, ctx) gives where things are in its backdrop, in px, for a film to set its figures there
   const STYLES = {};
   function add(def) {
     if (!def.name) throw new Error('a style needs a name');
@@ -308,6 +310,12 @@ float vignette(vec2 p, float a) { vec2 v = p / res - .5; return 1. - a * dot(v, 
       const d = get(name);
       if (d.backdrop) { d.backdrop(f, t, opts(d, set), ctx, m); drew = name; }
     }
+    // where things are in a style's own world, in px, for a film to set its figures there, like the path a figure can
+    // walk in the pastoral scene. Each style says what it gives, and a style with none gives nothing.
+    function places(name, set = {}) {
+      const d = get(name);
+      return d.places ? d.places(opts(d, set), ctx) : {};
+    }
     // where the finished frame goes, [x, y, w, h] in px
     function boxOf(name, set = {}) {
       const d = get(name);
@@ -339,7 +347,7 @@ float vignette(vec2 p, float a) { vec2 v = p / res - .5; return 1. - a * dot(v, 
       g.restore();
     }
 
-    return { W, H, S, ctx, frame, backdrop, paint, mask, box: boxOf, program, get, names };
+    return { W, H, S, ctx, frame, backdrop, paint, mask, box: boxOf, places, program, get, names };
   }
 
   return { create, add, get, names, cuts, at, LIB, STYLES, hex, mix, css, rng, hash };

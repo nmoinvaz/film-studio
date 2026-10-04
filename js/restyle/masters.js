@@ -806,12 +806,14 @@ vec3 leafTone(vec3 c, float l) {
   vec3 lit = mix(c * 1.35, vec3(.7, .68, .36) * (.55 + .9 * luma(c)), .55);
   return l < 0. ? mix(c, c * SHADE, min(-l, 1.)) : mix(c, lit, min(l, 1.));
 }
-// how far the wind has pushed the leaves of layer n at p: a slow gust crossing the picture, and a flutter
+// How far the wind has pushed the leaves of layer n at p: a slow gust crossing the picture, and a little flutter.
+// The leaves are redrawn twelve times a second, as painted animation is, which also keeps a film of them small.
 vec2 sway(vec2 p, float n) {
   if (wind <= 0.) return vec2(0.);
-  vec2 gust = vec2(noise(p * .0035 / k + vec2(t * .22, n * 3.1)), noise(p * .0035 / k + vec2(5.7 + n, t * .17))) - .5;
-  vec2 flutter = vec2(sin(t * (4. + n) + (p.x * .045 + p.y * .03) / k), cos(t * (3.3 + .7 * n) + p.y * .05 / k));
-  return wind * k * (2.4 * gust * (1. + .4 * n) + .35 * flutter);
+  float tw = floor(t * 12.) / 12.;
+  vec2 gust = vec2(noise(p * .0035 / k + vec2(tw * .22, n * 3.1)), noise(p * .0035 / k + vec2(5.7 + n, tw * .17))) - .5;
+  vec2 flutter = vec2(sin(tw * (4. + n) + (p.x * .045 + p.y * .03) / k), cos(tw * (3.3 + .7 * n) + p.y * .05 / k));
+  return wind * k * (2.4 * gust * (1. + .4 * n) + .15 * flutter);
 }
 // lays a layer of leaves c px long over col. Each is a dab of the colour under its own centre, so a crown or a bank
 // ends in ragged leaves. light is the light on the mass and on its spray, bias shifts it, and thin is the share
@@ -848,9 +850,11 @@ void main() {
   // under the leaves is shade, then the leaves go on from large to small and from dark to light
   float grassy = leafy(c0) * (1. - sub) * (1. - wet);
   col = mix(col, leafTone(col, -.9), grassy * smoothstep(.6, .36, luma(c0)));
-  col = leaves(col, q + sway(p, 0.), 6. * k, fan, light, 0., -.3, 0.);
-  col = leaves(col, q + sway(p, 1.), 4.6 * k, fan, light, 1., 0., .15);
-  col = leaves(col, q + sway(p, 2.), 3.6 * k, fan, light, 2., .3, .6);
+  // the wind stirs trees and bushes, which are dark, and leaves the open grass still
+  float stir = wind > 0. ? smoothstep(.62, .4, luma(blur(q, 16. * k))) : 0.;
+  col = leaves(col, q + stir * sway(p, 0.), 6. * k, fan, light, 0., -.3, 0.);
+  col = leaves(col, q + stir * sway(p, 1.), 4.6 * k, fan, light, 1., 0., .15);
+  col = leaves(col, q + stir * sway(p, 2.), 3.6 * k, fan, light, 2., .3, .6);
   // colour is broken across every passage, warmer here and cooler there
   float soft = (1. - sub) * (1. - .75 * wet);
   col *= 1. + (.12 * (fbm(p * .012 / k + 5.) - .5) + .08 * (fbm(p * .04 / k + 9.) - .5)) * soft * (1. - .5 * sk);
@@ -1608,7 +1612,7 @@ void main() {
     // frame false leaves off the gilt frame and the wall, and fills the screen with the painting. crisp, from 0 to 1,
     // keeps the subject as sharply as it was drawn, for figures painted with detail of their own. drift moves the
     // scene's clouds across the sky, and across the river that mirrors them, in px a second at 1080p. wind stirs the
-    // leaves, by about that many px at 1080p, and a film can change it from frame to frame.
+    // leaves of trees and bushes, by about that many px at 1080p, and a film can change it from frame to frame.
     defaults: { frame: true, crisp: 0, drift: 0, wind: 0 },
     post: [HEIGHT, PASTORAL],
     uniforms: (o, t, ctx) => ({ hr1: 46 * ctx.S, hr2: 14 * ctx.S, hr3: 26 * ctx.S, hz: o.own ? PAS_HZ * ctx.S : o.horizon || 720 * ctx.S, haze: o.own ? 0.15 : 0.22, crisp: o.crisp || 0, wind: o.wind || 0 }),

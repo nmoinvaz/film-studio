@@ -1382,7 +1382,10 @@ void main() {
       f.fillStyle = shaded(PAS.wall, 0.8); f.fillRect(sx < 0 ? x + w * 0.6 : x, y - h, w * 0.4, h + 2);
       fill(f, P(ctx, [[x - 1, y - h], [x + w / 2, y - h - (i === 4 ? 6 : 3)], [x + w + 1, y - h]]), Restyle.mix(PAS.tile, PAS.haze, 0.3));
     }
-    for (let i = 0; i < 26; i++) { const x = U * (0.36 + 0.56 * rnd()); bush(x, hz - 2 - 0.55 * mid(x) * rnd() ** 2, 8 + 22 * rnd(), 4 + 4 * rnd(), 0.8); }
+    for (let i = 0; i < 26; i++) { const x = U * (0.36 + 0.56 * rnd()); thicket(f, rnd, x, hz - 2 - 0.55 * mid(x) * rnd() ** 2, 8 + 22 * rnd(), 4 + 4 * rnd(), sx, 0.8); }
+    // the far land as it stands now, before anything nearer is painted, for the rain to lose it in
+    const FARL = o.storm !== undefined ? ctx.layer() : null;
+    if (FARL) FARL.g.drawImage(LAND.c, 0, 0);
     // the river, pale as the sky until the mirror is laid on it
     const wat = out.createLinearGradient(0, hz, 0, 1080);
     wat.addColorStop(0, PAS.waterFar); wat.addColorStop(0.3, PAS.water); wat.addColorStop(1, PAS.waterDeep);
@@ -1586,10 +1589,21 @@ void main() {
     }
     for (const L of [SKY, THINGS]) if (L) L.g.restore();
     out.restore();
-    return { sky: OUT.c, land: LAND.c, things: THINGS && THINGS.c, list, tree: TREE.c, treeAt: [tx, tb], glints, clouds: SKY && SKY.c, deck: DECK && DECK.c, flip, U,
+    // where the far land still shows, with no nearer ground painted over it, as a sheet of the rain's grey
+    if (FARL) {
+      const rows = Math.round((hz + 10) * ctx.S), A = f.getImageData(0, 0, ctx.W, rows).data, img = FARL.g.getImageData(0, 0, ctx.W, rows), B = img.data;
+      for (let i = 0; i < B.length; i += 4) {
+        if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) >= 6) B[i + 3] = 0;
+        [B[i], B[i + 1], B[i + 2]] = PAS_MIST;
+      }
+      FARL.g.clearRect(0, 0, ctx.W, ctx.H); FARL.g.putImageData(img, 0, 0);
+    }
+    return { sky: OUT.c, land: LAND.c, things: THINGS && THINGS.c, list, tree: TREE.c, treeAt: [tx, tb], glints, clouds: SKY && SKY.c, deck: DECK && DECK.c, far: FARL && FARL.c, flip, U,
       path: path.map(([x, y]) => [(flip ? U - x : x) * ctx.S, y * ctx.S]) };
   }
   // how many px, at 1080p, a centimetre is for a thing standing on the river's plane at height y in the picture
+  // the grey that rain loses far things in
+  const PAS_MIST = [148, 160, 166];
   const pasPerCm = y => 1.18 * Math.max(0, y - PAS_HZ) / 318.6;
   // The river risen by `rise` cm. G is the ground and T what stands on it, both as layers at the frame's size. Ground
   // goes under as far from the river as the water reaches up its banks, further for ground nearer to us, and with it
@@ -1638,9 +1652,9 @@ void main() {
   function pasFinish(P, rise, ctx) {
     const { W, H, S } = ctx, L = ctx.layer(), G = ctx.layer();
     L.g.drawImage(P.sky, 0, 0); G.g.drawImage(P.land, 0, 0);
-    let under = 0, deep = () => 0;
+    let under = 0, deep = () => 0, T = null;
     if (P.things) {
-      const T = ctx.layer();
+      T = ctx.layer();
       T.g.drawImage(P.things, 0, 0);
       if (rise > 0) ({ tree: under, deep } = pasFlood(G, T, P, rise, ctx));
       G.g.drawImage(T.c, 0, 0);
@@ -1661,7 +1675,17 @@ void main() {
     for (const [x, y, l, a, w, dy] of P.glints) { L.g.strokeStyle = `rgba(240,248,244,${a})`; L.g.lineWidth = w; L.g.beginPath(); L.g.moveTo(x, y); L.g.lineTo(x + l, y + dy); L.g.stroke(); }
     L.g.restore();
     if (!P.clouds) L.g.drawImage(G.c, 0, 0);
-    return { scene: L.c, water, open, land: P.clouds ? G.c : null, deep };
+    // The rain's grey over the far land that is left, with what stands nearer cut out of it. The backdrop lays it
+    // over the land as far as the rain has come on, so the far shore is lost and the near one is not.
+    let haze = null;
+    if (P.far) {
+      const M = ctx.layer();
+      M.g.drawImage(P.far, 0, 0);
+      M.g.globalCompositeOperation = 'destination-in'; M.g.drawImage(G.c, 0, 0);
+      M.g.globalCompositeOperation = 'destination-out'; if (T) M.g.drawImage(T.c, 0, 0); M.g.drawImage(P.tree, 0, 0);
+      haze = M.c;
+    }
+    return { scene: L.c, water, open, land: P.clouds ? G.c : null, deep, haze };
   }
   // The scene for these options. Its layers are painted once and kept, and so are the last few heights of the river
   // it was finished for.
@@ -1761,7 +1785,8 @@ void main() {
     // leaves of trees and bushes, by about that many px at 1080p, and a film can change it from frame to frame. rise
     // lifts the scene's river by that many cm, over its sandbars, its beach and its low banks. storm, from 0 to 1,
     // brings a grey overcast over the sky and the river, and rain, from 0 to 1, breaks the river's mirror as rain
-    // does. A film whose weather turns gives rise and storm from its first frame, 0 before it does, and changes them.
+    // does and loses the far shore in a haze, leaving the near one clear. A film whose weather turns gives rise and
+    // storm from its first frame, 0 before it does, and changes them.
     defaults: { frame: true, crisp: 0, drift: 0, wind: 0 },
     post: [HEIGHT, PASTORAL],
     uniforms: (o, t, ctx) => ({ hr1: 46 * ctx.S, hr2: 14 * ctx.S, hr3: 26 * ctx.S, hz: o.own ? PAS_HZ * ctx.S : o.horizon || 720 * ctx.S, haze: o.own ? 0.15 : 0.22, crisp: o.crisp || 0, wind: o.wind || 0, rain: o.rain || 0 }),
@@ -1790,7 +1815,15 @@ void main() {
         across(kept.clouds, wrap(drift), 1, 0.92);
         // the overcast comes over the clouds, and moves faster than they do
         if (kept.deck && o.storm > 0) across(kept.deck, wrap(drift * 2.5), Math.min(1, o.storm), 0.9);
+        // rain loses the far water, and the far land behind the near
+        const lost = 0.7 * Math.min(1, o.rain || 0);
+        if (lost > 0) {
+          const far = f.createLinearGradient(0, kept.top, 0, kept.top + 150 * ctx.S);
+          far.addColorStop(0, `rgba(${PAS_MIST},${lost.toFixed(3)})`); far.addColorStop(1, `rgba(${PAS_MIST},0)`);
+          f.fillStyle = far; f.fillRect(0, kept.top, W, 150 * ctx.S);
+        }
         f.drawImage(kept.land, 0, 0);
+        if (lost > 0 && kept.haze) { f.save(); f.globalAlpha = lost; f.drawImage(kept.haze, 0, 0); f.restore(); }
       }
       if (m) m.light.drawImage(kept.water, 0, 0);
     },

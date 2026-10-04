@@ -1602,29 +1602,63 @@ void main() {
       path: path.map(([x, y]) => [(flip ? U - x : x) * ctx.S, y * ctx.S]) };
   }
   // how many px, at 1080p, a centimetre is for a thing standing on the river's plane at height y in the picture
+  const pasPerCm = y => 1.18 * Math.max(0, y - PAS_HZ) / 318.6;
   // the grey that rain loses far things in
   const PAS_MIST = [148, 160, 166];
-  const pasPerCm = y => 1.18 * Math.max(0, y - PAS_HZ) / 318.6;
-  // The river risen by `rise` cm. G is the ground and T what stands on it, both as layers at the frame's size. Ground
-  // goes under as far from the river as the water reaches up its banks, further for ground nearer to us, and with it
-  // the sandbars, the beach and all that lies on them. Its edge is a margin of shallows over dark, wet ground. What
-  // stands on flooded ground is cut off at the waterline
-  // where it stands, by the depth there. Returns tree, how many px at 1080p of the tall tree's foot are under, and
-  // deep, which gives the depth of the water in cm at a place in the frame.
-  function pasFlood(G, T, P, rise, ctx) {
-    const { W, H, S } = ctx, top = Math.round(PAS_HZ * S), img = G.g.getImageData(0, 0, W, H), D = img.data, dist = new Float32Array(W * H);
-    // how far each place on the ground is from the river as it was, by two sweeps
+  // How far each place in the frame is from the river as it lies before any flood, in px, 0 in the river itself, by
+  // two sweeps. D is the ground's pixels. It is found once for a scene and kept, with vx, where the river is lost at
+  // the horizon.
+  function pasShore(P, ctx, D) {
+    if (P.dist) return P.dist;
+    const { W, H, S } = ctx, top = Math.round(PAS_HZ * S), dist = new Float32Array(W * H);
+    if (!D) D = P.land.getContext('2d').getImageData(0, 0, W, H).data;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; dist[i] = y > top && D[i * 4 + 3] <= 235 ? 0 : 1e6; }
     for (let y = 1; y < H; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; dist[i] = Math.min(dist[i], dist[i - 1] + 1, dist[i - W] + 1, dist[i - W - 1] + 1.414, dist[i - W + 1] + 1.414); }
     for (let y = H - 2; y >= 0; y--) for (let x = W - 2; x > 0; x--) { const i = y * W + x; dist[i] = Math.min(dist[i], dist[i + 1] + 1, dist[i + W] + 1, dist[i + W + 1] + 1.414, dist[i + W - 1] + 1.414); }
-    const reach = y => 1.5 * rise * pasPerCm(y / S) * S, WET = 9 * S;
+    let sum = 0, n = 0;
+    for (let y = top + Math.round(3 * S); y < top + Math.round(16 * S); y++) for (let x = 0; x < W; x++) if (dist[y * W + x] === 0) { sum += x; n++; }
+    P.vx = n ? sum / n : W / 2;
+    return (P.dist = dist);
+  }
+  // The river's level over the picture, in cm above where it lay: rise everywhere, and more behind each wave that is
+  // coming down it. A wave is [row, cm, seed]. Its front has come as far down the frame as that row, in px, the river
+  // behind it stands cm higher, and its crest stands a little higher than that. The front is not quite straight, and
+  // it keeps its shape as it comes on, growing from where the river is lost at the horizon. Returns the waves,
+  // furthest first, flat when there are none, max, the highest level there is, and at(x, y), the level at a place.
+  function pasLevel(P, rise, waves, ctx) {
+    const { W, S } = ctx, top = PAS_HZ * S, list = [];
+    for (const [row, cm, seed = 1] of waves || []) {
+      const d = row - top;
+      if (d < S || cm <= 0) continue;
+      pasShore(P, ctx);
+      const hp = cm * pasPerCm(row / S) * S, front = new Float32Array(W), ph = seed * 2.4;
+      for (let x = 0; x < W; x++) { const u = (x - P.vx) / d; front[x] = row + d * (0.07 * Math.sin(1.1 * u + ph) + 0.03 * Math.sin(2.9 * u + 1.7 * ph)); }
+      list.push({ row, cm, seed, d, hp, ramp: Math.max(1.5 * S, 0.35 * hp), front });
+    }
+    list.sort((a, b) => a.row - b.row);
+    // across a wave from its foot: up its face to the crest, then down to the level behind it
+    const prof = v => v <= 0 ? 0 : v < 1 ? 1.15 * v * v * (3 - 2 * v) : v < 4 ? 1.15 - 0.15 * ((v - 1) / 3) ** 2 * (3 - 2 * (v - 1) / 3) : 1;
+    const at = (x, y) => { let cm = rise; for (const w of list) cm += w.cm * prof((w.front[x] - y) / w.ramp); return cm; };
+    return { base: rise, flat: !list.length, max: rise + 1.15 * list.reduce((sum, w) => sum + w.cm, 0), at, waves: list };
+  }
+  // The river risen to the level lv. G is the ground and T what stands on it, both as layers at the frame's size.
+  // Ground goes under as far from the river as the water reaches up its banks, further for ground nearer to us, and
+  // with it the sandbars, the beach and all that lies on them. Its edge is a margin of shallows over dark, wet ground.
+  // What stands on flooded ground is cut off at the waterline where it stands, by the depth there. Returns tree, how
+  // many px at 1080p of the tall tree's foot are under, and deep, which gives the depth of the water in cm at a place
+  // in the frame.
+  function pasFlood(G, T, P, lv, ctx) {
+    const { W, H, S } = ctx, top = Math.round(PAS_HZ * S), img = G.g.getImageData(0, 0, W, H), D = img.data, dist = pasShore(P, ctx, D);
+    const reach = (y, cm) => 1.5 * cm * pasPerCm(y / S) * S, WET = 9 * S;
     for (let y = top + 1; y < H; y++) {
-      const r = reach(y), band = Math.min(44 * S, Math.max(5 * S, 0.24 * r));
+      const most = reach(y, lv.max);
       for (let x = 0; x < W; x++) {
         const i = y * W + x, d = dist[i];
-        if (d <= 0 || d > r + WET) continue;
+        if (d <= 0 || d > most + WET) continue;
+        const r = lv.flat ? most : reach(y, lv.at(x, y));
+        if (d > r + WET) continue;
         // the ground just above the water is wet and dark, and just under it, it shows through the shallows
-        const j = i * 4, dark = d < r ? 0.5 : 0.6 + 0.4 * (d - r) / WET;
+        const j = i * 4, dark = d < r ? 0.5 : 0.6 + 0.4 * (d - r) / WET, band = Math.min(44 * S, Math.max(5 * S, 0.24 * r));
         D[j] *= dark; D[j + 1] *= dark * 1.04; D[j + 2] *= dark * 1.06;
         if (d < r) D[j + 3] = Math.min(D[j + 3], d > r - band ? 175 * ((d - r + band) / band) ** 1.5 : 0);
       }
@@ -1634,8 +1668,8 @@ void main() {
     const deep = (x, y) => {
       const px = Math.round(x), py = Math.min(H - 1, Math.round(y));
       if (px < 0 || px >= W || py <= top) return 0;
-      const d = dist[py * W + px], r = reach(py);
-      return d < r ? rise * (1 - d / r) : 0;
+      const cm = lv.flat ? lv.base : lv.at(px, py), d = dist[py * W + px], r = reach(py, cm);
+      return d < r ? cm * (1 - d / r) : 0;
     };
     // how many px, at 1080p, of a thing standing at a place in the scene are under water
     const sunk = (x, y) => deep((P.flip ? P.U - x : x) * S, y * S) * pasPerCm(Math.min(H - 1, y * S) / S);
@@ -1645,18 +1679,185 @@ void main() {
     }
     return { tree: sunk(P.treeAt[0], P.treeAt[1]), deep };
   }
-  // The finished picture for one height of the river, from the layers pasPaint gives: the ground, flooded if the river
-  // has risen, with what stands on it, the river mirroring the sky and the land, and the tall tree mirrored upside down
-  // from the waterline at its foot, darker than it stands. A few ripples catch the light. Without clouds that move,
-  // the land goes on over it all, and with them it is given apart.
-  function pasFinish(P, rise, ctx) {
-    const { W, H, S } = ctx, L = ctx.layer(), G = ctx.layer();
+  // The waves coming down the river, each painted on the water where its front has come to. A wave is a roll of
+  // broken water: a dark face, foam along its crest that spills down the face where it breaks, spray thrown up, a
+  // line of shadow at its foot, and behind it the river churned pale and streaked with foam. It stands as high as
+  // the water behind it is deep, so it dies away toward a shelving bank, and its height swells and falls along it.
+  // Its foam keeps its place along the front as the wave comes on. What stands nearer than a wave hides it. T is
+  // what stands on the ground. Returns the layer.
+  function pasSurf(P, lv, T, ctx) {
+    const { W, H, S, clamp } = ctx, L = ctx.layer(), g = L.g, dist = P.dist, STEP = Math.max(2, Math.round(4 * S)), N = Math.floor((W - 1) / STEP) + 2;
+    const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7 + 74.7) * 43758.5453; return v - Math.floor(v); };
+    // a value that wanders smoothly from 0 to 1 along a and b
+    const wander = (a, b) => {
+      const ia = Math.floor(a), ib = Math.floor(b), u = a - ia, v = b - ib, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+      return (hash(ia, ib) * (1 - su) + hash(ia + 1, ib) * su) * (1 - sv) + (hash(ia, ib + 1) * (1 - su) + hash(ia + 1, ib + 1) * su) * sv;
+    };
+    // The face's tone from its foot, 0, to its crest, 1. It is a grey, as storm water is: the post would break a
+    // green into leaves and blend a blue as it does the sky.
+    const TONES = [[0, 54, 62, 66], [0.4, 68, 78, 82], [0.75, 92, 102, 106], [1, 118, 128, 132]];
+    const tone = v => {
+      let i = 1;
+      while (i < TONES.length - 1 && v > TONES[i][0]) i++;
+      const a = TONES[i - 1], b = TONES[i], u = clamp((v - a[0]) / (b[0] - a[0]), 0, 1);
+      return [1, 2, 3].map(k => Math.round(a[k] + (b[k] - a[k]) * u));
+    };
+    const dabAt = (x, y, rx, ry, col) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.fill(); };
+    // the band between two lines along the front, each a height for every place along it
+    const band = (lo, hi, col) => {
+      g.fillStyle = col; g.beginPath();
+      for (let k = 0; k < N; k++) g.lineTo(k * STEP, lo(k));
+      for (let k = N - 1; k >= 0; k--) g.lineTo(k * STEP, hi(k));
+      g.closePath(); g.fill();
+    };
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const w of lv.waves) {
+      // the level behind this wave, and how deep the water stands over a place once it has passed
+      const behind = lv.base + lv.waves.reduce((sum, v) => sum + (v.row >= w.row ? v.cm : 0), 0);
+      const under = (x, y) => {
+        const px = clamp(Math.round(x), 0, W - 1), py = clamp(Math.round(y), 0, H - 1), d = dist[py * W + px], r = 1.5 * behind * pasPerCm(py / S) * S;
+        return d <= 0 ? 1e3 : d < r ? behind * (1 - d / r) : 0;
+      };
+      // Along the front, every few px: its foot, how much of its height it has there, its crest, how high the crest
+      // stands over the foot, how far down the face its foam spills, and how far back the churned water shows.
+      const F = new Float32Array(N), TP = new Float32Array(N), C = new Float32Array(N), HP = new Float32Array(N), SP = new Float32Array(N), BK = new Float32Array(N);
+      for (let k = 0; k < N; k++) { const x = Math.min(W - 1, k * STEP); F[k] = w.front[x]; TP[k] = Math.min(1, under(x, F[k]) / (0.7 * w.cm)); }
+      // it dies away toward each end over about its own height, and ends where the water does
+      const R = Math.max(3, Math.round(1.2 * w.hp / STEP));
+      let A = TP.slice();
+      for (let k = 0; k < N; k++) { let low = 1; for (let j = Math.max(0, k - R); j <= Math.min(N - 1, k + R); j++) low = Math.min(low, A[j]); TP[k] = low; }
+      A = TP.slice();
+      for (let k = 0; k < N; k++) { let sum = 0, n = 0; for (let j = Math.max(0, k - R); j <= Math.min(N - 1, k + R); j++) { sum += A[j]; n++; } TP[k] = sum / n; }
+      const age = Math.log(w.d / S) * 2.2, along = x => (x - P.vx) / w.d;
+      let tallest = 0, highest = 1e6;
+      for (let k = 0; k < N; k++) {
+        const u = along(k * STEP);
+        HP[k] = TP[k] * (0.7 + 0.6 * wander(u * 2.1 + w.seed * 3.3, age * 0.4)) * 1.15 * w.cm * pasPerCm(F[k] / S) * S; C[k] = F[k] - TP[k] * w.ramp - HP[k];
+        SP[k] = clamp(0.14 + 0.66 * wander(u * 3.1 + w.seed * 7.3, age) ** 1.3 + 0.12 * (wander(u * 23 + w.seed, age * 2) - 0.5), 0.08, 0.86);
+        tallest = Math.max(tallest, HP[k]); highest = Math.min(highest, C[k]);
+      }
+      if (tallest < 0.7 || highest > H) continue;
+      for (let k = 0; k < N; k++) { let e = 0; while (e < 1.5 * HP[k] && under(k * STEP, C[k] - e - 4 * S + 0.87 * HP[k]) > 0) e += 4 * S; BK[k] = e; }
+      const at = (A, x) => { const k = clamp(x / STEP, 0, N - 1.001), i = Math.floor(k); return A[i] + (A[i + 1] - A[i]) * (k - i); };
+      const up = (k, v) => F[k] + (C[k] - F[k]) * v;
+      // the river behind it, churned pale, most just behind the crest
+      for (let j = 1; j <= 4; j++) band(k => C[k] + 0.3 * Math.min(1, HP[k]), k => C[k] - BK[k] * j / 4, 'rgba(196,206,208,0.075)');
+      // the face, and the shadow it lays on the water at its foot
+      const rows = clamp(Math.round((tallest + w.ramp) / (2.6 * S)), 2, 24);
+      for (let j = 0; j < rows; j++) band(k => up(k, j / rows) + 0.4 * Math.min(1, HP[k]), k => up(k, (j + 1) / rows), `rgb(${tone((j + 0.5) / rows)})`);
+      band(k => F[k] + Math.min(0.09 * HP[k], 5 * S), k => F[k], 'rgba(16,22,26,0.42)');
+      // the foam on the crest, spilling down the face
+      band(k => up(k, 1 - SP[k]), k => C[k] - 0.06 * HP[k], 'rgba(234,238,238,0.92)');
+      // The rest is set out by how far along the front it lies, as seen from where the river is lost, so each stroke
+      // keeps its place on the wave as it grows.
+      const du = Math.max(0.012, 2 * S / w.d), u0 = Math.floor(-P.vx / w.d / du), u1 = Math.ceil((W - P.vx) / w.d / du);
+      // streaks of foam left on the water behind it
+      for (let i = u0; i <= u1; i += 2) {
+        const h1 = hash(i, w.seed + 3.7), h2 = hash(i, w.seed + 4.9), x = P.vx + (i + 2 * h2) * du * w.d, hp = at(HP, x), back = at(BK, x);
+        if (hp < 3 * S || back < 6 * S) continue;
+        const y = at(C, x) - back * (0.04 + 0.9 * h1 * h1), len = (0.05 + 0.12 * h2) * w.d;
+        g.strokeStyle = `rgba(228,236,236,${(0.5 * (1 - h1)).toFixed(2)})`; g.lineWidth = Math.max(S, hp * (0.015 + 0.02 * h2));
+        g.beginPath(); g.moveTo(x - len / 2, y); g.lineTo(x + len / 2, y + (h2 - 0.5) * hp * 0.03); g.stroke();
+      }
+      for (let i = u0; i <= u1; i++) {
+        const x = P.vx + i * du * w.d, hp = x < -20 * S || x > W + 20 * S ? 0 : at(HP, x);
+        if (hp < 0.7) continue;
+        const c = at(C, x), f = at(F, x), sp = at(SP, x), h1 = hash(i, w.seed + 1.1), h2 = hash(i, w.seed + 2.3), h3 = hash(i, w.seed + 5.9), edge = f + (c - f) * (1 - sp);
+        // a thin line of foam at the foot, where it runs out over the flat water
+        if (i % 2 === 0) dabAt(x, f + hp * 0.02, Math.max(0.8 * S, hp * 0.09), Math.max(0.5 * S, hp * 0.02), `rgba(226,234,234,${(0.25 + 0.3 * h1).toFixed(2)})`);
+        // the top of the crest is brightest, and heaped
+        dabAt(x, c + hp * (0.02 + 0.05 * h1), Math.max(0.8 * S, hp * (0.07 + 0.08 * h2)), Math.max(0.6 * S, hp * (0.05 + 0.07 * h1)), 'rgba(248,250,250,0.95)');
+        if (hp < 4 * S) continue;
+        // the foam is ragged where it ends, shaded within, and runs on down the face in streaks
+        dabAt(x + (h2 - 0.5) * hp * 0.1, edge + (h1 - 0.4) * hp * 0.1, hp * (0.04 + 0.08 * h2), hp * (0.03 + 0.07 * h1), 'rgba(234,238,238,0.85)');
+        if (i % 3 === 0) dabAt(x, c + (edge - c) * (0.35 + 0.5 * h3), hp * (0.05 + 0.09 * h1), hp * (0.02 + 0.03 * h2), 'rgba(150,164,168,0.4)');
+        if (i % 3 === 1) {
+          const y0 = edge + hp * 0.02, len = (f - edge) * (0.25 + 0.6 * h3);
+          g.strokeStyle = `rgba(226,234,234,${(0.2 + 0.3 * h1).toFixed(2)})`; g.lineWidth = Math.max(S, hp * (0.012 + 0.02 * h2));
+          g.beginPath(); g.moveTo(x, y0); g.lineTo(x + (h2 - 0.5) * hp * 0.08, y0 + len); g.stroke();
+        }
+        // spray is thrown up where it breaks hardest
+        if (sp > 0.45 && h2 < 0.6) dabAt(x + (h1 - 0.5) * hp * 0.3, c - hp * (0.06 + 0.5 * h3 * sp), Math.max(0.7 * S, hp * 0.02), Math.max(0.7 * S, hp * 0.02), 'rgba(244,248,248,0.8)');
+      }
+      // the tall tree and whatever else stands nearer than the wave hide it
+      const tx = (P.flip ? P.U - P.treeAt[0] : P.treeAt[0]) * S;
+      g.save(); g.globalCompositeOperation = 'destination-out';
+      if (P.treeAt[1] * S > at(F, tx)) g.drawImage(P.tree, 0, 0);
+      if (T) {
+        let any = false;
+        g.beginPath();
+        for (const [x0, x1, yb] of P.list) { const a = (P.flip ? P.U - x1 : x0) * S, b = (x1 - x0) * S; if (yb * S > at(F, a + b / 2)) { g.rect(a, 0, b, (yb + 4) * S); any = true; } }
+        if (any) { g.clip(); g.drawImage(T.c, 0, 0); }
+      }
+      g.restore();
+    }
+    return L.c;
+  }
+  // The way up the river from a place on it to where it is lost at the horizon, as points in px. It keeps to open
+  // water, as far as it can from the banks, the sandbars and what stands in the river.
+  function pasUpstream(P, x, y, ctx) {
+    const { W, H, S } = ctx, top = Math.round(PAS_HZ * S), dist = pasShore(P, ctx), C = Math.max(2, Math.round(6 * S)), gw = Math.floor(W / C), gh = Math.floor(H / C), n = gw * gh;
+    const T = P.things ? P.things.getContext('2d').getImageData(0, 0, W, H).data : null, mid = c => c * C + (C >> 1), clear = new Float32Array(n);
+    // how far each cell of open water is from the nearest that is not, in cells, by two sweeps
+    for (let cy = 0; cy < gh; cy++) for (let cx = 0; cx < gw; cx++) { const i = mid(cy) * W + mid(cx); clear[cy * gw + cx] = mid(cy) > top && dist[i] === 0 && !(T && T[i * 4 + 3] > 60) ? 1e6 : 0; }
+    const near = (i, cx, cy, s) => {
+      if (cx - s >= 0 && cx - s < gw) clear[i] = Math.min(clear[i], clear[i - s] + 1);
+      if (cy - s < 0 || cy - s >= gh) return;
+      clear[i] = Math.min(clear[i], clear[i - s * gw] + 1);
+      for (const dx of [-1, 1]) if (cx + dx >= 0 && cx + dx < gw) clear[i] = Math.min(clear[i], clear[i - s * gw + dx] + 1.414);
+    };
+    for (let cy = 0; cy < gh; cy++) for (let cx = 0; cx < gw; cx++) near(cy * gw + cx, cx, cy, 1);
+    for (let cy = gh - 1; cy >= 0; cy--) for (let cx = gw - 1; cx >= 0; cx--) near(cy * gw + cx, cx, cy, -1);
+    // from the open cell nearest the place, the cheapest way to the water under the horizon, where a step costs more
+    // the nearer it passes to a shore
+    let start = -1, best = 1e9;
+    for (let i = 0; i < n; i++) if (clear[i] > 0) { const d = Math.hypot(mid(i % gw) - x, mid(Math.floor(i / gw)) - y); if (d < best) { best = d; start = i; } }
+    if (start < 0) return [[x, y]];
+    const cost = new Float32Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), heap = [[0, start]], goal = Math.floor((top + 14 * S) / C);
+    const swap = (a, b) => { const v = heap[a]; heap[a] = heap[b]; heap[b] = v; };
+    const push = e => { heap.push(e); for (let k = heap.length - 1; k > 0;) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; swap(p, k); k = p; } };
+    const pop = () => {
+      const first = heap[0], last = heap.pop();
+      if (heap.length) {
+        heap[0] = last;
+        for (let k = 0; ;) { const a = 2 * k + 1, b = a + 1; let m = k; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === k) break; swap(m, k); k = m; }
+      }
+      return first;
+    };
+    cost[start] = 0;
+    let end = start;
+    while (heap.length) {
+      const [c, i] = pop(), cx = i % gw, cy = Math.floor(i / gw);
+      if (c > cost[i]) continue;
+      if (cy < Math.floor(end / gw)) end = i;
+      if (cy <= goal) break;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = cx + dx, ny = cy + dy, j = ny * gw + nx;
+        if ((!dx && !dy) || nx < 0 || nx >= gw || ny < 0 || ny >= gh || clear[j] <= 0) continue;
+        const to = c + Math.hypot(dx, dy) * (1 + 24 / (1 + clear[j]) ** 2);
+        if (to < cost[j]) { cost[j] = to; prev[j] = i; push([to, j]); }
+      }
+    }
+    let pts = [];
+    for (let i = end; i >= 0; i = prev[i]) pts.push([mid(i % gw), mid(Math.floor(i / gw))]);
+    pts.reverse();
+    // the corners are rounded off
+    for (let pass = 0; pass < 8; pass++) pts = pts.map((p, i) => (i && i < pts.length - 1 ? [(pts[i - 1][0] + 2 * p[0] + pts[i + 1][0]) / 4, (pts[i - 1][1] + 2 * p[1] + pts[i + 1][1]) / 4] : p));
+    return pts;
+  }
+  // The finished picture for one state of the river, from the layers pasPaint gives: the ground, flooded where the
+  // river has risen, with what stands on it, the river mirroring the sky and the land, and the tall tree mirrored
+  // upside down from the waterline at its foot, darker than it stands. A few ripples catch the light. Without clouds
+  // that move, the land goes on over it all, and with them it is given apart. Waves coming down the river are given
+  // apart too, as surf.
+  function pasFinish(P, rise, waves, ctx) {
+    const { W, H, S } = ctx, L = ctx.layer(), G = ctx.layer(), lv = pasLevel(P, rise, waves, ctx);
     L.g.drawImage(P.sky, 0, 0); G.g.drawImage(P.land, 0, 0);
     let under = 0, deep = () => 0, T = null;
     if (P.things) {
       T = ctx.layer();
       T.g.drawImage(P.things, 0, 0);
-      if (rise > 0) ({ tree: under, deep } = pasFlood(G, T, P, rise, ctx));
+      if (lv.max > 0) ({ tree: under, deep } = pasFlood(G, T, P, lv, ctx));
       G.g.drawImage(T.c, 0, 0);
     }
     const { water, open } = pasMirror(L.g, G.g, ctx, PAS_HZ), line = (P.treeAt[1] - under) * S, og = open.getContext('2d');
@@ -1685,12 +1886,13 @@ void main() {
       M.g.globalCompositeOperation = 'destination-out'; if (T) M.g.drawImage(T.c, 0, 0); M.g.drawImage(P.tree, 0, 0);
       haze = M.c;
     }
-    return { scene: L.c, water, open, land: P.clouds ? G.c : null, deep, haze };
+    return { scene: L.c, water, open, land: P.clouds ? G.c : null, deep, haze, surf: lv.flat ? null : pasSurf(P, lv, T, ctx) };
   }
-  // The scene for these options. Its layers are painted once and kept, and so are the last few heights of the river
+  // The scene for these options. Its layers are painted once and kept, and so are the last few states of the river
   // it was finished for.
   function pasKept(o, ctx) {
-    const key = [ctx.W, ctx.H, o.seed, o.floor, o.focus, o.wade, o.mirror, !!o.drift, o.rise === undefined, o.storm === undefined].join('|'), full = key + '|' + (o.rise || 0);
+    const key = [ctx.W, ctx.H, o.seed, o.floor, o.focus, o.wade, o.mirror, !!o.drift, o.rise === undefined, o.storm === undefined].join('|');
+    const waves = (o.waves || []).map(([row, cm, seed = 1]) => [Math.round(row), cm, seed]), full = key + '|' + (o.rise || 0) + '|' + waves.join(';');
     if (!pasPaints.has(key)) {
       if (pasPaints.size > 3) { pasPaints.clear(); pasScenes.clear(); }
       const P = pasPaint(o, ctx);
@@ -1699,7 +1901,7 @@ void main() {
     if (!pasScenes.has(full)) {
       if (pasScenes.size > 3) pasScenes.delete(pasScenes.keys().next().value);
       const P = pasPaints.get(key);
-      pasScenes.set(full, { ...pasFinish(P, o.rise || 0, ctx), clouds: P.clouds, deck: P.deck, temp: P.temp, top: Math.round(PAS_HZ * ctx.S), path: P.path });
+      pasScenes.set(full, { ...pasFinish(P, o.rise || 0, waves, ctx), clouds: P.clouds, deck: P.deck, temp: P.temp, top: Math.round(PAS_HZ * ctx.S), path: P.path, upstream: (x, y) => pasUpstream(P, x, y, ctx) });
     }
     return pasScenes.get(full);
   }
@@ -1786,7 +1988,10 @@ void main() {
     // lifts the scene's river by that many cm, over its sandbars, its beach and its low banks. storm, from 0 to 1,
     // brings a grey overcast over the sky and the river, and rain, from 0 to 1, breaks the river's mirror as rain
     // does and loses the far shore in a haze, leaving the near one clear. A film whose weather turns gives rise and
-    // storm from its first frame, 0 before it does, and changes them.
+    // storm from its first frame, 0 before it does, and changes them. waves are flood waves coming down the river,
+    // each [row, cm, seed]: its front has come down the frame to that row, in px, and the river behind it stands that
+    // many cm higher. A film moves each wave's row from the horizon to past the foot of the frame, then adds its cm
+    // to rise. They need rise given.
     defaults: { frame: true, crisp: 0, drift: 0, wind: 0 },
     post: [HEIGHT, PASTORAL],
     uniforms: (o, t, ctx) => ({ hr1: 46 * ctx.S, hr2: 14 * ctx.S, hr3: 26 * ctx.S, hz: o.own ? PAS_HZ * ctx.S : o.horizon || 720 * ctx.S, haze: o.own ? 0.15 : 0.22, crisp: o.crisp || 0, wind: o.wind || 0, rain: o.rain || 0 }),
@@ -1796,7 +2001,7 @@ void main() {
     // seed and place, and kept. Given the masks, it marks the river in the light mask, so the post leaves the water
     // clear. wade true ends the sandy spit short of the figure, who stands in the shallows, and mirror true or false
     // sets which way round the scene lies. With drift the clouds cross the sky behind the land, and their mirror
-    // crosses the open water. With rise the river stands that much higher.
+    // crosses the open water. With rise the river stands that much higher, and waves come down it.
     backdrop(f, t, o, ctx, m) {
       const kept = pasKept(o, ctx), { W, H } = ctx;
       f.drawImage(kept.scene, 0, 0);
@@ -1824,13 +2029,29 @@ void main() {
         }
         f.drawImage(kept.land, 0, 0);
         if (lost > 0 && kept.haze) { f.save(); f.globalAlpha = lost; f.drawImage(kept.haze, 0, 0); f.restore(); }
-      }
-      if (m) m.light.drawImage(kept.water, 0, 0);
+        // the waves go on over the land, and the rain loses the far ones as it does the far water
+        if (kept.surf) {
+          f.drawImage(kept.surf, 0, 0);
+          if (lost > 0) {
+            T.g.setTransform(1, 0, 0, 1, 0, 0); T.g.globalCompositeOperation = 'source-over'; T.g.clearRect(0, 0, W, H);
+            const far = T.g.createLinearGradient(0, kept.top, 0, kept.top + 150 * ctx.S);
+            far.addColorStop(0, `rgba(${PAS_MIST},${lost.toFixed(3)})`); far.addColorStop(1, `rgba(${PAS_MIST},0)`);
+            T.g.fillStyle = far; T.g.fillRect(0, 0, W, kept.top + 150 * ctx.S);
+            T.g.globalCompositeOperation = 'destination-in'; T.g.drawImage(kept.surf, 0, 0);
+            f.drawImage(T.c, 0, 0);
+          }
+        }
+      } else if (kept.surf) f.drawImage(kept.surf, 0, 0);
+      if (!m) return;
+      // a wave is painted as the land is, and is no mirror
+      m.light.drawImage(kept.water, 0, 0);
+      if (kept.surf) { m.light.save(); m.light.globalCompositeOperation = 'destination-out'; m.light.drawImage(kept.surf, 0, 0); m.light.restore(); }
     },
     // where things are in that scene, in px, for a film to set its figures in it: path, the way up from the shore to
-    // the fortress gate as points a few px apart, starting at the gate, water, a mask of the river, and depth(x, y),
-    // how many cm the risen river stands over the ground there
-    places(o, ctx) { const kept = pasKept(o, ctx); return { path: kept.path, water: kept.water, depth: kept.deep }; },
+    // the fortress gate as points a few px apart, starting at the gate, water, a mask of the river, depth(x, y), how
+    // many cm the risen river stands over the ground there, and upstream(x, y), the way up the river's open water
+    // from a place on it to where it is lost at the horizon
+    places(o, ctx) { const kept = pasKept(o, ctx); return { path: kept.path, water: kept.water, depth: kept.deep, upstream: kept.upstream }; },
     // a plastered wall, and the shadow the frame throws on it
     under(g, t, o, ctx) {
       if (o.frame === false) return;

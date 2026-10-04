@@ -762,7 +762,7 @@ void main() {
   // Whatever is marked in the light mask, as the style's own river is, is left clear: no leaves are laid on it, and
   // it is not softened or mottled as the sky is, so a reflection stays sharp.
   const PASTORAL = MLIB + BUMP + `
-uniform float hz, haze, own, crisp, wind;
+uniform float hz, haze, own, crisp, wind, rain;
 const vec3 SUN = vec3(-.5, -.65, .57);
 // sprays of leaves are wider than they are tall, and what lies in shade turns dark and cool
 const vec2 SPRAY = vec2(1., 1.9);
@@ -833,12 +833,17 @@ void main() {
   // the brush wanders a little, so no edge runs quite true
   vec2 wob = 3. * k * (vec2(noise(p * .02 / k + seed), noise(p * .02 / k + 9.3)) - .5);
   vec2 q = p + wob * (1. - sub) * (1. - .7 * wet);
+  // rain breaks the water's mirror: what it gives back is shaken, twelve times a second as the leaves are
+  float tr = floor(t * 12.) / 12.;
+  if (rain > 0.) q += wet * rain * 7. * k * (vec2(noise(p * .09 / k + vec2(tr * 2.3, 0.)), noise(p * .09 / k + vec2(4.1, tr * 2.7))) - .5);
   vec3 c0 = S(q);
   // clouds are as soft as the sky they lie in
   float pale = smoothstep(.78, .9, luma(c0)) * smoothstep(.16, .06, max(c0.r, max(c0.g, c0.b)) - min(c0.r, min(c0.g, c0.b)));
   float sk = max(skyish(c0), pale * skyish(blur(q, 16. * k))) * (1. - sub) * (1. - wet);
   // the sky is blended smooth and the rest only a little, and everything is rounded a little toward the light
   vec3 col = mix(c0, blur(q, mix(1.3, 8., sk) * (1. - .6 * sub) * k), mix(.45, .9, sk) * (1. - .5 * sub) * (1. - .6 * wet));
+  // and blurred
+  if (rain > 0.) col = mix(col, blur(q, 6. * k), wet * rain * .75);
   float lam = dot(bump(p, 3. * k, 1.3, .6, 4. * sub), SUN) - SUN.z;
   col *= 1. + mix(.2 * (1. - own), .9, sub) * lam * (1. - sk);
   // foliage hangs in sprays, each lit along its top and dark beneath, with its leaves fanned out from its middle
@@ -864,6 +869,8 @@ void main() {
   col *= 1. + .045 * hairs * soft * (1. - .5 * sk);
   col = mix(col, mix(S(p), blur(p, 1.6 * k), .5 * (1. - crisp)) * (1. + .5 * lam) * (1. + .08 * (fbm(p * .04 / k + 9.) - .5) + .04 * hairs), sub);
   col = grade(col);
+  // rained on, the river is grey and pocked
+  if (rain > 0.) col = mix(col, vec3(.4, .46, .47) * (.75 + .5 * luma(col)), wet * rain * .34) + wet * rain * .05 * (noise(p * .8 / k + tr * 9.) - .5);
   // distance pales toward the horizon
   float dy = (p.y - hz) / k;
   float far = exp(-pow(dy / (dy < 0. ? 130. : 40.), 2.)) * (1. - sub);
@@ -1250,7 +1257,8 @@ void main() {
   // tree, bushes down the far bank, a ledge of rock in the shallows and a sandy spit under the figure. The land is
   // painted on a layer of its own, so the river can mirror it. The seed arranges the scene and may mirror it, with
   // the tree on the right, unless mirror says which way round it lies. With drift the heaped clouds are kept off the
-  // picture, on a layer that wraps, for the backdrop to move them. When the river may rise, what stands on the ground,
+  // picture, on a layer that wraps, for the backdrop to move them, and so they are when the weather may turn. When
+  // the river may rise, what stands on the ground,
   // the bushes, small trees and rocks, is painted on a layer of its own, with where each stands, so that it can be
   // cut at the waterline. Drawn in 1080p units. Returns the layers, for pasFinish to make the picture of.
   function pasPaint(o, ctx) {
@@ -1304,7 +1312,7 @@ void main() {
         f.beginPath(); f.moveTo(x, y); f.quadraticCurveTo(x + l / 2, y + 3 * (rnd() - 0.5), x + l, y + 1.5 * (rnd() - 0.5)); f.stroke();
       }
     };
-    const SKY = o.drift ? ctx.layer() : null;
+    const SKY = o.drift || o.storm !== undefined ? ctx.layer() : null;
     units(out, ctx);
     for (const L of [SKY, THINGS]) if (L) units(L.g, ctx);
     if (flip) for (const g of [out, f, SKY && SKY.g, THINGS && THINGS.g]) if (g) { g.translate(U, 0); g.scale(-1, 1); }
@@ -1555,6 +1563,21 @@ void main() {
     TREE.g.restore();
     for (const [x, y, rx, ry] of [[U * 0.045, fl + 20, 150, 100], [U * 0.15, fl + 150, 130, 60], [U * 0.02, fl - 90, 90, 50]]) { bush(x, y, rx, ry); clump(tg, rnd, x, y - ry * 0.4, rx * 0.8, ry * 0.6, sx, PAS.green); }
     f.restore();
+    // An overcast for when the weather turns: a grey deck with darker and paler masses of cloud in it, which wraps.
+    // It has its own run of chance.
+    let DECK = null;
+    if (o.storm !== undefined) {
+      DECK = ctx.layer();
+      const d = DECK.g, r3 = Restyle.rng((o.seed || 1) * 13 + 99), gr = d.createLinearGradient(0, 0, 0, hz);
+      units(d, ctx);
+      gr.addColorStop(0, '#55636e'); gr.addColorStop(0.7, '#8c989e'); gr.addColorStop(1, '#b2bbbd');
+      d.fillStyle = gr; d.fillRect(0, 0, U, hz + 8);
+      for (let i = 0; i < 80; i++) {
+        const x = U * r3(), y = hz * 0.95 * r3() ** 1.3, w = 160 + 420 * r3(), h = (26 + 60 * r3()) * (1 - 0.6 * y / hz), rgb = r3() < 0.6 ? '62,72,82' : '172,182,188', a = 0.22 + 0.3 * r3();
+        for (const dx of [-U, 0, U]) soft(d, x + dx, y, w, h, rgb, a);
+      }
+      d.restore();
+    }
     // ripples that catch the light, for the finished water
     const glints = [];
     for (let i = 0; i < 30; i++) {
@@ -1563,14 +1586,15 @@ void main() {
     }
     for (const L of [SKY, THINGS]) if (L) L.g.restore();
     out.restore();
-    return { sky: OUT.c, land: LAND.c, things: THINGS && THINGS.c, list, tree: TREE.c, treeAt: [tx, tb], glints, clouds: SKY && SKY.c, flip, U,
+    return { sky: OUT.c, land: LAND.c, things: THINGS && THINGS.c, list, tree: TREE.c, treeAt: [tx, tb], glints, clouds: SKY && SKY.c, deck: DECK && DECK.c, flip, U,
       path: path.map(([x, y]) => [(flip ? U - x : x) * ctx.S, y * ctx.S]) };
   }
   // how many px, at 1080p, a centimetre is for a thing standing on the river's plane at height y in the picture
   const pasPerCm = y => 1.18 * Math.max(0, y - PAS_HZ) / 318.6;
   // The river risen by `rise` cm. G is the ground and T what stands on it, both as layers at the frame's size. Ground
   // goes under as far from the river as the water reaches up its banks, further for ground nearer to us, and with it
-  // the sandbars, the beach and all that lies on them. What stands on flooded ground is cut off at the waterline
+  // the sandbars, the beach and all that lies on them. Its edge is a margin of shallows over dark, wet ground. What
+  // stands on flooded ground is cut off at the waterline
   // where it stands, by the depth there. Returns how many px, at 1080p, of the tall tree's foot are under.
   function pasFlood(G, T, P, rise, ctx) {
     const { W, H, S } = ctx, top = Math.round(PAS_HZ * S), img = G.g.getImageData(0, 0, W, H), D = img.data, dist = new Float32Array(W * H);
@@ -1578,10 +1602,17 @@ void main() {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; dist[i] = y > top && D[i * 4 + 3] <= 235 ? 0 : 1e6; }
     for (let y = 1; y < H; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; dist[i] = Math.min(dist[i], dist[i - 1] + 1, dist[i - W] + 1, dist[i - W - 1] + 1.414, dist[i - W + 1] + 1.414); }
     for (let y = H - 2; y >= 0; y--) for (let x = W - 2; x > 0; x--) { const i = y * W + x; dist[i] = Math.min(dist[i], dist[i + 1] + 1, dist[i + W] + 1, dist[i + W + 1] + 1.414, dist[i + W - 1] + 1.414); }
-    const reach = y => 1.5 * rise * pasPerCm(y / S) * S;
+    const reach = y => 1.5 * rise * pasPerCm(y / S) * S, WET = 9 * S;
     for (let y = top + 1; y < H; y++) {
-      const r = reach(y);
-      for (let x = 0; x < W; x++) { const i = y * W + x, d = dist[i]; if (d > 0 && d < r + 0.5) D[i * 4 + 3] = Math.min(D[i * 4 + 3], 255 * Math.max(0, d - r + 0.5)); }
+      const r = reach(y), band = Math.min(44 * S, Math.max(5 * S, 0.24 * r));
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x, d = dist[i];
+        if (d <= 0 || d > r + WET) continue;
+        // the ground just above the water is wet and dark, and just under it, it shows through the shallows
+        const j = i * 4, dark = d < r ? 0.5 : 0.6 + 0.4 * (d - r) / WET;
+        D[j] *= dark; D[j + 1] *= dark * 1.04; D[j + 2] *= dark * 1.06;
+        if (d < r) D[j + 3] = Math.min(D[j + 3], d > r - band ? 175 * ((d - r + band) / band) ** 1.5 : 0);
+      }
     }
     G.g.putImageData(img, 0, 0);
     // how many px, at 1080p, of a thing standing at a place in the scene are under water
@@ -1632,15 +1663,16 @@ void main() {
   // The scene for these options. Its layers are painted once and kept, and so are the last few heights of the river
   // it was finished for.
   function pasKept(o, ctx) {
-    const key = [ctx.W, ctx.H, o.seed, o.floor, o.focus, o.wade, o.mirror, !!o.drift, o.rise === undefined].join('|'), full = key + '|' + (o.rise || 0);
+    const key = [ctx.W, ctx.H, o.seed, o.floor, o.focus, o.wade, o.mirror, !!o.drift, o.rise === undefined, o.storm === undefined].join('|'), full = key + '|' + (o.rise || 0);
     if (!pasPaints.has(key)) {
       if (pasPaints.size > 3) { pasPaints.clear(); pasScenes.clear(); }
-      pasPaints.set(key, { ...pasPaint(o, ctx), temp: o.drift ? ctx.layer() : null });
+      const P = pasPaint(o, ctx);
+      pasPaints.set(key, { ...P, temp: P.clouds ? ctx.layer() : null });
     }
     if (!pasScenes.has(full)) {
       if (pasScenes.size > 3) pasScenes.delete(pasScenes.keys().next().value);
       const P = pasPaints.get(key);
-      pasScenes.set(full, { ...pasFinish(P, o.rise || 0, ctx), clouds: P.clouds, temp: P.temp, top: Math.round(PAS_HZ * ctx.S), path: P.path });
+      pasScenes.set(full, { ...pasFinish(P, o.rise || 0, ctx), clouds: P.clouds, deck: P.deck, temp: P.temp, top: Math.round(PAS_HZ * ctx.S), path: P.path });
     }
     return pasScenes.get(full);
   }
@@ -1724,11 +1756,12 @@ void main() {
     // keeps the subject as sharply as it was drawn, for figures painted with detail of their own. drift moves the
     // scene's clouds across the sky, and across the river that mirrors them, in px a second at 1080p. wind stirs the
     // leaves of trees and bushes, by about that many px at 1080p, and a film can change it from frame to frame. rise
-    // lifts the scene's river by that many cm, over its sandbars, its beach and its low banks. A film that floods
-    // the valley gives it from its first frame, 0 before the water comes, and changes it as the river rises.
+    // lifts the scene's river by that many cm, over its sandbars, its beach and its low banks. storm, from 0 to 1,
+    // brings a grey overcast over the sky and the river, and rain, from 0 to 1, breaks the river's mirror as rain
+    // does. A film whose weather turns gives rise and storm from its first frame, 0 before it does, and changes them.
     defaults: { frame: true, crisp: 0, drift: 0, wind: 0 },
     post: [HEIGHT, PASTORAL],
-    uniforms: (o, t, ctx) => ({ hr1: 46 * ctx.S, hr2: 14 * ctx.S, hr3: 26 * ctx.S, hz: o.own ? PAS_HZ * ctx.S : o.horizon || 720 * ctx.S, haze: o.own ? 0.15 : 0.22, crisp: o.crisp || 0, wind: o.wind || 0 }),
+    uniforms: (o, t, ctx) => ({ hr1: 46 * ctx.S, hr2: 14 * ctx.S, hr3: 26 * ctx.S, hz: o.own ? PAS_HZ * ctx.S : o.horizon || 720 * ctx.S, haze: o.own ? 0.15 : 0.22, crisp: o.crisp || 0, wind: o.wind || 0, rain: o.rain || 0 }),
     paint: { line: 0, shade: 0.22, dark: '#26302a' },
     box: pasBox,
     // The style's own river scene, from pasScene, with the land mirrored in the water. It is painted once for each
@@ -1740,13 +1773,20 @@ void main() {
       const kept = pasKept(o, ctx), { W, H } = ctx;
       f.drawImage(kept.scene, 0, 0);
       if (kept.clouds) {
-        const dx = (((o.drift * ctx.S * t) % W) + W) % W, T = kept.temp;
-        for (const x of [dx, dx - W]) f.drawImage(kept.clouds, x, 0);
-        T.g.setTransform(1, 0, 0, 1, 0, 0); T.g.globalCompositeOperation = 'source-over'; T.g.clearRect(0, 0, W, H);
-        T.g.translate(0, 2 * kept.top); T.g.scale(1, -1);
-        for (const x of [dx, dx - W]) T.g.drawImage(kept.clouds, x, 0);
-        T.g.setTransform(1, 0, 0, 1, 0, 0); T.g.globalCompositeOperation = 'destination-in'; T.g.drawImage(kept.open, 0, 0);
-        f.save(); f.globalAlpha = 0.92; f.drawImage(T.c, 0, 0); f.restore();
+        // a layer that wraps, moved along, over the sky, and turned over on the open water
+        const T = kept.temp, across = (layer, dx, a, mirrored) => {
+          f.save(); f.globalAlpha = a; f.beginPath(); f.rect(0, 0, W, kept.top + 8 * ctx.S); f.clip();
+          for (const x of [dx, dx - W]) f.drawImage(layer, x, 0);
+          f.restore();
+          T.g.setTransform(1, 0, 0, 1, 0, 0); T.g.globalCompositeOperation = 'source-over'; T.g.clearRect(0, 0, W, H);
+          T.g.translate(0, 2 * kept.top); T.g.scale(1, -1);
+          for (const x of [dx, dx - W]) T.g.drawImage(layer, x, 0);
+          T.g.setTransform(1, 0, 0, 1, 0, 0); T.g.globalCompositeOperation = 'destination-in'; T.g.drawImage(kept.open, 0, 0);
+          f.save(); f.globalAlpha = a * mirrored; f.drawImage(T.c, 0, 0); f.restore();
+        }, wrap = v => ((v % W) + W) % W, drift = (o.drift || 0) * ctx.S * t;
+        across(kept.clouds, wrap(drift), 1, 0.92);
+        // the overcast comes over the clouds, and moves faster than they do
+        if (kept.deck && o.storm > 0) across(kept.deck, wrap(drift * 2.5), Math.min(1, o.storm), 0.9);
         f.drawImage(kept.land, 0, 0);
       }
       if (m) m.light.drawImage(kept.water, 0, 0);

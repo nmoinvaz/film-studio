@@ -208,7 +208,7 @@ void main() {
       for (let i = 0; i < pit.n; i++) {
         if (i || !pit.a) { const [lo, hi] = pit.inset, j = () => lo + (hi - lo) * rnd(); a0 += j(); a1 -= j(); b0 += j(); b1 -= j(); }
         // a pit sunk over a whole face stops before its steps get too fine, and an opening can be as small as an eye
-        if (Math.min(a1 - a0, b1 - b0) < (pit.a ? 0.012 : 0.1)) break;
+        if (Math.min(a1 - a0, b1 - b0) < (pit.a ? 0.004 : 0.1)) break;
         out.push([a0, a1, b0, b1]);
       }
       return out;
@@ -316,18 +316,21 @@ void main() {
       if (o.heat) { hg.fillStyle = `rgba(255,255,255,${o.heat})`; hg.fill(hull); }
     }
     // Draws every box, far ones first, into the scene g, with the way each face lies into fg, its lights into lg, its
-    // heat into hg and its heights into zg. One box is behind another when it ends, on some axis, before the other starts. Two boxes that
-    // overlap on screen can't each be behind the other, so the order follows those pairs.
+    // heat into hg and its heights into zg. One box is behind another when it ends, on some axis, before the other
+    // starts. Two boxes whose outlines overlap on screen can't each be behind the other, so the order follows those
+    // pairs.
     function draw(...G) {
       const e = 1e-6, list = boxes.filter(b => {
         [b.sx0, b.sy0] = P(b.x0, b.y1, 0); [b.sx1] = P(b.x1, b.y0, 0);
         b.sy0 = P(b.x0, b.y0, b.z1)[1]; b.sy1 = P(b.x1, b.y1, b.z0)[1];
         b.next = []; b.wait = 0;
+        // its outline on screen is six-sided, and lies between these bounds on x - y, x - z and y - z
+        b.hex = [b.x0 - b.y1, b.x1 - b.y0, b.x0 - b.z1, b.x1 - b.z0, b.y0 - b.z1, b.y1 - b.z0];
         return b.sx1 > 0 && b.sx0 < W && b.sy1 > 0 && b.sy0 < H;
       });
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-        const a = list[i], b = list[j];
-        if (a.sx0 >= b.sx1 || b.sx0 >= a.sx1 || a.sy0 >= b.sy1 || b.sy0 >= a.sy1) continue;
+        const a = list[i], b = list[j], p = a.hex, q = b.hex;
+        if (p[0] >= q[1] - e || q[0] >= p[1] - e || p[2] >= q[3] - e || q[2] >= p[3] - e || p[4] >= q[5] - e || q[4] >= p[5] - e) continue;
         const ab = a.x1 <= b.x0 + e || a.y1 <= b.y0 + e || a.zt <= b.z0 + e, ba = b.x1 <= a.x0 + e || b.y1 <= a.y0 + e || b.zt <= a.z0 + e;
         if (ab && !ba) { a.next.push(b); b.wait++; } else if (ba && !ab) { b.next.push(a); a.wait++; }
       }
@@ -430,9 +433,13 @@ void main() {
     // A figure built of crystals at (x, y) on the floor at z, facing 'x', '-x', 'y' or '-y'. o.size scales it, about
     // 0.65 for a small child. o.seat is the height of its seat above the floor, and with none it stands. o.skin,
     // o.hair, o.top and o.legs are colours as places on the ramp, o.grey how silver its hair is, and o.cut its hair,
-    // 'crop', 'long', 'bun' or 'tails'. o.arms poses its left and right arms, each 'down', 'table' with the forearm
-    // lying on a top o.rest above the floor, 'mouth' with the hand at the mouth, or 'up'. o.mouth 'open' opens its
-    // mouth. Returns hands, where its two hands are on the lattice.
+    // 'crop', 'long', 'bun' or 'tails'. o.mouth is how far its mouth is open and o.blink how far its eyes are shut,
+    // each from 0 to 1, and o.lift raises its head a little.
+    // o.arms places its left and right hands, each by a pose: 'down', 'table' with the forearm lying on a top o.rest
+    // above the floor, 'plate' over a plate o.reach in front of it, 'mouth' or 'up'. A hand can also be { from, to, u },
+    // part of the way from one of these to another, or [across, forward, up] in the figure's own measure. The arm runs
+    // from the shoulder to the hand along the lattice. o.holds gives each hand a 'spoon' or a 'cup', and o.loaded the
+    // colour of the food on a spoon. Returns hands, where its hands are, and at(across, forward), a place beside it.
     function person(x, y, z, facing, o = {}) {
       const s = o.size || 1, [fx, fy] = { x: [1, 0], '-x': [-1, 0], y: [0, 1], '-y': [0, -1] }[facing];
       // a box from l0 to l1 across the figure and f0 to f1 from its back to its front, at heights above the floor
@@ -441,7 +448,7 @@ void main() {
         const [xa, ya] = span(l0, f0), [xb, yb] = span(l1, f1);
         return B(Math.min(xa, xb), Math.min(ya, yb), z + z0, Math.max(xa, xb), Math.max(ya, yb), z + z1, { plain: true, thick: 0.3 * s, ...opt });
       };
-      const sat = o.seat !== undefined, hip = sat ? o.seat : 0.46 * s, sh = hip + 0.42 * s, chin = sh + 0.03 * s, crown = chin + 0.24 * s;
+      const sat = o.seat !== undefined, hip = sat ? o.seat : 0.46 * s, sh = hip + 0.42 * s, chin = sh + (0.03 + 0.02 * (o.lift || 0)) * s, crown = chin + 0.24 * s;
       const skin = { u: o.skin ?? 0.04, metal: 0.3 }, cloth = { u: o.top ?? 0.6 }, legs = { u: o.legs ?? 0.5, dim: 0.3 };
       const hair = { u: o.hair ?? 0.45, dim: o.grey ? 0.08 : 0.55, metal: o.grey || 0 }, shoe = { u: 0.45, dim: 0.6 };
       // the legs: standing, or the thighs along the seat and the shins down from the knees, to the floor if they reach
@@ -455,42 +462,61 @@ void main() {
       part(-0.17, 0.17, -0.09, 0.09, hip, sh, cloth);
       part(-0.05, 0.05, -0.05, 0.05, sh, chin, skin);
       // the head, with eyes and a mouth sunk in its face where the face is turned to us
-      const eye = a => ({ a: [a * s, (a + 0.04) * s], b: [0.125 * s, 0.175 * s], n: 1, inset: [0, 0], drop: 0.012 * s, floor: 'dark' });
-      const mouth = { a: [0.09 * s, 0.15 * s], b: o.mouth === 'open' ? [0.035 * s, 0.08 * s] : [0.05 * s, 0.07 * s], n: 1, inset: [0, 0], drop: 0.012 * s, floor: 'dark' };
+      const open = o.mouth === 'open' ? 1 : o.mouth || 0, shut = o.blink || 0, sunk = { n: 1, inset: [0, 0], drop: 0.012 * s, floor: 'dark' };
+      const eye = a => ({ ...sunk, a: [a * s, (a + 0.04) * s], b: [(0.125 + 0.02 * shut) * s, (0.175 - 0.026 * shut) * s] });
+      const mouth = { ...sunk, a: [0.09 * s, 0.15 * s], b: [(0.052 - 0.02 * open) * s, (0.066 + 0.014 * open) * s] };
       part(-0.12, 0.12, -0.12, 0.12, chin, crown, { ...skin, [facing]: [eye(0.045), eye(0.155), mouth] });
       part(-0.13, 0.13, -0.13, 0.13, crown, crown + 0.05 * s, hair);
       part(-0.13, 0.13, -0.17, -0.12, crown - (o.cut === 'long' ? 0.32 : o.cut === 'crop' || !o.cut ? 0.1 : 0.17) * s, crown, hair);
       if (o.cut === 'bun') part(-0.06, 0.06, -0.09, 0.03, crown + 0.05 * s, crown + 0.13 * s, hair);
-      if (o.cut === 'tails') for (const l0 of [-0.18, 0.12]) part(l0, l0 + 0.06, -0.07, 0.03, crown - 0.22 * s, crown - 0.02 * s, hair);
-      // the arms, each a sleeve from the shoulder and a hand
-      const hands = ['down', 'down'].map((d, i) => {
-        const pose = (o.arms || [])[i] || d, l0 = i ? 0.17 : -0.26, l1 = l0 + 0.09, top = sh - 0.01 * s, w = 0.085 * s;
-        if (pose === 'table') {
-          const rest = Math.min(o.rest ?? hip, top - w - 0.04 * s);
-          part(l0, l1, -0.045, 0.045, rest + w, top, cloth);
-          part(l0, l1, -0.045, 0.33, rest, rest + w, cloth);
-          part(l0, l1, 0.33, 0.42, rest, rest + w, skin);
-          return [...span((l0 + l1) / 2, 0.375), z + rest + w];
+      if (o.cut === 'tails') for (const l0 of [-0.165, 0.12]) part(l0, l0 + 0.045, -0.07, 0.03, crown - 0.22 * s, crown - 0.02 * s, hair);
+      // where a hand goes in each pose: across, forward, and up from the floor to its underside
+      const top = sh - 0.01 * s, w = 0.085 * s, rest = Math.min(o.rest ?? hip, top - w - 0.04 * s);
+      const poses = {
+        down: lc => [lc, 0, top - 0.36 * s - w], table: lc => [lc, 0.375, rest], plate: lc => [lc * 0.47, o.reach ?? 0.33, rest + 0.045 * s],
+        mouth: lc => [lc * 0.47, 0.175, chin - 0.01 * s], up: lc => [lc, 0, top + 0.3 * s],
+      };
+      const place = (p, lc) => {
+        if (Array.isArray(p)) return p;
+        if (typeof p !== 'object') return poses[p || 'down'](lc);
+        const a = place(p.from, lc), b = place(p.to, lc);
+        return a.map((v, i) => v + (b[i] - v) * p.u);
+      };
+      // An arm runs down from the shoulder to the elbow, forward, across to the hand when the hand is out of line
+      // with the shoulder, and up to the hand when the hand is above the elbow. A hand close in front of the shoulder
+      // hangs from it, or is held straight up. The sleeves keep clear of the chest, the face and the table.
+      const elbow = Math.max(top - 0.2 * s, rest + 0.045 * s);
+      const hands = [0, 1].map(i => {
+        const l0 = i ? 0.17 : -0.26, l1 = l0 + 0.09, lc = l0 + 0.045;
+        let [hl, hf, hz] = place((o.arms || [])[i], lc);
+        if (Math.abs(hl - lc) < 0.02) hl = lc;
+        if (hl !== lc) hf = Math.max(hf, hz + w > chin ? 0.175 : 0.135);
+        part(hl - 0.045, hl + 0.045, hf - 0.045, hf + 0.045, hz, hz + w, skin);
+        if (hl === lc && hf < 0.09) part(l0, l1, hf - 0.045, hf + 0.045, hz > top ? top - 0.1 * s : hz + w, hz > top ? hz : top, cloth);
+        else {
+          const lv = Math.min(hz, elbow);
+          if (Math.abs(hl - lc) >= 0.09) part(Math.min(hl + 0.045, l0), Math.max(hl - 0.045, l1), hf - 0.045, hf + 0.045, lv, lv + w, cloth);
+          // the forearm is in two lengths, beside the chest and beyond it, since one length can lie behind the chest
+          // and over the table at once, which no order of drawing can show
+          part(l0, l1, -0.045, Math.min(hf - 0.045, 0.09), lv, lv + w, cloth);
+          if (hf - 0.045 > 0.09) part(l0, l1, 0.09, hf - 0.045, lv, lv + w, cloth);
+          if (lv + w < top - 1e-3) part(l0, l1, -0.045, 0.045, lv + w, top, cloth);
+          if (hz > lv + 1e-3) part(hl - 0.045, hl + 0.045, hf - 0.045, hf + 0.045, lv, hz, cloth);
         }
-        if (pose === 'mouth') {
-          // down from the shoulder, across the chest, and up to the chin
-          const in0 = i ? 0.06 : -0.15, low = top - 0.2 * s;
-          part(l0, l1, -0.045, 0.09, low, top, cloth);
-          part(Math.min(l0, in0), Math.max(l1, in0 + 0.09), 0.09, 0.18, low, low + w, cloth);
-          part(in0, in0 + 0.09, 0.09, 0.18, low + w, chin, cloth);
-          part(in0, in0 + 0.09, 0.13, 0.22, chin, chin + w, skin);
-          return [...span(in0 + 0.045, 0.175), z + chin + w];
+        // what it holds lies toward the figure's middle, so a raised hand brings it to the mouth
+        const held = (o.holds || [])[i], inn = i ? -1 : 1, a = hl + inn * 0.045;
+        if (held === 'cup') {
+          const b = a + inn * 0.06;
+          part(Math.min(a, b), Math.max(a, b), hf - 0.03, hf + 0.03, hz, hz + 0.075 * s, { u: 0.5, metal: 0.6, plain: false, x: null, y: null, top: [{ n: 1, inset: [0.012 * s, 0.012 * s], drop: 0.015 * s, floor: 'silver' }] });
+        } else if (held === 'spoon' && hl === lc) part(hl - 0.014, hl + 0.014, hf + 0.045, hf + 0.125, hz + 0.03 * s, hz + 0.045 * s, { u: 0.5, metal: 0.85 });
+        else if (held === 'spoon') {
+          const b = a + inn * 0.08;
+          part(Math.min(a, b), Math.max(a, b), hf - 0.014, hf + 0.014, hz + 0.03 * s, hz + 0.045 * s, { u: 0.5, metal: 0.85 });
+          if (o.loaded) part(Math.min(b, b - inn * 0.03), Math.max(b, b - inn * 0.03), hf - 0.014, hf + 0.014, hz + 0.045 * s, hz + 0.07 * s, { u: o.loaded });
         }
-        if (pose === 'up') {
-          part(l0, l1, -0.045, 0.045, top - 0.1 * s, top + 0.3 * s, cloth);
-          part(l0, l1, -0.045, 0.045, top + 0.3 * s, top + 0.3 * s + w, skin);
-          return [...span((l0 + l1) / 2, 0), z + top + 0.3 * s + w];
-        }
-        part(l0, l1, -0.045, 0.045, top - 0.36 * s, top, cloth);
-        part(l0, l1, -0.045, 0.045, top - 0.36 * s - w, top - 0.36 * s, skin);
-        return [...span((l0 + l1) / 2, 0), z + top - 0.36 * s - w];
+        return [...span(hl, hf), z + hz + w];
       });
-      return { hands };
+      return { hands, at: span };
     }
     return { box: B, R, pick, rnd, px, smoke, light, lamp, openings, house, oak, pine, table, stool, person, smokes, lights };
   }
@@ -624,11 +650,13 @@ void main() {
     return { square, doors };
   }
 
-  // A scene of the style's own world, drawn once. o.scene is { key, unit, at, heights, weight, build(kit) }: a name
-  // to keep it by, the lattice's spacing and where its origin falls in px at 1080p, the lowest and highest heights in
-  // it, how heavy its lines are, and a function that builds it from the kit and gives its places. With none it is the
-  // village. Returns the land with no sky behind it, which way its faces lie, its heights, its lights as a mask, its
-  // windows as they are by day, its stars, a sun and a moon, its smoke, its lamps and its places.
+  // A scene of the style's own world, drawn once. o.scene is { key, unit, at, heights, weight, build(kit), live(kit,
+  // t) }: a name to keep it by, the lattice's spacing and where its origin falls in px at 1080p, the lowest and
+  // highest heights in it, how heavy its lines are, a function that builds it from the kit and gives its places, and
+  // one that builds what moves in it at t, which is drawn over the rest each frame. Nothing that build makes may stand
+  // in front of what live makes. With no scene it is the village. Returns the land with no sky behind it, which way
+  // its faces lie, its heights, its lights as a mask, its windows as they are by day, its stars, a sun and a moon, its
+  // smoke, its lamps and its places.
   function bisScene(o, ctx) {
     const { W, H, S } = ctx, sc = o.scene || BIS_VILLAGE, rnd = ctx.rng(o.seed || 1), R = (a, b) => a + (b - a) * rnd();
     const land = ctx.layer(), faces = ctx.layer(), lights = ctx.layer(), geom = ctx.layer(), stars = ctx.layer(), panes = ctx.layer(), spare = ctx.layer(), g = land.g;
@@ -656,7 +684,29 @@ void main() {
       land: land.c, faces: faces.c, lights: lights.c, geom: geom.c, stars: stars.c, panes: panes.c,
       sun: orb(1.5, { u: 0, du: 0.035, glow: 0.4 }), moon: orb(1, { u: 0.55, du: 0.02, metal: 0.8, glow: 0.3 }),
       geo, heights: sc.heights, places: { ...places, unit: geo[2] }, smokes: kit.smokes, lamps: kit.lights,
+      live: sc.live, weight: sc.weight, seed: o.seed || 1, spare,
+      work: sc.live ? { land: ctx.layer(), faces: ctx.layer(), geom: ctx.layer(), lights: ctx.layer(), panes: ctx.layer() } : null,
     };
+  }
+  // The kept scene as it stands at t, with what its live part builds drawn over copies of its layers. The chance the
+  // live part draws on is the same every frame, so its crystals keep their steps.
+  function bisNow(kept, ctx, t) {
+    if (!kept.live) return kept;
+    if (kept.now && kept.now.t === t) return kept.now;
+    const { work, geo } = kept, L = lattice(ctx, geo[2], geo[0], geo[1], { heights: kept.heights, weight: kept.weight }), kit = bisKit(L, ctx.rng(kept.seed + 7919), ctx.S);
+    kept.live(kit, t);
+    for (const key of ['land', 'faces', 'geom', 'lights']) {
+      const g = work[key].g;
+      g.globalCompositeOperation = 'copy'; g.drawImage(kept[key], 0, 0); g.globalCompositeOperation = 'source-over';
+    }
+    L.draw(work.land.g, work.faces.g, work.lights.g, kept.spare.g, work.geom.g);
+    const pg = work.panes.g;
+    pg.globalCompositeOperation = 'copy'; pg.drawImage(work.lights.c, 0, 0);
+    pg.globalCompositeOperation = 'source-in'; pg.fillStyle = '#2b3350'; pg.fillRect(0, 0, ctx.W, ctx.H);
+    return (kept.now = {
+      ...kept, t, land: work.land.c, faces: work.faces.c, geom: work.geom.c, lights: work.lights.c, panes: work.panes.c,
+      smokes: kept.smokes.concat(kit.smokes), lamps: kept.lamps.concat(kit.lights),
+    });
   }
   // the scene for these options, drawn once and kept, or with none true a blank stand-in for its faces
   const bisScenes = new Map();
@@ -683,17 +733,18 @@ void main() {
   Restyle.add({
     name: 'bismuth', title: 'Bismuth crystal', family: 'mineral',
     // cell is the side of the smallest crystal, in px at 1080p. shimmer is how far the oxide's colours drift with
-    // time, sweep how bright the band of light that crosses the metal is, and smoke how thick the smoke from the
-    // village's chimneys is. Each can be 0. All of that motion comes round again every 30 seconds. hour is the time
+    // time, sweep how bright a band of light that crosses the metal now and then is, which is off unless given, and
+    // smoke how thick the smoke from the village's chimneys is. Each can be 0. All of that motion comes round again
+    // every 30 seconds. hour is the time
     // of day in the style's own world, from 0 to 24, which a film can change from frame to frame, and shadows is how
     // dark the shadows its sun and moon throw are. lit is how far its lamps and windows are lit, from 0 to 1, which
     // follows the night when it isn't given. scene is a world a film builds for itself in place of the village, as
     // bisScene describes.
-    defaults: { cell: 10, shimmer: 1, sweep: 1, smoke: 1, hour: 9, shadows: 0.85 },
+    defaults: { cell: 10, shimmer: 1, sweep: 0, smoke: 1, hour: 9, shadows: 0.85 },
     palette: BIS_PAL,
     post: BISMUTH,
     uniforms(o, t, ctx) {
-      const kept = o.own ? bisKept(o, ctx) : null, blank = bisKept(o, ctx, true), day = bisDay(o.hour), unit = c => c.map(v => v / 255);
+      const kept = o.own ? bisNow(bisKept(o, ctx), ctx, t) : null, blank = bisKept(o, ctx, true), day = bisDay(o.hour), unit = c => c.map(v => v / 255);
       const lamps = kept ? kept.lamps.slice(0, 8) : [], lit = o.lit ?? day.night;
       return {
         cell: o.cell, shimmer: o.shimmer, sweep: o.sweep, shadows: o.shadows,
@@ -708,7 +759,7 @@ void main() {
     // windows and lamps are lit by night. Smoke rises from its chimneys. Given the masks, its lit windows, lamps and sun give
     // light and its sun is warm. Call it before drawing anything else into the masks.
     backdrop(f, t, o, ctx, m) {
-      const kept = bisKept(o, ctx), day = bisDay(o.hour), lit = o.lit ?? day.night, { W, H, S } = ctx, sky = f.createLinearGradient(0, 0, 0, 0.62 * H);
+      const kept = bisNow(bisKept(o, ctx), ctx, t), day = bisDay(o.hour), lit = o.lit ?? day.night, { W, H, S } = ctx, sky = f.createLinearGradient(0, 0, 0, 0.62 * H);
       day.sky.forEach((c, i) => sky.addColorStop(i / 2, Restyle.css(c)));
       f.fillStyle = sky; f.fillRect(0, 0, W, H);
       f.save();

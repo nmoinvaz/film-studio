@@ -45,7 +45,7 @@ film-studio/
 │   ├── title.js         a film's opening credit: the song's title and artist written on in thin type, the maker's credits
 │   ├── restyle.js       one flat scene rendered in many styles: post shaders, figure paints, backdrops, dressing
 │   ├── restyle/         the styles by family: print, design, comics, painting, modern, masters, drawing, ancient,
-│   │                    craft, textile, screens, digital, scans
+│   │                    craft, textile, screens, digital, scans, mineral
 │   ├── pix.js           CLI: new, dev, sheet, frames, video, cues, check, svg, audition
 │   ├── movecheck.js     CLI: runs every movement module's own checks and fails on a missed contact
 │   └── shoot.js         three.js films in headless Chrome: sheet, still, video, probe
@@ -470,7 +470,7 @@ For films that cut one subject through many media, like a ukiyo-e print, a risog
   - **paint**, from **`paint(name)`**, fills and outlines figure parts for modules that hand each part to a paint, as Folk does. **`mask`** is the paint for the masks.
   - **backdrop**, from **`backdrop(name, f, t, set, m)`**, draws the style's own world flat under the subject, like a great wave, a brick floor or a cave wall.
   - **box**, **under** and **dress** place the finished frame and draw round and over it, like a newspaper's columns, a window's chrome or an embroidery hoop.
-- **`places(name, set)`** gives where things are in a style's own backdrop, in px, for a film to set its figures there. The `pastoral` scene gives `path`, the way up from the shore to the fortress gate, and `water`, a mask of its river. Its options `drift` and `wind` move its clouds across the sky and the river, and stir its leaves, and `rise` lifts its river by that many centimetres, over its sandbars, its beach and its low banks, cutting what stands in the water at the waterline and mirroring what is left.
+- **`places(name, set)`** gives where things are in a style's own backdrop, in px, for a film to set its figures there. The `pastoral` scene gives `path`, the way up from the shore to the fortress gate, and `water`, a mask of its river. Its options `drift` and `wind` move its clouds across the sky and the river, and stir its leaves, and `rise` lifts its river by that many centimetres, over its sandbars, its beach and its low banks, cutting what stands in the water at the waterline and mirroring what is left. The `bismuth` scene, a hill village grown as hopper crystals, gives `square`, a clear spot beside its well, `doors`, the ground at each house's door, and `unit`, its lattice's spacing. Its options `shimmer`, `sweep` and `smoke` set how far its colours drift, how bright the light that crosses it is and how thick its chimney smoke is, and its motion repeats every 30 seconds.
 - **`Restyle.cuts(names, { start, end, first, last, snap, offset })`** times a montage that speeds up. The first style holds `first` seconds and each after it a little less, down to `last`, with every cut snapped to `snap` so the cuts land on the beat. **`Restyle.at(cuts, t)`** gives the style showing at `t`.
 - **`Restyle.add(def)`** registers a style, and **`Restyle.names(family)`** lists them. The study in `~/Source/pixel-films/restyle-study` renders one seated figure in every style: `shoot.js study.json sheet --define STYLE=ukiyoe|riso`.
 

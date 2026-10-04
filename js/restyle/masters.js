@@ -1595,7 +1595,8 @@ void main() {
   // goes under as far from the river as the water reaches up its banks, further for ground nearer to us, and with it
   // the sandbars, the beach and all that lies on them. Its edge is a margin of shallows over dark, wet ground. What
   // stands on flooded ground is cut off at the waterline
-  // where it stands, by the depth there. Returns how many px, at 1080p, of the tall tree's foot are under.
+  // where it stands, by the depth there. Returns tree, how many px at 1080p of the tall tree's foot are under, and
+  // deep, which gives the depth of the water in cm at a place in the frame.
   function pasFlood(G, T, P, rise, ctx) {
     const { W, H, S } = ctx, top = Math.round(PAS_HZ * S), img = G.g.getImageData(0, 0, W, H), D = img.data, dist = new Float32Array(W * H);
     // how far each place on the ground is from the river as it was, by two sweeps
@@ -1615,18 +1616,20 @@ void main() {
       }
     }
     G.g.putImageData(img, 0, 0);
-    // how many px, at 1080p, of a thing standing at a place in the scene are under water
-    const sunk = (x, y) => {
-      const px = Math.round((P.flip ? P.U - x : x) * S), py = Math.min(H - 1, Math.round(y * S));
+    // how many cm of water stand over the ground at a place in the frame, in px
+    const deep = (x, y) => {
+      const px = Math.round(x), py = Math.min(H - 1, Math.round(y));
       if (px < 0 || px >= W || py <= top) return 0;
       const d = dist[py * W + px], r = reach(py);
-      return d < r ? rise * (1 - d / r) * pasPerCm(py / S) : 0;
+      return d < r ? rise * (1 - d / r) : 0;
     };
+    // how many px, at 1080p, of a thing standing at a place in the scene are under water
+    const sunk = (x, y) => deep((P.flip ? P.U - x : x) * S, y * S) * pasPerCm(Math.min(H - 1, y * S) / S);
     for (const [x0, x1, yb] of P.list) {
       const under = sunk((x0 + x1) / 2, yb);
       if (under > 0.5) T.g.clearRect((P.flip ? P.U - x1 : x0) * S, (yb - under) * S, (x1 - x0) * S, (under + 80) * S);
     }
-    return sunk(P.treeAt[0], P.treeAt[1]);
+    return { tree: sunk(P.treeAt[0], P.treeAt[1]), deep };
   }
   // The finished picture for one height of the river, from the layers pasPaint gives: the ground, flooded if the river
   // has risen, with what stands on it, the river mirroring the sky and the land, and the tall tree mirrored upside down
@@ -1635,11 +1638,11 @@ void main() {
   function pasFinish(P, rise, ctx) {
     const { W, H, S } = ctx, L = ctx.layer(), G = ctx.layer();
     L.g.drawImage(P.sky, 0, 0); G.g.drawImage(P.land, 0, 0);
-    let under = 0;
+    let under = 0, deep = () => 0;
     if (P.things) {
       const T = ctx.layer();
       T.g.drawImage(P.things, 0, 0);
-      if (rise > 0) under = pasFlood(G, T, P, rise, ctx);
+      if (rise > 0) ({ tree: under, deep } = pasFlood(G, T, P, rise, ctx));
       G.g.drawImage(T.c, 0, 0);
     }
     const { water, open } = pasMirror(L.g, G.g, ctx, PAS_HZ), line = (P.treeAt[1] - under) * S, og = open.getContext('2d');
@@ -1658,7 +1661,7 @@ void main() {
     for (const [x, y, l, a, w, dy] of P.glints) { L.g.strokeStyle = `rgba(240,248,244,${a})`; L.g.lineWidth = w; L.g.beginPath(); L.g.moveTo(x, y); L.g.lineTo(x + l, y + dy); L.g.stroke(); }
     L.g.restore();
     if (!P.clouds) L.g.drawImage(G.c, 0, 0);
-    return { scene: L.c, water, open, land: P.clouds ? G.c : null };
+    return { scene: L.c, water, open, land: P.clouds ? G.c : null, deep };
   }
   // The scene for these options. Its layers are painted once and kept, and so are the last few heights of the river
   // it was finished for.
@@ -1792,8 +1795,9 @@ void main() {
       if (m) m.light.drawImage(kept.water, 0, 0);
     },
     // where things are in that scene, in px, for a film to set its figures in it: path, the way up from the shore to
-    // the fortress gate as points a few px apart, starting at the gate, and water, a mask of the river
-    places(o, ctx) { const kept = pasKept(o, ctx); return { path: kept.path, water: kept.water }; },
+    // the fortress gate as points a few px apart, starting at the gate, water, a mask of the river, and depth(x, y),
+    // how many cm the risen river stands over the ground there
+    places(o, ctx) { const kept = pasKept(o, ctx); return { path: kept.path, water: kept.water, depth: kept.deep }; },
     // a plastered wall, and the shadow the frame throws on it
     under(g, t, o, ctx) {
       if (o.frame === false) return;

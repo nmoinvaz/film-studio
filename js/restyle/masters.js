@@ -1250,15 +1250,18 @@ void main() {
   // tree, bushes down the far bank, a ledge of rock in the shallows and a sandy spit under the figure. The land is
   // painted on a layer of its own, so the river can mirror it. The seed arranges the scene and may mirror it, with
   // the tree on the right, unless mirror says which way round it lies. With drift the heaped clouds are kept off the
-  // picture, on a layer that wraps, with the land on another, for the backdrop to move the clouds between them. Drawn
-  // in 1080p units. Returns the masks and layers, and path, the way up from the shore to the gate, in px.
-  function pasScene(out, o, ctx) {
-    const LAND = ctx.layer(), f = LAND.g, U = units(f, ctx), hz = PAS_HZ, fl = (o.floor || 905 * ctx.S) / ctx.S, rnd = Restyle.rng((o.seed || 1) * 13 + 5);
+  // picture, on a layer that wraps, for the backdrop to move them. When the river may rise, what stands on the ground,
+  // the bushes, small trees and rocks, is painted on a layer of its own, with where each stands, so that it can be
+  // cut at the waterline. Drawn in 1080p units. Returns the layers, for pasFinish to make the picture of.
+  function pasPaint(o, ctx) {
+    const OUT = ctx.layer(), out = OUT.g, LAND = ctx.layer(), f = LAND.g, U = units(f, ctx), hz = PAS_HZ, fl = (o.floor || 905 * ctx.S) / ctx.S, rnd = Restyle.rng((o.seed || 1) * 13 + 5);
     const coin = rnd() < 0.5, flip = o.mirror ?? coin, fx0 = (o.focus ? o.focus[0] : ctx.W / 2) / ctx.S, fx = flip ? U - fx0 : fx0;
     const ph = [rnd() * 6, rnd() * 6, rnd() * 6];
     // a mirrored scene is still lit from the left, so what is drawn takes the light on its other side
-    const sx = flip ? 1 : -1, bush = (x, y, rx, ry, far = 0) => thicket(f, rnd, x, y, rx, ry, sx, far);
-    const rock = (x, y, w, h, lean) => slab(f, ctx, rnd, x, y, w, h, sx, lean);
+    const sx = flip ? 1 : -1, THINGS = o.rise === undefined ? null : ctx.layer(), tg = THINGS ? THINGS.g : f, list = [];
+    // what stands on the ground is noted as [left, right, foot]
+    const bush = (x, y, rx, ry, far = 0) => { thicket(tg, rnd, x, y, rx, ry, sx, far); list.push([x - rx * 1.7 - 12, x + rx * 1.7 + 12, y + ry]); };
+    const rock = (x, y, w, h, lean) => { slab(tg, ctx, rnd, x, y, w, h, sx, lean); list.push([x - w * 0.6, x + w * 0.6, y]); };
     const oval = (x, y, rx, ry, col, a = 0) => { f.fillStyle = col; f.beginPath(); f.ellipse(x, y, rx, ry, a, 0, TAU); f.fill(); };
     const pick = list => list[Math.floor(rnd() * list.length)];
     // Sand is painted, not sprayed: its shapes have firm, lobed edges, and its tones are laid over them in short
@@ -1303,8 +1306,8 @@ void main() {
     };
     const SKY = o.drift ? ctx.layer() : null;
     units(out, ctx);
-    if (SKY) units(SKY.g, ctx);
-    if (flip) for (const g of SKY ? [out, f, SKY.g] : [out, f]) { g.translate(U, 0); g.scale(-1, 1); }
+    for (const L of [SKY, THINGS]) if (L) units(L.g, ctx);
+    if (flip) for (const g of [out, f, SKY && SKY.g, THINGS && THINGS.g]) if (g) { g.translate(U, 0); g.scale(-1, 1); }
     // a puff of cloud, on the picture, or three times over on the layer that wraps
     const puff = (x, ...a) => { if (!SKY) soft(out, x, ...a); else for (const dx of [-U, 0, U]) soft(SKY.g, x + dx, ...a); };
     const sky = out.createLinearGradient(0, 0, 0, hz);
@@ -1448,7 +1451,7 @@ void main() {
       const u = i / 21, [x, y] = crest[Math.round(u * (crest.length - 1))];
       bush(x - 6 + 30 * (rnd() - 0.5), y + 4 + 10 * rnd(), (70 - 46 * u) * (0.6 + 0.6 * rnd()), (48 - 32 * u) * (0.6 + 0.6 * rnd()));
     }
-    for (const [x, y, r] of [[U * 0.985, hz - 300, 120], [U * 0.955, hz - 210, 100], [U * 1.0, hz - 170, 110]]) clump(f, rnd, x, y, r, r * 0.62, sx, PAS.green);
+    for (const [x, y, r] of [[U * 0.985, hz - 300, 120], [U * 0.955, hz - 210, 100], [U * 1.0, hz - 170, 110]]) clump(tg, rnd, x, y, r, r * 0.62, sx, PAS.green);
     // a ledge of rock broken into slabs in the shallows under the far bank, the largest nearest us, and loose stones
     const bxr = U * 0.67, byr = fl + 122;
     for (let i = 0, n = 3 + Math.floor(rnd() * 2), x = bxr + 104; i < n; i++) {
@@ -1537,8 +1540,8 @@ void main() {
     for (const [dx, r] of [[124, 38], [300, 30], [-26, 42], [452, 44]]) {
       const x = kx + dx, y = ground(x) - r * 0.35;
       cast(x, ground(x) + 14, r * 1.3, r * 0.3, 0.2);
-      f.strokeStyle = PAS.trunk; f.lineWidth = 3.5; f.beginPath(); f.moveTo(x, ground(x) + 14); f.lineTo(x + 2, y); f.stroke();
-      clump(f, rnd, x, y, r, r * 0.7, sx, PAS.green);
+      tg.strokeStyle = PAS.trunk; tg.lineWidth = 3.5; tg.beginPath(); tg.moveTo(x, ground(x) + 14); tg.lineTo(x + 2, y); tg.stroke();
+      clump(tg, rnd, x, y, r, r * 0.7, sx, PAS.green);
     }
     // the tree, bushes in its shade, and dark growth in the near corner
     const tx = U * (0.3 + 0.07 * rnd()), tb = hz + 76;
@@ -1550,40 +1553,98 @@ void main() {
     if (flip) { TREE.g.translate(U, 0); TREE.g.scale(-1, 1); }
     tallTree(TREE.g, rnd, tx, tb, tb - 110 - 40 * rnd(), sx);
     TREE.g.restore();
-    for (const [x, y, rx, ry] of [[U * 0.045, fl + 20, 150, 100], [U * 0.15, fl + 150, 130, 60], [U * 0.02, fl - 90, 90, 50]]) { bush(x, y, rx, ry); clump(f, rnd, x, y - ry * 0.4, rx * 0.8, ry * 0.6, sx, PAS.green); }
+    for (const [x, y, rx, ry] of [[U * 0.045, fl + 20, 150, 100], [U * 0.15, fl + 150, 130, 60], [U * 0.02, fl - 90, 90, 50]]) { bush(x, y, rx, ry); clump(tg, rnd, x, y - ry * 0.4, rx * 0.8, ry * 0.6, sx, PAS.green); }
     f.restore();
-    // the river mirrors the sky and the land, and the tree upside down from its foot, darker than it stands. A few
-    // ripples catch the light, and the land goes on over it all.
-    const { water, open } = pasMirror(out, f, ctx, hz), tb2 = 2 * tb * ctx.S;
-    out.save(); out.setTransform(1, 0, 0, 1, 0, 0);
-    out.globalAlpha = 0.8; out.filter = `brightness(0.58) blur(${(1.4 * ctx.S).toFixed(1)}px)`;
-    out.translate(0, tb2); out.scale(1, -1); out.drawImage(TREE.c, 0, 0);
-    out.restore();
-    // the tree's mirror hides the sky's
-    const og = open.getContext('2d');
-    og.save(); og.globalCompositeOperation = 'destination-out'; og.globalAlpha = 0.8; og.translate(0, tb2); og.scale(1, -1); og.drawImage(TREE.c, 0, 0); og.restore();
-    f.drawImage(TREE.c, 0, 0);
-    out.lineCap = 'round';
+    // ripples that catch the light, for the finished water
+    const glints = [];
     for (let i = 0; i < 30; i++) {
       const x = U * rnd(), y = hz + 60 + (1010 - hz) * rnd() ** 0.7, l = (16 + 70 * rnd()) * (0.4 + (y - hz) / 440);
-      out.strokeStyle = `rgba(240,248,244,${0.25 + 0.3 * rnd()})`; out.lineWidth = 0.8 + 0.8 * rnd();
-      out.beginPath(); out.moveTo(x, y); out.lineTo(x + l, y + rnd() - 0.5); out.stroke();
+      glints.push([x, y, l, 0.25 + 0.3 * rnd(), 0.8 + 0.8 * rnd(), rnd() - 0.5]);
     }
-    if (SKY) SKY.g.restore();
-    else { out.save(); out.setTransform(1, 0, 0, 1, 0, 0); out.drawImage(LAND.c, 0, 0); out.restore(); }
+    for (const L of [SKY, THINGS]) if (L) L.g.restore();
     out.restore();
-    return { water, open, land: SKY ? LAND.c : null, clouds: SKY ? SKY.c : null, top: Math.round(hz * ctx.S), path: path.map(([x, y]) => [(flip ? U - x : x) * ctx.S, y * ctx.S]) };
+    return { sky: OUT.c, land: LAND.c, things: THINGS && THINGS.c, list, tree: TREE.c, treeAt: [tx, tb], glints, clouds: SKY && SKY.c, flip, U,
+      path: path.map(([x, y]) => [(flip ? U - x : x) * ctx.S, y * ctx.S]) };
   }
-  // the scene for these options, painted once and kept
-  function pasKept(o, ctx) {
-    const key = [ctx.W, ctx.H, o.seed, o.floor, o.focus, o.wade, o.mirror, !!o.drift].join('|');
-    if (!pasScenes.has(key)) {
-      if (pasScenes.size > 7) pasScenes.clear();
-      const L = ctx.layer();
-      pasScenes.set(key, { scene: L.c, ...pasScene(L.g, o, ctx), temp: o.drift ? ctx.layer() : null });
+  // how many px, at 1080p, a centimetre is for a thing standing on the river's plane at height y in the picture
+  const pasPerCm = y => 1.18 * Math.max(0, y - PAS_HZ) / 318.6;
+  // The river risen by `rise` cm. G is the ground and T what stands on it, both as layers at the frame's size. Ground
+  // goes under as far from the river as the water reaches up its banks, further for ground nearer to us, and with it
+  // the sandbars, the beach and all that lies on them. What stands on flooded ground is cut off at the waterline
+  // where it stands, by the depth there. Returns how many px, at 1080p, of the tall tree's foot are under.
+  function pasFlood(G, T, P, rise, ctx) {
+    const { W, H, S } = ctx, top = Math.round(PAS_HZ * S), img = G.g.getImageData(0, 0, W, H), D = img.data, dist = new Float32Array(W * H);
+    // how far each place on the ground is from the river as it was, by two sweeps
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; dist[i] = y > top && D[i * 4 + 3] <= 235 ? 0 : 1e6; }
+    for (let y = 1; y < H; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; dist[i] = Math.min(dist[i], dist[i - 1] + 1, dist[i - W] + 1, dist[i - W - 1] + 1.414, dist[i - W + 1] + 1.414); }
+    for (let y = H - 2; y >= 0; y--) for (let x = W - 2; x > 0; x--) { const i = y * W + x; dist[i] = Math.min(dist[i], dist[i + 1] + 1, dist[i + W] + 1, dist[i + W + 1] + 1.414, dist[i + W - 1] + 1.414); }
+    const reach = y => 1.5 * rise * pasPerCm(y / S) * S;
+    for (let y = top + 1; y < H; y++) {
+      const r = reach(y);
+      for (let x = 0; x < W; x++) { const i = y * W + x, d = dist[i]; if (d > 0 && d < r + 0.5) D[i * 4 + 3] = Math.min(D[i * 4 + 3], 255 * Math.max(0, d - r + 0.5)); }
     }
-    return pasScenes.get(key);
+    G.g.putImageData(img, 0, 0);
+    // how many px, at 1080p, of a thing standing at a place in the scene are under water
+    const sunk = (x, y) => {
+      const px = Math.round((P.flip ? P.U - x : x) * S), py = Math.min(H - 1, Math.round(y * S));
+      if (px < 0 || px >= W || py <= top) return 0;
+      const d = dist[py * W + px], r = reach(py);
+      return d < r ? rise * (1 - d / r) * pasPerCm(py / S) : 0;
+    };
+    for (const [x0, x1, yb] of P.list) {
+      const under = sunk((x0 + x1) / 2, yb);
+      if (under > 0.5) T.g.clearRect((P.flip ? P.U - x1 : x0) * S, (yb - under) * S, (x1 - x0) * S, (under + 80) * S);
+    }
+    return sunk(P.treeAt[0], P.treeAt[1]);
   }
+  // The finished picture for one height of the river, from the layers pasPaint gives: the ground, flooded if the river
+  // has risen, with what stands on it, the river mirroring the sky and the land, and the tall tree mirrored upside down
+  // from the waterline at its foot, darker than it stands. A few ripples catch the light. Without clouds that move,
+  // the land goes on over it all, and with them it is given apart.
+  function pasFinish(P, rise, ctx) {
+    const { W, H, S } = ctx, L = ctx.layer(), G = ctx.layer();
+    L.g.drawImage(P.sky, 0, 0); G.g.drawImage(P.land, 0, 0);
+    let under = 0;
+    if (P.things) {
+      const T = ctx.layer();
+      T.g.drawImage(P.things, 0, 0);
+      if (rise > 0) under = pasFlood(G, T, P, rise, ctx);
+      G.g.drawImage(T.c, 0, 0);
+    }
+    const { water, open } = pasMirror(L.g, G.g, ctx, PAS_HZ), line = (P.treeAt[1] - under) * S, og = open.getContext('2d');
+    // the tree is cut at the water only when it stands in it
+    const above = g => { if (under > 0) { g.beginPath(); g.rect(0, 0, W, line); g.clip(); } }, below = g => { if (under > 0) { g.beginPath(); g.rect(0, line, W, H - line); g.clip(); } };
+    L.g.save(); below(L.g);
+    L.g.globalAlpha = 0.8; L.g.filter = `brightness(0.58) blur(${(1.4 * S).toFixed(1)}px)`;
+    L.g.translate(0, 2 * line); L.g.scale(1, -1); L.g.drawImage(P.tree, 0, 0);
+    L.g.restore();
+    // its mirror hides the sky's
+    og.save(); below(og); og.globalCompositeOperation = 'destination-out'; og.globalAlpha = 0.8; og.translate(0, 2 * line); og.scale(1, -1); og.drawImage(P.tree, 0, 0); og.restore();
+    G.g.save(); above(G.g); G.g.drawImage(P.tree, 0, 0); G.g.restore();
+    L.g.save(); L.g.scale(S, S);
+    if (P.flip) { L.g.translate(P.U, 0); L.g.scale(-1, 1); }
+    L.g.lineCap = 'round';
+    for (const [x, y, l, a, w, dy] of P.glints) { L.g.strokeStyle = `rgba(240,248,244,${a})`; L.g.lineWidth = w; L.g.beginPath(); L.g.moveTo(x, y); L.g.lineTo(x + l, y + dy); L.g.stroke(); }
+    L.g.restore();
+    if (!P.clouds) L.g.drawImage(G.c, 0, 0);
+    return { scene: L.c, water, open, land: P.clouds ? G.c : null };
+  }
+  // The scene for these options. Its layers are painted once and kept, and so are the last few heights of the river
+  // it was finished for.
+  function pasKept(o, ctx) {
+    const key = [ctx.W, ctx.H, o.seed, o.floor, o.focus, o.wade, o.mirror, !!o.drift, o.rise === undefined].join('|'), full = key + '|' + (o.rise || 0);
+    if (!pasPaints.has(key)) {
+      if (pasPaints.size > 3) { pasPaints.clear(); pasScenes.clear(); }
+      pasPaints.set(key, { ...pasPaint(o, ctx), temp: o.drift ? ctx.layer() : null });
+    }
+    if (!pasScenes.has(full)) {
+      if (pasScenes.size > 3) pasScenes.delete(pasScenes.keys().next().value);
+      const P = pasPaints.get(key);
+      pasScenes.set(full, { ...pasFinish(P, o.rise || 0, ctx), clouds: P.clouds, temp: P.temp, top: Math.round(PAS_HZ * ctx.S), path: P.path });
+    }
+    return pasScenes.get(full);
+  }
+  const pasPaints = new Map();
   const pasScenes = new Map();
   // the gilt frame: a broad band carved with a running scroll of acanthus, a plain cove and a beaded inner edge.
   // Each side is drawn running left to right with its outer edge on top, then turned into place and mitred.
@@ -1662,7 +1723,9 @@ void main() {
     // frame false leaves off the gilt frame and the wall, and fills the screen with the painting. crisp, from 0 to 1,
     // keeps the subject as sharply as it was drawn, for figures painted with detail of their own. drift moves the
     // scene's clouds across the sky, and across the river that mirrors them, in px a second at 1080p. wind stirs the
-    // leaves of trees and bushes, by about that many px at 1080p, and a film can change it from frame to frame.
+    // leaves of trees and bushes, by about that many px at 1080p, and a film can change it from frame to frame. rise
+    // lifts the scene's river by that many cm, over its sandbars, its beach and its low banks. A film that floods
+    // the valley gives it from its first frame, 0 before the water comes, and changes it as the river rises.
     defaults: { frame: true, crisp: 0, drift: 0, wind: 0 },
     post: [HEIGHT, PASTORAL],
     uniforms: (o, t, ctx) => ({ hr1: 46 * ctx.S, hr2: 14 * ctx.S, hr3: 26 * ctx.S, hz: o.own ? PAS_HZ * ctx.S : o.horizon || 720 * ctx.S, haze: o.own ? 0.15 : 0.22, crisp: o.crisp || 0, wind: o.wind || 0 }),
@@ -1672,7 +1735,7 @@ void main() {
     // seed and place, and kept. Given the masks, it marks the river in the light mask, so the post leaves the water
     // clear. wade true ends the sandy spit short of the figure, who stands in the shallows, and mirror true or false
     // sets which way round the scene lies. With drift the clouds cross the sky behind the land, and their mirror
-    // crosses the open water.
+    // crosses the open water. With rise the river stands that much higher.
     backdrop(f, t, o, ctx, m) {
       const kept = pasKept(o, ctx), { W, H } = ctx;
       f.drawImage(kept.scene, 0, 0);

@@ -1210,7 +1210,7 @@ void main() {
         onLand = false;
         if (y <= top) continue;
         Q[i + 3] = 255;
-        const d = y - shore, far = shore <= base + 2 * S, bank = !far && shore - run > 50 * S, ys = shore - (bank ? 2 : 1) * d, yh = 2 * base - y;
+        const d = y - shore, far = shore <= base + 12 * S, bank = !far && shore - run > 50 * S, ys = shore - (bank ? 2 : 1) * d, yh = 2 * base - y;
         const xs = Math.min(W - 1, Math.max(0, x + Math.round(Math.sin(y * 0.5 / S + x * 0.02 / S) * Math.min(1.6, 0.3 + d * 0.012) * S)));
         let j = shore >= 0 && ys >= run ? (ys * W + xs) * 4 : -1, a = far ? 0.6 : 0.92 - 0.24 * Math.min(1, d / (320 * S));
         // A bank shows only what stands taller than most of the ground between it and the shore, and a broad flat of
@@ -1218,14 +1218,17 @@ void main() {
         const green = solid(j) && L[j + 1] > L[j] + 4 && L[j + 1] > L[j + 2] + 4;
         const beach = bank && [3, 24, 48].every(k => { const yb = shore - Math.round(k * S); return yb >= 0 && sandy((yb * W + x) * 4); });
         const seen = far || (bank ? !beach && tall[ys] >= LOW && tall[ys] > 0.7 * (shore - foot[ys]) : green || (tall[ys] > 0 && foot[ys] > shore));
-        if (!solid(j) || !seen) { j = !bank && yh >= 0 ? (yh * W + xs) * 4 : -1; a = 0.6; }
+        // Where nothing near is seen, the far hills are, turned over at the horizon. They are mirrored one way wherever
+        // they show, under a sandbar or beside it, or the water changes tone in a bar down from every gap between two.
+        let distant = far;
+        if (!solid(j) || !seen) { j = !bank && yh >= 0 ? (yh * W + xs) * 4 : -1; a = 0.6; distant = true; }
         // the sky first, and the land over it
         const k = (Math.max(0, 2 * top - y) * W + xs) * 4;
         let r = K[k] * 0.95, g = K[k + 1] * 0.96, bl = K[k + 2] * 0.96;
         // the water is dark in a line along the shore
         const edge = shore >= 0 ? 0.55 + 0.45 * Math.min(1, d / (3 * S)) : 1;
         // leaves and grass are mirrored soft, with the banks, and only stone, walls and the far hills stay sharp
-        const leafy = solid(j) && !far && L[j + 1] > L[j] + 4 && L[j + 1] > L[j + 2] + 4 && shore > base + 2 * S;
+        const leafy = solid(j) && !distant && L[j + 1] > L[j] + 4 && L[j + 1] > L[j + 2] + 4 && shore > base + 2 * S;
         if (solid(j) && (bank || leafy)) { E[i] = L[j] * 0.48 * edge; E[i + 1] = L[j + 1] * 0.53 * edge; E[i + 2] = L[j + 2] * 0.53 * edge; E[i + 3] = 255 * a * (bank ? Math.min(1, (shore - run - 50 * S) / (110 * S)) : 1); }
         else if (solid(j)) { r += (L[j] * 0.6 - r) * a; g += (L[j + 1] * 0.66 - g) * a; bl += (L[j + 2] * 0.66 - bl) * a; }
         V[i + 3] = 255 - (solid(j) ? (bank || leafy ? E[i + 3] : 255 * a) : 0);
@@ -1258,6 +1261,28 @@ void main() {
     const rock = (x, y, w, h, lean) => slab(f, ctx, rnd, x, y, w, h, sx, lean);
     const oval = (x, y, rx, ry, col, a = 0) => { f.fillStyle = col; f.beginPath(); f.ellipse(x, y, rx, ry, a, 0, TAU); f.fill(); };
     const pick = list => list[Math.floor(rnd() * list.length)];
+    // Sand is painted, not sprayed: its shapes have firm, lobed edges, and its tones are laid over them in short
+    // strokes of the brush. These have their own run of chance, so the rest of the scene is as it was without them.
+    const r2 = Restyle.rng((o.seed || 1) * 13 + 77);
+    // a rounded shape with a few lobes to its edge, rx by ry, as a path
+    const lobe = (x, y, rx, ry, turn) => {
+      const ph = [r2() * TAU, r2() * TAU, r2() * TAU], pts = [], c = Math.cos(turn), n = Math.sin(turn);
+      for (let i = 0; i < 14; i++) {
+        const a = i / 14 * TAU, k = 1 + 0.22 * Math.sin(2 * a + ph[0]) + 0.14 * Math.sin(3 * a + ph[1]) + 0.08 * Math.sin(5 * a + ph[2]);
+        const px = Math.cos(a) * rx * k, py = Math.sin(a) * ry * k;
+        pts.push([x + px * c - py * n, y + px * n + py * c]);
+      }
+      return C(ctx, pts);
+    };
+    // a tone laid in short strokes over an oval rx by ry, thickest at its middle and breaking up toward its edge
+    const brushed = (g, x, y, rx, ry, rgb, a, turn = 0) => {
+      g.lineCap = 'round';
+      for (let i = 0, n = Math.round(Math.min(70, Math.max(5, rx * ry / 70))); i < n; i++) {
+        const th = r2() * TAU, q = Math.sqrt(r2()) * 0.9, cx = x + Math.cos(th) * rx * q, cy = y + Math.sin(th) * ry * q, l = Math.min(rx * 0.5, 8 + 26 * r2()), b = turn + 0.16 * (r2() - 0.5);
+        g.strokeStyle = `rgba(${rgb},${(a * (0.35 + 0.45 * r2())).toFixed(3)})`; g.lineWidth = Math.min(ry * 0.9, 2.2 + 3.6 * r2());
+        g.beginPath(); g.moveTo(cx - Math.cos(b) * l, cy - Math.sin(b) * l); g.lineTo(cx + Math.cos(b) * l, cy + Math.sin(b) * l); g.stroke();
+      }
+    };
     // the shadow a thing throws on the ground, away from the light
     const cast = (x, y, rx, ry, far = 0) => soft(f, x - sx * rx * 0.55, y, rx, ry, '16,30,26', 0.8 * (1 - 0.8 * far));
     // a stone: its shadow beside it, its body in shade, and the light on its top
@@ -1267,12 +1292,12 @@ void main() {
       oval(x + sx * rx * 0.2, y - ry * 0.22, rx * 0.78, ry * 0.7, col);
       if (rx > 3.5) oval(x + sx * rx * 0.34, y - ry * 0.4, rx * 0.42, ry * 0.34, sunlit(col));
     };
-    // ripples the water left in sand, pale and dark, inside the box given
+    // ripples the water left in sand, as short pale and dark marks of the brush, inside the box given
     const ripples = (n, x0, y0, w, h) => {
-      f.lineWidth = 1;
+      f.lineWidth = 2.2; f.lineCap = 'round';
       for (let i = 0; i < n; i++) {
-        const x = x0 + w * rnd() * 0.8, y = y0 + h * rnd(), l = w * (0.08 + 0.16 * rnd());
-        f.strokeStyle = rnd() < 0.5 ? 'rgba(150,126,80,0.5)' : 'rgba(244,236,206,0.6)';
+        const x = x0 + w * rnd() * 0.8, y = y0 + h * rnd(), l = w * (0.03 + 0.07 * rnd());
+        f.strokeStyle = rnd() < 0.5 ? 'rgba(150,126,80,0.35)' : 'rgba(244,236,206,0.45)';
         f.beginPath(); f.moveTo(x, y); f.quadraticCurveTo(x + l / 2, y + 3 * (rnd() - 0.5), x + l, y + 1.5 * (rnd() - 0.5)); f.stroke();
       }
     };
@@ -1361,10 +1386,10 @@ void main() {
       gr.addColorStop(0, PAS.sandPale); gr.addColorStop(1, PAS.sand);
       fill(f, bar, gr);
       f.save(); f.clip(bar);
-      for (let j = 0; j < 5; j++) soft(f, x0 + w * rnd(), y + h * (rnd() - 0.5), 20 + w * 0.12 * rnd(), 2 + h * 0.4 * rnd(), pick(['196,170,110', '236,226,188', '170,156,104']), 0.7);
+      for (let j = 0; j < 5; j++) brushed(f, x0 + w * rnd(), y + h * (rnd() - 0.5), 20 + w * 0.12 * rnd(), 2 + h * 0.4 * rnd(), pick(['196,170,110', '236,226,188', '170,156,104']), 0.7);
       ripples(3 + 2 * i, x0, y - h * 0.5, w, h);
       // the end of the bar away from the light lies in shade
-      soft(f, x0 + w * (sx < 0 ? 0.86 : 0.14), y + h * 0.2, w * 0.3, h * 1.3, '120,100,62', 0.6 - 0.07 * (5 - i));
+      brushed(f, x0 + w * (sx < 0 ? 0.86 : 0.14), y + h * 0.2, w * 0.3, h * 1.3, '120,100,62', 0.6 - 0.07 * (5 - i));
       f.restore();
       for (let j = 0; j < 3 + i; j++) stone(x0 + w * (0.1 + 0.8 * rnd()), y + h * 0.3 * (rnd() - 0.5), 1.5 + 0.6 * i * rnd(), 1 + 0.3 * i * rnd(), rnd() < 0.5 ? PAS.sandDark : PAS.rock, 0.7 - 0.12 * i);
       if (rnd() < 0.7) bush(x0 + w * (0.2 + 0.6 * rnd()), y - h * 0.5, 8 + 3 * i + 10 * rnd(), 3 + i, 0.8 - 0.1 * i);
@@ -1394,10 +1419,18 @@ void main() {
       }
       f.restore();
     };
-    // a shore worn bare: sand lying in patches along it about wide across, and a wet edge at the water
+    // a shore worn bare: sand lying along it about wide across, in firm lobes that run together, its tones laid over
+    // them in strokes, and a wet edge at the water
     const strand = (path, line, wide) => {
       f.save(); f.clip(path); f.lineJoin = 'round';
-      for (const [x, y] of line) for (let i = 0; i < 2; i++) soft(f, x + wide * (rnd() - 0.5), y + wide * 0.3 * (rnd() - 0.5), wide * (0.5 + 0.7 * rnd()), wide * (0.18 + 0.3 * rnd()), pick(['217,194,131', '217,194,131', '230,215,166', '186,166,112']), 0.95, 0.3 * (rnd() - 0.5));
+      const tones = [];
+      for (const [x, y] of line) for (let i = 0; i < 2; i++) {
+        const px = x + wide * (rnd() - 0.5), py = y + wide * 0.3 * (rnd() - 0.5), rx = wide * (0.5 + 0.7 * rnd()), ry = wide * (0.18 + 0.3 * rnd());
+        const rgb = pick(['217,194,131', '217,194,131', '230,215,166', '186,166,112']), turn = 0.3 * (rnd() - 0.5);
+        fill(f, lobe(px, py, rx, ry, turn), PAS.sand);
+        tones.push([px, py, rx * 0.8, ry * 0.8, rgb, 0.5, turn]);
+      }
+      for (const tone of tones) brushed(f, ...tone);
       f.strokeStyle = 'rgba(150,130,84,0.7)'; f.lineWidth = 5; f.stroke(P(ctx, line, false));
       f.restore();
     };
@@ -1449,22 +1482,47 @@ void main() {
     // its garden wall crosses the slope below it, and a path runs down from the gate to the shore
     const gate = pasGarden(f, ctx, rnd, sx, kx - 14, kx + 456, x => ground(x) + 46);
     const way = [gate, [gate[0] + 60, gate[1] + 64], [gate[0] + 10, gate[1] + 150], [sp - 150, fl - 120], [sp - 60, fl - 60]];
+    // the path as points a few px apart, from the gate down to the shore
+    const half = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], path = [];
+    for (let i = 1, from = way[0]; i < way.length - 1; i++) {
+      const to = half(way[i], way[i + 1]);
+      for (let k = 0; k < 16; k++) { const u = k / 16; path.push([0, 1].map(c => (1 - u) ** 2 * from[c] + 2 * u * (1 - u) * way[i][c] + u * u * to[c])); }
+      from = to;
+    }
+    path.push(way[way.length - 1]);
     f.save(); f.clip(lb);
-    misty(f, ctx, 3, () => {
-      f.strokeStyle = 'rgba(210,194,140,0.6)'; f.lineWidth = 13; f.lineCap = 'round';
-      f.stroke(C(ctx, way, false));
+    // it is trodden earth, laid in short strokes along its way, and narrower the further up the hill it has gone
+    f.lineCap = 'round';
+    path.forEach(([x, y], i) => {
+      const u = i / (path.length - 1), w = 3.5 + 11 * u * u, a = Math.atan2(path[Math.min(path.length - 1, i + 1)][1] - path[Math.max(0, i - 1)][1], path[Math.min(path.length - 1, i + 1)][0] - path[Math.max(0, i - 1)][0]);
+      for (let k = 0; k < 2; k++) {
+        const off = (r2() - 0.5) * w * 0.7, l = w * (0.5 + 0.8 * r2()), cx = x - Math.sin(a) * off, cy = y + Math.cos(a) * off;
+        f.strokeStyle = `rgba(${r2() < 0.6 ? '212,198,146' : '186,168,116'},${(0.3 + 0.3 * r2()).toFixed(3)})`; f.lineWidth = w * (0.25 + 0.3 * r2());
+        f.beginPath(); f.moveTo(cx - Math.cos(a) * l, cy - Math.sin(a) * l); f.lineTo(cx + Math.cos(a) * l, cy + Math.sin(a) * l); f.stroke();
+      }
     });
-    // The sand of the spit. Inland its edge wanders in and out as a beach's does, soft where sand has blown over
-    // the turf, with tufts standing along it. It has its own run of chance, so the rest of the scene is as it was.
-    const r2 = Restyle.rng((o.seed || 1) * 13 + 77);
-    const inland = ragged([[sp - 60, fl - 96], [sp - 150, fl - 52], [sp - 118, fl - 4], [sp - 190, fl + 40], [sp - 150, fl + 96], [sp - 250, fl + 132], [sp - 290, 1100]], 0.24, r2, 3);
-    misty(f, ctx, 5, () => fill(f, P(ctx, [...inland, [sp + 330, 1100], [sp + 330, fl - 70]]), PAS.sand));
-    for (const [x, y] of inland) if (r2() < 0.4) soft(f, x - 16 - 40 * r2(), y + 16 * (r2() - 0.5), 26 + 40 * r2(), 6 + 9 * r2(), '217,194,131', 0.7, 0.3 * (r2() - 0.5));
-    for (const [x, y] of inland) if (r2() < 0.45) thicket(f, r2, x + 30 * (r2() - 0.4), y + 10 * (r2() - 0.5), 8 + 16 * r2(), 3 + 4 * r2(), sx, 0.3);
-    soft(f, sp - 20, fl - 10, 200, 46, '230,215,166', 0.9, 0.06);
-    for (let i = 0; i < 12; i++) soft(f, sp + 40 + 420 * (rnd() - 0.6), fl + 16 + 150 * (rnd() - 0.5), 30 + 60 * rnd(), 5 + 12 * rnd(), pick(['196,170,110', '236,226,188', '170,156,104']), 0.6, 0.1);
-    // the side of the spit away from the light in shade, ripples and stones on the sand, and a stick of driftwood
-    soft(f, sp + 40 - sx * 150, fl + 44, 170, 60, '120,100,62', 0.55, 0.1);
+    // The sand of the spit. Inland its edge wanders in and out as a beach's does, under a dark lip of turf, with
+    // tongues of sand run up into the grass and tufts of grass standing out on the sand.
+    const inland = [[sp - 40, fl - 104], [sp - 120, fl - 70], [sp - 172, fl - 30], [sp - 150, fl + 12], [sp - 204, fl + 50], [sp - 180, fl + 92], [sp - 250, fl + 126], [sp - 296, fl + 170], [sp - 330, 1110]].map(([x, y]) => [x + 40 * (r2() - 0.5), y + 14 * (r2() - 0.5)]);
+    const sands = [C(ctx, [...inland, [sp + 340, 1140], [sp + 340, fl - 80]])];
+    for (const [x, y] of inland.slice(0, -2)) if (r2() < 0.6) sands.push(lobe(x + 4 - 14 * r2(), y + 12 * (r2() - 0.5), 18 + 26 * r2(), 7 + 8 * r2(), 0.4 * (r2() - 0.5)));
+    f.strokeStyle = 'rgba(46,58,38,0.3)'; f.lineWidth = 3; f.lineJoin = 'round';
+    for (const p of sands) f.stroke(p);
+    for (const p of sands) fill(f, p, PAS.sand);
+    const BLADES = ['#2c4838', '#44663d', '#6d8843'];
+    for (let i = 0; i < 46; i++) {
+      const [ex, ey] = inland[Math.floor(r2() * (inland.length - 1))], x = ex + 20 - 30 * r2() + 90 * r2() ** 2, y = ey + 60 * (r2() - 0.5), z = 0.8 + (y - hz) / 380;
+      for (let k = 0, n = 4 + Math.floor(3 * r2()); k < n; k++) {
+        const a = -Math.PI / 2 + (k - (n - 1) / 2) * 0.32 + 0.2 * (r2() - 0.5), l = (6 + 7 * r2()) * z, x0 = x + (k - n / 2) * 1.2 * z;
+        f.strokeStyle = BLADES[Math.floor(r2() * 3)]; f.lineWidth = 1.5 * z;
+        f.beginPath(); f.moveTo(x0, y); f.quadraticCurveTo(x0 + Math.cos(a) * l * 0.5, y + Math.sin(a) * l * 0.6, x0 + Math.cos(a) * l - sx * 2 * z, y + Math.sin(a) * l); f.stroke();
+      }
+    }
+    // its tones, paler at its middle, and the side away from the light in shade, then ripples and stones on the
+    // sand, and a stick of driftwood
+    brushed(f, sp - 20, fl - 10, 200, 46, '236,222,176', 0.5, 0.06);
+    for (let i = 0; i < 12; i++) brushed(f, sp + 40 + 420 * (rnd() - 0.6), fl + 16 + 150 * (rnd() - 0.5), 30 + 60 * rnd(), 5 + 12 * rnd(), pick(['196,170,110', '236,226,188', '170,156,104']), 0.6, 0.1);
+    brushed(f, sp + 40 - sx * 150, fl + 44, 170, 60, '120,100,62', 0.45, 0.1);
     ripples(22, sp - 200, fl - 50, 420, 140);
     for (let i = 0; i < 26; i++) { const a = rnd() * TAU, q = Math.sqrt(rnd()); stone(sp + 40 + Math.cos(a) * 240 * q, fl + 30 + Math.sin(a) * 80 * q, 3 + 8 * rnd() ** 2, 2 + 3 * rnd(), rnd() < 0.5 ? PAS.rock : PAS.sandDark); }
     const wd = [sp - 190 - 50 * rnd(), fl + 46];
@@ -1514,14 +1572,6 @@ void main() {
     if (SKY) SKY.g.restore();
     else { out.save(); out.setTransform(1, 0, 0, 1, 0, 0); out.drawImage(LAND.c, 0, 0); out.restore(); }
     out.restore();
-    // the path as it was drawn, from the gate down to the shore, as points a few px apart
-    const half = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], path = [];
-    for (let i = 1, from = way[0]; i < way.length - 1; i++) {
-      const to = half(way[i], way[i + 1]);
-      for (let k = 0; k < 16; k++) { const u = k / 16; path.push([0, 1].map(c => (1 - u) ** 2 * from[c] + 2 * u * (1 - u) * way[i][c] + u * u * to[c])); }
-      from = to;
-    }
-    path.push(way[way.length - 1]);
     return { water, open, land: SKY ? LAND.c : null, clouds: SKY ? SKY.c : null, top: Math.round(hz * ctx.S), path: path.map(([x, y]) => [(flip ? U - x : x) * ctx.S, y * ctx.S]) };
   }
   // the scene for these options, painted once and kept

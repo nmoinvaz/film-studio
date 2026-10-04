@@ -12,7 +12,9 @@
   // ---------- bismuth ----------
   // the oxide film's colours in the order they come as it thickens, which runs round to the first again
   const BIS_PAL = ['#f4c63d', '#f59a4c', '#ef5d8f', '#d03fc0', '#8546d9', '#3f5ae4', '#2f9bec', '#2fd0c9', '#55d882', '#bfdc4a'];
-  const BIS_RGB = BIS_PAL.map(Restyle.hex), BIS_HAZE = [38, 27, 80], BIS_SILVER = [224, 226, 236];
+  const BIS_RGB = BIS_PAL.map(Restyle.hex), BIS_SILVER = [224, 226, 236];
+  // the lowest and highest heights the post can tell apart in the style's own world
+  const BIS_Z = [-10, 22];
   function iri(u) {
     const n = BIS_RGB.length, x = (((u % 1) + 1) % 1) * n, i = Math.floor(x) % n;
     return mix3(BIS_RGB[i], BIS_RGB[(i + 1) % n], x - Math.floor(x));
@@ -23,8 +25,10 @@
   // detail. Each square is a hopper, a pit of steps going down to a point off its middle. A colour keeps its hue,
   // as a place on the oxide's ramp.
   const BISMUTH = `
-uniform float own, cell, shimmer, sweep;
-uniform sampler2D faces;
+uniform float own, cell, shimmer, sweep, shadows;
+uniform sampler2D faces, geom;
+uniform vec3 sun, sunc, amb, skyA, skyB, hazec, geo;
+const float Z_LO = ${BIS_Z[0].toFixed(1)}, Z_HI = ${BIS_Z[1].toFixed(1)};
 const vec3 SILVER = vec3(.87, .88, .92);
 vec3 iri(float u) {
   float x = fract(u) * ninks;
@@ -48,6 +52,25 @@ bool even(vec2 c0, float s) {
   }
   return true;
 }
+// the height of what stands at p in the style's own world, in the lattice's units
+float heightAt(vec2 p) { return mix(Z_LO, Z_HI, texelFetch(geom, ivec2(p.x, res.y - p.y), 0).r); }
+// How much of the sun's light reaches what stands at p, whose face lies along n. It walks toward the sun, and the
+// light is cut off where something stands higher than the walk at the same place on screen, and not far higher.
+// A thing only just higher cuts off part of it, which keeps a shadow's edge from breaking into teeth.
+float lightAt(vec2 p, vec3 n) {
+  float z = heightAt(p), s = (p.x - geo.x) / (.8660254 * geo.z), d = 2. * ((p.y - geo.y) / geo.z + z), far = .3, dark = 0.;
+  vec3 from = vec3(.5 * (s + d), .5 * (d - s), z) + n * .12;
+  for (int i = 0; i < 32; i++) {
+    vec3 q = from + sun * far;
+    vec2 at = vec2(geo.x + (q.x - q.y) * .8660254 * geo.z, geo.y + (.5 * (q.x + q.y) - q.z) * geo.z);
+    if (at.x < 0. || at.y < 1. || at.x >= res.x || at.y >= res.y || q.z > Z_HI) break;
+    float over = heightAt(at) - q.z;
+    dark = max(dark, smoothstep(.14, .5, over) * step(over, 3.));
+    if (dark > .99) break;
+    far += .2 + .02 * float(i);
+  }
+  return 1. - dark;
+}
 void main() {
   vec2 p = px();
   // the subject's crystals are half the size, so a figure keeps its shape
@@ -65,18 +88,30 @@ void main() {
   vec2 drift = .4 * vec2(cos(ph), sin(ph));
   if (own > .5 && subject(mid) < .5) {
     col = S(p);
-    // how much of this pixel faces along x, along y and up
+    // how much of this pixel faces along x, along y and up, with still water marked as all three
     vec3 w = texture(faces, uvOf(p)).rgb;
+    float wet = min(w.r, min(w.g, w.b));
+    w -= wet;
+    float tot = w.r + w.g + w.b, land = min(tot, 1.);
+    vec3 n = w / max(tot, 1e-3);
     // growth lines along each face, across x on the tops and the y faces and level on the x faces
     float gy = dot(q, vec2(-.5, .866)), gx = dot(q, vec2(.5, .866));
     vec3 lines = vec3(noise(vec2(gx * .8, 3.)) + .7 * noise(vec2(gx * .21, 9.)), noise(vec2(gy * .8, 5.)) + .7 * noise(vec2(gy * .21, 1.)), noise(vec2(gy * .6, 7.)) + .7 * noise(vec2(gy * .17, 4.))) - .85;
     // each way a face can lie mirrors its own part of the sky, which drifts
     vec3 env = vec3(fbm(q / 230. + vec2(3.1, 0.) + drift), fbm(q / 230. + vec2(0., 8.7) - drift.yx), fbm(q / 300. + vec2(5.3, 1.3) + drift.yx)) - .5;
     col *= 1. + dot(w, lines) * .12 + dot(w, env) * .7;
-    turn = dot(w, sin(3. * ph + vec3(0., 2.1, 4.2) + (q.x * .7 + q.y) / 420.)) + (1. - max(w.r, max(w.g, w.b))) * turn;
+    turn = dot(w, sin(3. * ph + vec3(0., 2.1, 4.2) + (q.x * .7 + q.y) / 420.)) + (1. - land) * turn;
+    // the sun or the moon lights each face by how squarely it meets it, where nothing stands in its way
+    float facing = max(dot(n, sun), 0.), reach = facing > 0. && land > .3 && shadows > 0. ? mix(1., lightAt(p, n), shadows) : 1.;
+    vec3 light = amb + sunc * facing * reach;
+    // a face that meets the light squarely gleams
+    col = col * mix(vec3(1.), light, land) + sunc * pow(facing, 4.) * reach * land * (.16 + .5 * max(dot(w, env), 0.));
+    // still water mirrors the sky, and far crystals fade into its haze
+    col = mix(col, mix(skyA, skyB, smoothstep(.15, .95, luma(S(p)))), wet);
+    col = mix(col, hazec, texelFetch(geom, ivec2(p.x, res.y - p.y), 0).g);
     // light off the brightest metal spills round it
     vec3 near = blur(p, 7. * k);
-    col += .55 * pow(max(near - .6, 0.), vec3(1.5));
+    col += .55 * pow(max(near - .6, 0.), vec3(1.5)) * luma(amb + .5 * sunc);
   } else {
     vec3 a = S(mid);
     vec2 f = (p - c0) / sz - .5;
@@ -100,6 +135,8 @@ void main() {
     col += .28 * smoothstep(.6 * k, 1.4 * k, tl) * (1. - smoothstep(1.6 * k, 2.8 * k, tl));
     // the subject's outline catches the light
     col += .45 * subjectEdge(p, 2. * k);
+    // in the style's own world it stands in that world's light
+    if (own > .5) col *= amb + .6 * sunc;
   }
   // the oxide's colours drift as the light moves over it, and now and then a band of light crosses the metal
   col = hue(col, shimmer * .22 * turn);
@@ -112,15 +149,41 @@ void main() {
   o = vec4(col * vignette(p, .55), 1.);
 }`;
 
+  const smooth = (a, b, v) => { const u = clamp((v - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+  // the sky's colours at its top, its middle and low down, by night, by day and with the sun at the horizon
+  const BIS_SKY = { night: [[8, 9, 32], [31, 26, 82], [91, 47, 128]], day: [[34, 92, 208], [92, 166, 236], [200, 232, 244]], dusk: [[50, 44, 120], [204, 88, 142], [255, 174, 98]] };
+  // The light at an hour of the day, from 0 to 24. The sun is up from 6 to 18 and crosses the sky from left to right,
+  // and the moon crosses it the same way through the night. Gives the sky's three colours, how far it is night, where
+  // the sun or the moon stands (across the frame from 0 to 1, and down it in px at 1080p) and its colour, the way to
+  // it in the lattice, and the colours of its light and of the light from the sky.
+  function bisDay(hour) {
+    const h = ((hour % 24) + 24) % 24, up = Math.sin((h - 6) / 12 * Math.PI), sunny = up > 0;
+    const day = smooth(-0.08, 0.5, up), dusk = Math.exp(-((up / 0.4) ** 2)), night = 1 - smooth(-0.2, 0.12, up);
+    const th = sunny ? (h - 6) / 12 : ((h + 6) % 24) / 12, hi = Math.sin(th * Math.PI), side = -Math.cos(th * Math.PI);
+    // the light comes from the side of the frame its source is on, and a little from the front, so the faces we see
+    // are lit in turn
+    const tilt = 0.15 + hi, level = Math.cos(tilt) / Math.hypot(side, 0.45) * Math.SQRT1_2;
+    const orb = sunny ? mix3([255, 120, 56], [255, 246, 224], smooth(0.05, 0.55, hi)) : [150, 176, 255], power = smooth(0, 0.2, hi) * (sunny ? 0.72 : 0.34);
+    return {
+      sky: [0, 1, 2].map(i => mix3(mix3(BIS_SKY.night[i], BIS_SKY.day[i], day), BIS_SKY.dusk[i], dusk * 0.85)),
+      night, sunny, at: [0.03 + 0.94 * th, 370 - 295 * hi], orb,
+      dir: [(side + 0.45) * level, (0.45 - side) * level, Math.sin(tilt)],
+      sunc: orb.map(v => v / 255 * power),
+      amb: mix3(mix3([0.2, 0.2, 0.36], [0.5, 0.54, 0.62], day), [0.54, 0.42, 0.5], dusk * 0.7),
+    };
+  }
+
   // Boxes on one lattice, seen from above their +x +y +z corner as a cluster of crystals is, so each shows its top,
   // its y face on the left and its x face on the right. A face can be sunk in square steps, as a hopper crystal's
   // are, and the steps take the oxide's colours in turn. unit is the lattice's spacing in px, and (ox, oy) is where
-  // its origin falls.
+  // its origin falls. With bake, the boxes carry their own light, the top lit most and the x face least, for a
+  // picture the post will not light.
   const ISO_A = Math.cos(Math.PI / 6), ISO_B = 0.5, AX = [[1, 2], [0, 2], [0, 1]], LIT = [0.5, 0.76, 1], TURN = [0.09, 0.04, 0];
   const FLOORS = { glow: [255, 236, 168], dark: [24, 15, 46], silver: [206, 214, 230] };
-  function lattice(ctx, unit, ox, oy) {
+  function lattice(ctx, unit, ox, oy, bake) {
     const { S, W, H } = ctx, boxes = [];
-    const P = (x, y, z) => [ox + (x - y) * ISO_A * unit, oy + ((x + y) * ISO_B - z) * unit];
+    // a point on screen, with its height
+    const P = (x, y, z) => [ox + (x - y) * ISO_A * unit, oy + ((x + y) * ISO_B - z) * unit, z];
     // a point on the face whose normal is axis n, at c along it
     const V = (n, c, a, b) => (n === 0 ? P(c, a, b) : n === 1 ? P(a, c, b) : P(a, b, c));
     // the openings of one pit, each inside the last, starting with its own region when it has one, as a window does
@@ -156,20 +219,25 @@ void main() {
       boxes.push(b);
       return b;
     }
-    // a face's colour, shift along the ramp from its own: the top lit most and the x face least, each seeing the
-    // film at its own angle
+    // a face's colour, shift along the ramp from its own, each face seeing the film at its own angle
     function shade(o, n, level, shift = 0) {
-      let c = mix3(iri(o.u + TURN[n] + level * o.du + shift), BIS_SILVER, o.metal);
-      c = mix3(c.map(v => v * LIT[n] * 0.93 ** level), [255, 240, 190], o.glow);
-      return mix3(c, BIS_HAZE, o.far);
+      const c = mix3(iri(o.u + TURN[n] + level * o.du + shift), BIS_SILVER, o.metal);
+      return mix3(c.map(v => v * (bake ? LIT[n] : 1) * 0.93 ** level), [255, 240, 190], o.glow);
     }
-    const poly = (pts, closed = true) => ctx.path(pts, closed);
+    function poly(pts, closed = true) {
+      const p = new ctx.env.Path2D();
+      pts.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y)));
+      if (closed) p.closePath();
+      return p;
+    }
     const FACE = ['#ff0000', '#00ff00', '#0000ff'];
+    // a height, and how deep in the haze a box stands, as a colour for the post to read
+    const coded = (z, o) => `rgb(${Math.round(255 * clamp((z - BIS_Z[0]) / (BIS_Z[1] - BIS_Z[0]), 0, 1))},${Math.round(255 * o.far)},0)`;
     // Fills four points as a face on axis n, level steps down a pit. The film's colour drifts along it, light at the
-    // first point and dark at the third, as polished metal's does. flat is a colour of its own, for a floor. fg
-    // takes which way the face lies, for the post.
-    function quad(g, fg, pts, o, n, level, flat) {
-      const p = poly(pts), c = flat || shade(o, n, level), gr = g.createLinearGradient(pts[0][0], pts[0][1], pts[2][0], pts[2][1]);
+    // first point and dark at the third, as polished metal's does. flat is a colour of its own, for a floor. For the
+    // post, fg takes which way the face lies, with still water as white, and zg its height.
+    function quad(G, pts, o, n, level, flat) {
+      const [g, fg, , , zg] = G, p = poly(pts), c = flat || shade(o, n, level), gr = g.createLinearGradient(pts[0][0], pts[0][1], pts[2][0], pts[2][1]);
       const a = flat || shade(o, n, level, -o.drift), b = flat || shade(o, n, level, o.drift), sheen = flat ? 0.12 : 0.24;
       gr.addColorStop(0, Restyle.css(a.map(v => v + (255 - v) * sheen)));
       // a silver floor mirrors the sky, bright along its far edge and dark overhead
@@ -177,7 +245,16 @@ void main() {
       else { gr.addColorStop(0.5, Restyle.css(c)); gr.addColorStop(1, Restyle.css(b.map(v => v * (1 - sheen)))); }
       g.fillStyle = gr; g.fill(p);
       g.strokeStyle = Restyle.css(c); g.lineWidth = 0.8 * S; g.lineJoin = 'round'; g.stroke(p);
-      fg.fillStyle = fg.strokeStyle = flat || o.glow > 0.5 ? '#000' : FACE[n]; fg.lineWidth = 0.8 * S; fg.fill(p); fg.stroke(p);
+      fg.fillStyle = fg.strokeStyle = flat === FLOORS.silver ? '#fff' : flat || o.glow > 0.5 ? '#000' : FACE[n]; fg.lineWidth = 0.8 * S; fg.fill(p); fg.stroke(p);
+      // a wall's height runs down it, along lines that lie level on the wall
+      const zs = pts.map(q => q[2]), hi = Math.max(...zs), lo = Math.max(Math.min(...zs), BIS_Z[0]);
+      if (hi - lo < 1e-6) zg.fillStyle = coded(hi, o);
+      else {
+        const q = pts[zs.indexOf(hi)], d = ISO_A * (hi - lo) * unit, fall = zg.createLinearGradient(q[0], q[1], q[0] + (n ? -ISO_B : ISO_B) * d, q[1] + ISO_A * d);
+        fall.addColorStop(0, coded(hi, o)); fall.addColorStop(1, coded(lo, o));
+        zg.fillStyle = fall;
+      }
+      zg.strokeStyle = zg.fillStyle; zg.lineWidth = 0.8 * S; zg.fill(p); zg.stroke(p);
     }
     function line(g, pts, col, w = 1) { g.strokeStyle = col; g.lineWidth = w * S; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(poly(pts, false)); }
     // Ring i of a pit in the face at c on axis n. It draws the two walls that face the eye, the floor, and the
@@ -185,31 +262,31 @@ void main() {
     function sink(G, o, n, c, pit, i) {
       const r = pit.rings[i];
       if (!r) return;
-      const [g, fg, lg] = G, [a0, a1, b0, b1] = r, c1 = c - pit.drop, [na, nb] = AX[n], last = i === pit.rings.length - 1;
+      const [g, fg, lg, , zg] = G, [a0, a1, b0, b1] = r, c1 = c - pit.drop, [na, nb] = AX[n], last = i === pit.rings.length - 1;
       const open = [V(n, c, a0, b0), V(n, c, a1, b0), V(n, c, a1, b1), V(n, c, a0, b1)], corner = V(n, c1, a0, b0);
       const floor = [corner, V(n, c1, a1, b0), V(n, c1, a1, b1), V(n, c1, a0, b1)], mouth = poly(open);
       const light = `rgba(255,255,255,${0.55 * (1 - o.far)})`, dark = `rgba(10,6,30,${0.5 * (1 - 0.6 * o.far)})`;
-      for (const m of [g, fg]) { m.save(); m.clip(mouth); }
-      quad(g, fg, [open[0], open[3], floor[3], corner], o, na, i + 1);
-      quad(g, fg, [open[0], open[1], floor[1], corner], o, nb, i + 1);
-      quad(g, fg, n === 2 ? floor : [floor[3], floor[2], floor[1], floor[0]], o, n, i + 1, last && pit.floor ? FLOORS[pit.floor] : null);
+      for (const m of [g, fg, zg]) { m.save(); m.clip(mouth); }
+      quad(G, [open[0], open[3], floor[3], corner], o, na, i + 1);
+      quad(G, [open[0], open[1], floor[1], corner], o, nb, i + 1);
+      quad(G, n === 2 ? floor : [floor[3], floor[2], floor[1], floor[0]], o, n, i + 1, last && pit.floor ? FLOORS[pit.floor] : null);
       if (last && pit.floor === 'glow') { lg.save(); lg.clip(mouth); lg.fillStyle = '#fff'; lg.fill(poly(floor)); lg.restore(); }
       line(g, [floor[3], corner, floor[1]], dark, 0.9);
       line(g, [open[0], corner], dark, 0.9);
       sink(G, o, n, c1, pit, i + 1);
       line(g, [open[1], open[2], open[3]], dark, 1.6);
-      for (const m of [g, fg]) m.restore();
+      for (const m of [g, fg, zg]) m.restore();
       line(g, [open[3], open[0], open[1]], light, 1);
     }
     function one(G, b) {
-      const [g, fg, lg, hg] = G, { x0, y0, z0, x1, y1, z1, o } = b;
+      const [g, , lg, hg] = G, { x0, y0, z0, x1, y1, z1, o } = b;
       const hull = poly([P(x0, y0, z1), P(x1, y0, z1), P(x1, y0, z0), P(x1, y1, z0), P(x0, y1, z0), P(x0, y1, z1)]);
       // it hides the lights behind it
       for (const m of [lg, hg]) { m.globalCompositeOperation = 'destination-out'; m.fillStyle = '#000'; m.fill(hull); m.globalCompositeOperation = 'source-over'; }
       const faces = [[0, x1, [y0, y1, z0, z1]], [1, y1, [x0, x1, z0, z1]], [2, z1, [x0, x1, y0, y1]]];
       for (const [n, c, [a0, a1, b0, b1]] of faces) {
         // a side is lightest along its top, and a top at its far corner
-        quad(g, fg, n === 2 ? [V(n, c, a0, b0), V(n, c, a1, b0), V(n, c, a1, b1), V(n, c, a0, b1)] : [V(n, c, a0, b1), V(n, c, a1, b1), V(n, c, a1, b0), V(n, c, a0, b0)], o, n, 0);
+        quad(G, n === 2 ? [V(n, c, a0, b0), V(n, c, a1, b0), V(n, c, a1, b1), V(n, c, a0, b1)] : [V(n, c, a0, b1), V(n, c, a1, b1), V(n, c, a1, b0), V(n, c, a0, b0)], o, n, 0);
         for (const pit of b.pits[n]) sink(G, o, n, c, pit, 0);
       }
       line(g, [P(x0, y1, z1), P(x0, y0, z1), P(x1, y0, z1)], `rgba(10,6,30,${0.35 * (1 - o.far)})`, 0.8);
@@ -219,8 +296,8 @@ void main() {
       if (o.glow) { lg.fillStyle = `rgba(255,255,255,${o.glow})`; lg.fill(hull); }
       if (o.heat) { hg.fillStyle = `rgba(255,255,255,${o.heat})`; hg.fill(hull); }
     }
-    // Draws every box, far ones first, into the scene g, with the way each face lies into fg, its lights into lg and
-    // its heat into hg. One box is behind another when it ends, on some axis, before the other starts. Two boxes that
+    // Draws every box, far ones first, into the scene g, with the way each face lies into fg, its lights into lg, its
+    // heat into hg and its heights into zg. One box is behind another when it ends, on some axis, before the other starts. Two boxes that
     // overlap on screen can't each be behind the other, so the order follows those pairs.
     function draw(...G) {
       const e = 1e-6, list = boxes.filter(b => {
@@ -255,37 +332,27 @@ void main() {
 
   // The village is a hill of terraces climbing away from the eye. Each lot is a crystal with its top sunk in steps,
   // and on the lots stand houses, a tower, a square with a well, fields, ponds and trees. Far crystals are its
-  // mountains, and a hopper is its sun. Returns the scene, which way its faces lie, its lights and heat as masks,
-  // and where its square, doors and chimneys are.
+  // mountains. Returns the land with no sky behind it, which way its faces lie, its heights, its lights as a mask, its
+  // windows as they are by day, its stars, a sun and a moon, and where its square, doors and chimneys are.
   function bisScene(o, ctx) {
     const { W, H, S } = ctx, rnd = ctx.rng(o.seed || 1), R = (a, b) => a + (b - a) * rnd(), pick = l => l[Math.floor(rnd() * l.length)];
-    const scene = ctx.layer(), faces = ctx.layer(), lights = ctx.layer(), heat = ctx.layer(), g = scene.g;
+    const land = ctx.layer(), faces = ctx.layer(), lights = ctx.layer(), geom = ctx.layer(), stars = ctx.layer(), panes = ctx.layer(), spare = ctx.layer(), g = land.g;
     const UNIT = 24, OY = 770, L = lattice(ctx, UNIT * S, W / 2, OY * S);
     const B = (x0, y0, z0, x1, y1, z1, opt = {}) => L.box(x0, y0, z0, x1, y1, z1, opt, rnd);
     // the height that puts a point at depth d at y on a 1080p screen
     const zAt = (d, y) => (OY + UNIT * ISO_B * d - y) / UNIT;
 
-    // the sky, and square stars
-    const sky = g.createLinearGradient(0, 0, 0, 0.62 * H);
-    sky.addColorStop(0, '#080920'); sky.addColorStop(0.5, '#1f1a52'); sky.addColorStop(1, '#5b2f80');
-    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    // square stars
     for (let i = 0; i < 150; i++) {
       const x = R(0, W), y = R(0, 0.5 * H), r = R(0.8, 2.6) * S, c = iri(rnd());
-      g.fillStyle = Restyle.css(mix3(c, [255, 255, 255], 0.6), R(0.35, 0.95));
-      g.fill(ctx.path([[x - 1.7 * r, y], [x, y - r], [x + 1.7 * r, y], [x, y + r]]));
-    }
-
-    // the sun, a hopper lying flat
-    const at = (px, py, d) => { const s = (px - 960) / (ISO_A * UNIT); return [(s + d) / 2, (d - s) / 2, zAt(d, py)]; };
-    {
-      const [x, y, z] = at(1430, 140, -78);
-      B(x - 3.6, y - 3.6, z - 0.7, x + 3.6, y + 3.6, z, { u: 0.02, du: 0.035, glow: 0.45, heat: 1, top: [{ n: 6, inset: [0.3, 0.55], drop: 0.14 }], x: null, y: null });
+      stars.g.fillStyle = Restyle.css(mix3(c, [255, 255, 255], 0.6), R(0.35, 0.95));
+      stars.g.fill(ctx.path([[x - 1.7 * r, y], [x, y - r], [x + 1.7 * r, y], [x, y + r]]));
     }
 
     // far crystals for mountains, each with smaller ones grown against it
     for (let i = 0; i < 12; i++) {
       const d = R(-62, -40), s = -60 + i * 11 + R(-3, 3), x = (s + d) / 2, y = (d - s) / 2, w = R(3.5, 6.5), dp = R(3.5, 6.5);
-      const z = zAt(d, R(260, 410)), opt = { u: R(0.4, 0.62), du: 0.05, metal: 0.12, far: clamp(0.42 + (-d - 40) / 50, 0.4, 0.8) };
+      const z = zAt(d, R(260, 410)), opt = { u: R(0.4, 0.62), du: 0.05, metal: 0.12, far: clamp(0.3 + (-d - 40) / 70, 0.3, 0.6) };
       B(x - w, y - dp, -70, x + w, y + dp, z, opt);
       const w2 = w * R(0.4, 0.7), w3 = dp * R(0.4, 0.7);
       B(x + w, y - dp * R(0.2, 0.9), -70, x + w + w2, y + dp * R(0.1, 0.8), z - R(1.5, 5), { ...opt, u: opt.u + 0.05 });
@@ -303,12 +370,12 @@ void main() {
     })(-40, -40, 40, 40);
     const k1 = R(0, TAU), k2 = R(0, TAU), k3 = R(0, TAU);
     const hill = (s, d) => -0.2 * d + 1.4 * Math.sin(s * 0.08 + k1) * Math.cos(d * 0.1 + k2) + 0.8 * Math.sin(s * 0.19 + k3);
-    const land = lots.filter(l => Math.abs(l.s) < 56 && l.d > -27 && l.d < 30);
-    const nearest = (s, d, ok) => land.filter(ok).reduce((a, l) => (Math.hypot(l.s - s, l.d - d) < Math.hypot(a.s - s, a.d - d) ? l : a));
+    const ground = lots.filter(l => Math.abs(l.s) < 56 && l.d > -27 && l.d < 30);
+    const nearest = (s, d, ok) => ground.filter(ok).reduce((a, l) => (Math.hypot(l.s - s, l.d - d) < Math.hypot(a.s - s, a.d - d) ? l : a));
     const roomy = l => Math.min(l.w, l.dp) >= 6;
     nearest(4, -18, roomy).kind = 'tower';
     nearest(-3, 3, l => roomy(l) && !l.kind).kind = 'square';
-    for (const l of land) {
+    for (const l of ground) {
       const small = Math.min(l.w, l.dp) < 4.6, r = rnd();
       l.kind = l.kind || (small ? (r < 0.5 ? 'grove' : r < 0.85 ? 'field' : 'pond') : r < 0.7 ? 'house' : r < 0.85 ? 'field' : r < 0.92 ? 'pond' : 'grove');
       l.z = Math.round(hill(l.s, l.d) / 0.75) * 0.75;
@@ -319,7 +386,7 @@ void main() {
       l.floor = l.box.zt;
       l.busy = [];
     }
-    const lotAt = (x, y) => land.find(l => x > l.x0 && x < l.x1 && y > l.y0 && y < l.y1);
+    const lotAt = (x, y) => ground.find(l => x > l.x0 && x < l.x1 && y > l.y0 && y < l.y1);
     const free = (l, x0, y0, x1, y1) => { const [a0, a1, b0, b1] = l.box.inner; return x0 >= a0 && x1 <= a1 && y0 >= b0 && y1 <= b1 && !l.busy.some(q => x0 < q[2] && x1 > q[0] && y0 < q[3] && y1 > q[1]); };
     // a place on the lot's floor for something r across, away from what is already there
     function spot(l, r) {
@@ -332,7 +399,7 @@ void main() {
     }
 
     // stairs up to the lot behind, across the far edge on each axis
-    for (const l of land) {
+    for (const l of ground) {
       if (l.kind === 'field' || l.kind === 'pond') continue;
       for (const ax of [0, 1]) {
         const q = (ax ? l.x1 : l.y1) - 2, up = ax ? lotAt(q + 0.6, l.y0 - 0.3) : lotAt(l.x0 - 0.3, q + 0.6), rise = up ? up.z - l.floor : 0;
@@ -379,12 +446,12 @@ void main() {
         }
         // a chimney up the back wall
         const cy = y0 + dp * R(0.25, 0.6), ct = top + R(0.3, 0.7);
-        chimneys.push(L.P(x0 - 0.48, cy + 0.3, ct));
+        chimneys.push(L.P(x0 - 0.48, cy + 0.3, ct).slice(0, 2));
         B(x0 - 0.78, cy, z, x0 - 0.18, cy + 0.6, ct, { u: 0.45, metal: 0.55, x: null, y: null, top: [{ n: 1, inset: [0.12, 0.14], drop: 0.3, floor: 'dark' }] });
       }
       // a step at the door, and a lamp beside it
-      if (ox.door !== null) { const c = y0 + ox.door; B(x1, c - 0.5, z, x1 + 0.35, c + 0.5, z + 0.12, { u: 0.4, metal: 0.5, plain: true }); doors.push(L.P(x1 + 0.6, c, z)); lamp(x1 + 0.45, c + 0.95, z); }
-      else { const c = x0 + oy.door; B(c - 0.5, y1, z, c + 0.5, y1 + 0.35, z + 0.12, { u: 0.4, metal: 0.5, plain: true }); doors.push(L.P(c, y1 + 0.6, z)); lamp(c + 0.95, y1 + 0.45, z); }
+      if (ox.door !== null) { const c = y0 + ox.door; B(x1, c - 0.5, z, x1 + 0.35, c + 0.5, z + 0.12, { u: 0.4, metal: 0.5, plain: true }); doors.push(L.P(x1 + 0.6, c, z).slice(0, 2)); lamp(x1 + 0.45, c + 0.95, z); }
+      else { const c = x0 + oy.door; B(c - 0.5, y1, z, c + 0.5, y1 + 0.35, z + 0.12, { u: 0.4, metal: 0.5, plain: true }); doors.push(L.P(c, y1 + 0.6, z).slice(0, 2)); lamp(c + 0.95, y1 + 0.45, z); }
     }
     // a broad tree, with a crown of one crystal and smaller ones grown on its top and sides
     function oak(x, y, z, c) {
@@ -421,7 +488,7 @@ void main() {
     }
 
     let square = [W / 2, H / 2];
-    for (const l of land) {
+    for (const l of ground) {
       const [a0, a1, b0, b1] = l.box.inner, z = l.floor, cx = (a0 + a1) / 2, cy = (b0 + b1) / 2;
       if (l.kind === 'tower') {
         // the tower has three storeys, each smaller, under a stepped cap with a beacon
@@ -446,7 +513,7 @@ void main() {
         for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) lamp(dx < 0 ? a0 + 0.4 : a1 - 0.4, dy < 0 ? b0 + 0.4 : b1 - 0.4, z);
         B(cx - 0.7, b1 - 1.1, z, cx + 0.7, b1 - 0.7, z + 0.32, { u: 0.4, metal: 0.4, plain: true });
         B(a1 - 1.1, cy - 0.7, z, a1 - 0.7, cy + 0.7, z + 0.32, { u: 0.4, metal: 0.4, plain: true });
-        square = L.P(cx + 1.8, cy + 1.8, z);
+        square = L.P(cx + 1.8, cy + 1.8, z).slice(0, 2);
         stones(l, 2);
       } else if (l.kind === 'house') {
         // toward the lot's far corner, clear of the stairs, with a yard in front
@@ -456,9 +523,23 @@ void main() {
       } else if (l.kind === 'grove') { trees(l, 2 + Math.floor(l.w * l.dp / 12)); stones(l, 5); }
     }
 
-    faces.g.fillStyle = '#000'; faces.g.fillRect(0, 0, W, H);
-    L.draw(g, faces.g, lights.g, heat.g);
-    return { scene: scene.c, faces: faces.c, lights: lights.c, heat: heat.c, square, doors, chimneys, unit: UNIT * S };
+    for (const m of [faces.g, geom.g]) { m.fillStyle = '#000'; m.fillRect(0, 0, W, H); }
+    L.draw(g, faces.g, lights.g, spare.g, geom.g);
+    // by day the windows and lamps are dark glass
+    panes.g.drawImage(lights.c, 0, 0);
+    panes.g.globalCompositeOperation = 'source-in'; panes.g.fillStyle = '#2b3350'; panes.g.fillRect(0, 0, W, H);
+    // the sun and the moon are hopper crystals lit from within, each kept as a picture with it at the middle
+    const orb = (r, opt) => {
+      const pic = ctx.layer(), K = lattice(ctx, UNIT * S, W / 2, H / 2, true), pit = [{ n: 5, inset: [0.11 * r, 0.17 * r], drop: 0.1 * r }];
+      K.box(-r, -r, -r, r, r, r, { ...opt, x: pit, y: pit, top: pit }, rnd);
+      K.draw(pic.g, spare.g, spare.g, spare.g, spare.g);
+      return pic.c;
+    };
+    return {
+      land: land.c, faces: faces.c, lights: lights.c, geom: geom.c, stars: stars.c, panes: panes.c,
+      sun: orb(1.5, { u: 0, du: 0.035, glow: 0.4 }), moon: orb(1, { u: 0.55, du: 0.02, metal: 0.8, glow: 0.3 }),
+      geo: [W / 2, OY * S, UNIT * S], square, doors, chimneys, unit: UNIT * S,
+    };
   }
   // the village for these options, drawn once and kept, or with none true a blank stand-in for its faces
   const bisScenes = new Map();
@@ -470,14 +551,14 @@ void main() {
     }
     return bisScenes.get(key);
   }
-  // smoke from each chimney, as square rings lying flat that rise, widen and thin
-  function bisSmoke(f, t, kept, ctx, amount) {
+  // smoke from each chimney, as square rings lying flat that rise, widen and thin, in the colour tone ('r,g,b')
+  function bisSmoke(f, t, kept, ctx, amount, tone) {
     const { S } = ctx;
     kept.chimneys.forEach(([x, y], i) => {
       for (let j = 0; j < 5; j++) {
         const age = (t * 0.2 + j / 5 + ctx.hash(i)) % 1, r = (3.5 + 13 * age) * S, cx = x + Math.sin(age * 4 + i) * 9 * S * age, cy = y - (6 + 78 * age) * S, p = new ctx.env.Path2D();
         for (const q of [r, r * 0.62]) { p.moveTo(cx - 1.73 * q, cy); p.lineTo(cx, cy - q); p.lineTo(cx + 1.73 * q, cy); p.lineTo(cx, cy + q); p.closePath(); }
-        f.fillStyle = `rgba(222,214,244,${(amount * 0.55 * Math.min(1, age * 8) * (1 - age) ** 1.5).toFixed(3)})`;
+        f.fillStyle = `rgba(${tone},${(amount * 0.55 * Math.min(1, age * 8) * (1 - age) ** 1.5).toFixed(3)})`;
         f.fill(p, 'evenodd');
       }
     });
@@ -486,19 +567,49 @@ void main() {
     name: 'bismuth', title: 'Bismuth crystal', family: 'mineral',
     // cell is the side of the smallest crystal, in px at 1080p. shimmer is how far the oxide's colours drift with
     // time, sweep how bright the band of light that crosses the metal is, and smoke how thick the smoke from the
-    // village's chimneys is. Each can be 0. All of its motion comes round again every 30 seconds.
-    defaults: { cell: 10, shimmer: 1, sweep: 1, smoke: 1 },
+    // village's chimneys is. Each can be 0. All of that motion comes round again every 30 seconds. hour is the time
+    // of day in the village, from 0 to 24, which a film can change from frame to frame, and shadows is how dark the
+    // shadows its sun and moon throw are.
+    defaults: { cell: 10, shimmer: 1, sweep: 1, smoke: 1, hour: 9, shadows: 0.85 },
     palette: BIS_PAL,
     post: BISMUTH,
-    uniforms: (o, t, ctx) => ({ cell: o.cell, shimmer: o.shimmer, sweep: o.sweep, faces: o.own ? bisKept(o, ctx).faces : bisKept(o, ctx, true) }),
+    uniforms(o, t, ctx) {
+      const kept = o.own ? bisKept(o, ctx) : null, blank = bisKept(o, ctx, true), day = bisDay(o.hour), unit = c => c.map(v => v / 255);
+      return {
+        cell: o.cell, shimmer: o.shimmer, sweep: o.sweep, shadows: o.shadows,
+        faces: kept ? kept.faces : blank, geom: kept ? kept.geom : blank, geo: kept ? kept.geo : [0, 0, 1],
+        sun: day.dir, sunc: day.sunc, amb: day.amb, skyA: unit(day.sky[0]), skyB: unit(day.sky[2]), hazec: unit(mix3(day.sky[1], day.sky[2], 0.4)),
+      };
+    },
     paint: { line: 0 },
-    // The style's own world, a hill village of crystals from bisScene, drawn once for each seed and kept. Given the
-    // masks, its lamps and lit windows give light and its sun is warm. Smoke rises from its chimneys.
+    // The style's own world, a hill village of crystals from bisScene, drawn once for each seed and kept. The sky
+    // behind it is the hour's, with stars by night and the sun or the moon where the hour puts it, and its windows
+    // and lamps are lit by night. Smoke rises from its chimneys. Given the masks, its lit windows, lamps and sun give
+    // light and its sun is warm. Call it before drawing anything else into the masks.
     backdrop(f, t, o, ctx, m) {
-      const kept = bisKept(o, ctx);
-      f.drawImage(kept.scene, 0, 0);
-      if (o.smoke) bisSmoke(f, t, kept, ctx, o.smoke);
-      if (m) { m.light.drawImage(kept.lights, 0, 0); m.heat.drawImage(kept.heat, 0, 0); }
+      const kept = bisKept(o, ctx), day = bisDay(o.hour), { W, H, S } = ctx, sky = f.createLinearGradient(0, 0, 0, 0.62 * H);
+      day.sky.forEach((c, i) => sky.addColorStop(i / 2, Restyle.css(c)));
+      f.fillStyle = sky; f.fillRect(0, 0, W, H);
+      f.save();
+      f.globalAlpha = day.night; f.drawImage(kept.stars, 0, 0);
+      // the sun or the moon in its glow, behind the land
+      const x = day.at[0] * W, y = day.at[1] * S, orb = day.sunny ? kept.sun : kept.moon, glow = f.createRadialGradient(x, y, 0, x, y, 330 * S);
+      glow.addColorStop(0, Restyle.css(day.orb, day.sunny ? 0.6 : 0.3)); glow.addColorStop(1, Restyle.css(day.orb, 0));
+      f.globalAlpha = 1; f.globalCompositeOperation = 'lighter'; f.fillStyle = glow; f.fillRect(0, 0, W, H);
+      f.globalCompositeOperation = 'source-over';
+      f.drawImage(orb, x - W / 2, y - H / 2);
+      f.drawImage(kept.land, 0, 0);
+      f.globalAlpha = 1 - day.night; f.drawImage(kept.panes, 0, 0);
+      f.restore();
+      if (o.smoke) bisSmoke(f, t, kept, ctx, o.smoke, mix3([222, 214, 244], [96, 92, 140], day.night).map(Math.round).join(','));
+      if (!m) return;
+      for (const k of day.sunny ? [m.light, m.heat] : []) {
+        k.save();
+        k.globalAlpha = 0.5; k.drawImage(orb, x - W / 2, y - H / 2);
+        k.globalAlpha = 1; k.globalCompositeOperation = 'destination-out'; k.drawImage(kept.land, 0, 0);
+        k.restore();
+      }
+      m.light.save(); m.light.globalAlpha = day.night; m.light.drawImage(kept.lights, 0, 0); m.light.restore();
     },
     // Where things are in the village, in px. square is a clear spot beside the well, doors the ground in front of
     // each house's door, and unit the lattice's spacing.

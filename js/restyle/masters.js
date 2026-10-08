@@ -2477,15 +2477,15 @@ void main() {
   // when they drift, clear, a mask of the cactus for the post to leave unbroken, and the trail as points in px from
   // the foot of the frame to the horizon. Drawn in 1080p units. With rim it is the desert's cliff instead.
   function pasDesert(o, ctx) {
-    const key = ['desert', ctx.W, ctx.H, o.seed, o.focus, o.mirror, !!o.drift, !!o.rim, o.view].join('|');
+    const key = ['desert', ctx.W, ctx.H, o.seed, o.focus, o.mirror, !!o.drift, !!o.rim, o.view, !!o.front, o.outcrop].join('|');
     if (desKept.has(key)) return desKept.get(key);
     if (desKept.size > 5) desKept.clear();
     if (o.rim) { const kept = desCliff(o, ctx); desKept.set(key, kept); return kept; }
-    const OUT = ctx.layer(), out = OUT.g, LAND = ctx.layer(), f = LAND.g, MASK = ctx.layer(), m = MASK.g, SKY = o.drift && !o.view ? ctx.layer() : null, U = units(f, ctx), hz = DES_HZ;
+    const OUT = ctx.layer(), out = OUT.g, LAND = ctx.layer(), f = LAND.g, MASK = ctx.layer(), m = MASK.g, SKY = o.drift && !o.view ? ctx.layer() : null, NEAR = o.front || o.outcrop ? ctx.layer() : null, U = units(f, ctx), hz = DES_HZ;
     const rnd = Restyle.rng((o.seed || 1) * 17 + 3), coin = rnd() < 0.5, flip = o.mirror ?? coin, sx = flip ? 1 : -1, pick = list => list[Math.floor(rnd() * list.length)];
     const fx0 = (o.focus ? o.focus[0] : ctx.W * 0.42) / ctx.S, fx = flip ? U - fx0 : fx0, fy = (o.focus ? o.focus[1] : 840 * ctx.S) / ctx.S;
-    for (const g of [out, m, SKY && SKY.g]) if (g) units(g, ctx);
-    for (const g of [out, f, m, SKY && SKY.g]) if (g) { desView(g, o, U); if (flip) { g.translate(U, 0); g.scale(-1, 1); } }
+    for (const g of [out, m, SKY && SKY.g, NEAR && NEAR.g]) if (g) units(g, ctx);
+    for (const g of [out, f, m, SKY && SKY.g, NEAR && NEAR.g]) if (g) { desView(g, o, U); if (flip) { g.translate(U, 0); g.scale(-1, 1); } }
     desSky(out, SKY && SKY.g, U, hz, rnd, sx);
     desRanges(f, U, hz, rnd, sx);
     // ---- mesas and buttes, the furthest first: a long mesa, buttes beside the gap the trail makes for, and a spire
@@ -2565,8 +2565,11 @@ void main() {
     for (let i = 0, n = 4 + Math.floor(rnd() * 2), x = rx; i < n; i++) { const w = 230 - i * 34 + 60 * rnd(); things.push([900 - i * 16 + 24 * rnd(), 'rock', x + w / 2, rnd(), w]); x += w * (0.5 + 0.3 * rnd()); }
     const open = things.filter(t => !(['sage', 'grass'].includes(t[1]) && t[2] > rx - 60 && t[2] < rx + 560 && t[0] > 800 && t[0] < 960));
     things.length = 0; things.push(...open);
+    // what is nearer than the rider can be kept apart, and an outcrop stands there, beside the trail
+    const crop = o.outcrop && { x: flip ? U - o.outcrop[0] : o.outcrop[0], y: fy + 40, w: o.outcrop[1], h: o.outcrop[2] };
+    if (NEAR) things.push([fy + 40, 'near', 0, 0]);
     things.sort((a, b) => a[0] - b[0]);
-    for (const [y, kind, x, r, w] of things) {
+    const lay = (f, [y, kind, x, r, w]) => {
       const q = desPerCm(y), far = ctx.clamp(1 - (y - hz) / 150, 0, 1) * 0.6;
       if (kind === 'sage') { const k = Math.min(q, 1.25); thicket(f, rnd, x, y - 20 * k, (26 + 30 * r) * k, (17 + 14 * r) * k, sx, far * 0.6, DES.sage); }
       else if (kind === 'grass') {
@@ -2583,10 +2586,21 @@ void main() {
       else if (kind === 'pear') pricklyPear(f, m, rnd, x, y, 46 * q, sx);
       else if (kind === 'yucca') yucca(f, ctx, rnd, x, y, 70 * q, sx);
       else if (kind === 'rock') { soft(f, x - sx * w * 0.5, y + 4, w * 0.9, w * 0.14, '70,44,36', 0.6); slab(f, ctx, rnd, x, y, w, w * (0.42 + 0.3 * r), sx, r < 0.6 ? -1 : 1, DES_ROCK); }
+    };
+    // from there on they go on a layer of their own, the outcrop first, to be laid over the figures
+    let on = f;
+    for (const thing of things) {
+      if (thing[1] !== 'near') { lay(on, thing); continue; }
+      on = NEAR.g;
+      if (!crop) continue;
+      soft(f, crop.x - sx * crop.w * 0.8, crop.y + 6, crop.w * 1.2, 16, '70,44,36', 0.5);
+      butte(on, ctx, Restyle.rng((o.seed || 1) * 17 + 131), crop.x, crop.y, crop.w, crop.h, sx, 0);
     }
-    for (const g of [out, f, m, SKY && SKY.g]) if (g) g.restore();
+    for (const g of [out, f, m, SKY && SKY.g, NEAR && NEAR.g]) if (g) g.restore();
     if (!SKY) out.drawImage(LAND.c, 0, 0);
-    const kept = { scene: OUT.c, land: SKY ? LAND.c : null, clouds: SKY && SKY.c, clear: MASK.c, flip, U, path: path.filter(([, y]) => y <= 1080).reverse().map(desPlace(o, ctx, flip, U)) };
+    const at = desPlace(o, ctx, flip, U), ends = crop && [at([crop.x - crop.w / 2, crop.y - crop.h]), at([crop.x + crop.w / 2, crop.y])];
+    const kept = { scene: OUT.c, land: SKY ? LAND.c : null, clouds: SKY && SKY.c, clear: MASK.c, flip, U, path: path.filter(([, y]) => y <= 1080).reverse().map(at),
+      front: NEAR && NEAR.c, outcrop: crop && { left: Math.min(ends[0][0], ends[1][0]), right: Math.max(ends[0][0], ends[1][0]), top: ends[0][1], foot: ends[1][1] } };
     desKept.set(key, kept);
     return kept;
   }
@@ -2615,7 +2629,10 @@ void main() {
     // trail, with focus the place on the trail where the figure rides, and seed, mirror and drift as for the river.
     // With rim true it is the desert's cliff instead: a mesa seen from beside it, its whole face in the frame down
     // to a canyon, with figures on its top all one size. view, as [how much larger, x, y], looks closer at either
-    // scene about a place in it, in px at 1080p, and paints it at that size.
+    // scene about a place in it, in px at 1080p, and paints it at that size. front true leaves all that is nearer than
+    // the rider off the backdrop, and the scene's front(f, m) lays it over what a film has drawn, so a rider passes
+    // behind the brush and rock in the foreground. outcrop, as [x, width, height] in px at 1080p, does the same and
+    // stands a butte there too, beside the trail.
     // The style's own river scene, from pasScene, with the land mirrored in the water. It is painted once for each
     // seed and place, and kept. Given the masks, it marks the river in the light mask, so the post leaves the water
     // clear. wade true ends the sandy spit short of the figure, who stands in the shallows, and mirror true or false
@@ -2681,12 +2698,19 @@ void main() {
     // past(), the flow by which a wave has left the river in the frame, and pace(y), the px a unit of flow covers
     // at a height in the frame. The desert gives path, its trail as points from where it is lost at the horizon to
     // the foot of the frame, or along the cliff's top to its brink, horizon, scale(y), the px to a cm for a thing
-    // standing at a height in the frame, and ledge, the place on the cliff's ledge where a post would stand.
+    // standing at a height in the frame, and ledge, the place on the cliff's ledge where a post would stand. It gives
+    // front(f, m), and with an outcrop the px of its left, right, top and foot as outcrop.
     places(o, ctx) {
       if (o.scene === 'desert') {
         // the view looks closer at the scene, and what stands in it grows with it
         const kept = pasDesert(o, ctx), [z, , vy] = o.view || [1, 0, 540], at = y => (y / ctx.S - 540) / z + vy;
-        return { path: kept.path, ledge: kept.ledge, horizon: (540 + ((o.rim ? CLIFF.hz : DES_HZ) - vy) * z) * ctx.S, scale: y => (o.rim ? CLIFF.size : desPerCm(at(y))) * z * ctx.S };
+        // what is near goes on over the figures, and they are no longer the subject where it hides them
+        const front = (g, masks) => {
+          if (!kept.front) return;
+          g.drawImage(kept.front, 0, 0);
+          if (masks) { const s = masks.subject; s.save(); s.globalCompositeOperation = 'destination-out'; s.drawImage(kept.front, 0, 0); s.restore(); }
+        };
+        return { path: kept.path, ledge: kept.ledge, horizon: (540 + ((o.rim ? CLIFF.hz : DES_HZ) - vy) * z) * ctx.S, scale: y => (o.rim ? CLIFF.size : desPerCm(at(y))) * z * ctx.S, outcrop: kept.outcrop, front };
       }
       const kept = pasKept(o, ctx); return { path: kept.path, water: kept.water, depth: kept.deep, upstream: kept.upstream, flow: kept.flow, past: kept.past, pace: kept.pace };
     },

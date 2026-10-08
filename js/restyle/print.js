@@ -830,7 +830,9 @@ void main() {
     post: WPA_POST,
     paint: { line: 0, shade: 0.35, dark: WPA.pine },
     backdrop: wpaBackdrop,
+    // frame false leaves off the lettered band and the margin, and fills the screen with the picture
     dress(g, t, o, ctx) {
+      if (o.frame === false) return;
       const { W, H, S } = ctx, y0 = 924 * S;
       g.fillStyle = WPA.cream; g.fillRect(0, y0, W, H - y0);
       g.fillStyle = WPA.navy; g.fillRect(0, y0, W, 8 * S);

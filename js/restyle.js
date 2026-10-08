@@ -316,10 +316,10 @@ float vignette(vec2 p, float a) { vec2 v = p / res - .5; return 1. - a * dot(v, 
       const d = get(name);
       return d.places ? d.places(opts(d, set), ctx) : {};
     }
-    // where the finished frame goes, [x, y, w, h] in px
+    // where the finished frame goes, [x, y, w, h] in px: the whole screen when the style is given frame false
     function boxOf(name, set = {}) {
-      const d = get(name);
-      return d.box ? d.box(ctx, opts(d, set)) : [0, 0, W, H];
+      const d = get(name), o = opts(d, set);
+      return d.box && o.frame !== false ? d.box(ctx, o) : [0, 0, W, H];
     }
 
     // draws one frame in a style: scene(f, m) draws the flat frame into f, and the masks into m.subject, m.heat and
@@ -339,11 +339,13 @@ float vignette(vec2 p, float a) { vec2 v = p / res - .5; return 1. - a * dot(v, 
         if (i) { PREV.g.clearRect(0, 0, W, H); PREV.g.drawImage(out, 0, 0); }
         out = GL.draw(pr, { ...u, prev: i ? PREV.c : FRAME.c });
       });
+      // frame false leaves off what a style puts round and over the picture, and fills the screen with it
+      const dressed = o.frame !== false;
       g.save();
-      if (d.under) d.under(g, t, o, ctx);
+      if (dressed && d.under) d.under(g, t, o, ctx);
       const [bx, by, bw, bh] = boxOf(name, set);
       g.drawImage(out, 0, 0, W, H, bx, by, bw, bh);
-      if (d.dress) d.dress(g, t, o, ctx);
+      if (dressed && d.dress) d.dress(g, t, o, ctx);
       g.restore();
     }
 

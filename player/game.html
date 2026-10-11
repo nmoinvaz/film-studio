@@ -139,7 +139,13 @@ function tick() {
 requestAnimationFrame(tick);
 
 // ---------- input: keys by the names the config gives them, and the pointer in the game's own units ----------
-const send = e => { if (e.type === 'press') unlock(); const told = Object.assign({ t: now() }, e); pressed.push(told); if (game && game.input) game.input(told); };
+// A game's input may give back the events to remember in place of the one it was told, such as the keys a
+// finger on a touch pad came to: those are what a game made again at another size is told.
+const send = e => {
+  if (e.type === 'press') unlock();
+  const told = Object.assign({ t: now() }, e), kept = game && game.input ? game.input(told) : null;
+  for (const k of Array.isArray(kept) ? kept : [told]) pressed.push(k);
+};
 const at = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
 const root = document.documentElement;
 function toggleFullscreen() {
@@ -164,8 +170,16 @@ document.addEventListener('keyup', e => {
   send({ type: 'release', key });
 });
 window.addEventListener('blur', () => { for (const code of held) send({ type: 'release', key: KEYS[code] }); held.clear(); });
-cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.focus({ preventScroll: true }); send(Object.assign({ type: 'press', key: 'pointer' }, at(e))); });
-for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, e => send(Object.assign({ type: 'release', key: 'pointer' }, at(e))));
+// each finger has its id, so a game can tell two thumbs apart; with "moves" a finger that is down is followed
+const down = new Set();
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); cv.focus({ preventScroll: true });
+  down.add(e.pointerId);
+  if (GAME.moves) { try { cv.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ } }
+  send(Object.assign({ type: 'press', key: 'pointer', id: e.pointerId }, at(e)));
+});
+for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, e => { down.delete(e.pointerId); send(Object.assign({ type: 'release', key: 'pointer', id: e.pointerId }, at(e))); });
+if (GAME.moves) cv.addEventListener('pointermove', e => { if (down.has(e.pointerId)) send(Object.assign({ type: 'move', key: 'pointer', id: e.pointerId }, at(e))); });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
 // hooks for `pix check`, and for a script to play the game: hold the clock at t, press a key at a time

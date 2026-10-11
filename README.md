@@ -13,6 +13,7 @@ film-studio/
 │   ├── transitions.js   iris, mosaic, dithered flash and dissolve, wipes, shake, cracked glass
 │   ├── particles.js     stateless emitters: trails, bursts, fireworks, dust, sparkles, confetti, smoke, weather
 │   ├── level.js         text tilemaps, follow camera, actor paths and jump arcs, block bumps, carried stacks
+│   ├── play.js          stepped games: a world stepped from what was pressed, and a touch stick and buttons
 │   ├── three-pixel.js   three.js bridge: a pixel pane, shards along the cracks, a pixelate/palette pass
 │   ├── limbs.js         drawn figures: arms solved in 3D, jointed arm outlines, hand points, aiming at mouths
 │   ├── hands.js         drawn figures: slender hands posed relaxed, open, point, fist, hold or pinch
@@ -150,7 +151,8 @@ A game is a film that is also told what is pressed. Give the config a `"game"` e
 "game": { "keys": { "Space": "jump", "ArrowUp": "jump" }, "background": "#e6e1d5" }
 ```
 
-- **`input(e)`** is the one function a game adds to `create`'s result. The page calls it with `{ type: 'press' | 'release', key, t }`. `key` is the name the config gives a key code, or `'pointer'` for a click or a touch, which also has `x` and `y` in the film's own pixels. `t` is the page's clock in seconds, the same clock `draw(ctx, t)` is called with, and it stands still while the tab is hidden.
+- **`input(e)`** is the one function a game adds to `create`'s result. The page calls it with `{ type: 'press' | 'release', key, t }`. `key` is the name the config gives a key code, or `'pointer'` for a click or a touch, which also has `x` and `y` in the film's own pixels and an `id`, so two thumbs can be told apart. `t` is the page's clock in seconds, the same clock `draw(ctx, t)` is called with, and it stands still while the tab is hidden.
+- **Fingers that move:** with `"moves": true` in the `game` entry, a finger that is down is followed, as `{ type: 'move', key: 'pointer', id, x, y, t }`, for a stick under a thumb. `input` may give back the events to remember in place of the one it was told, such as the keys `Play.pad` makes of a finger. Those are what the game is told again when it is made at another size, where the fingers' places would mean something else.
 - **`env.store`** has `get(key)` and `set(key, value)`, kept between visits where the browser allows it, for a best score. It is missing under `pix`, so check for it. **`env.touch`** is true on a touch screen, so the game can say tap where it would name a key.
 - **Sound:** list a game's effects in the config as `"sounds": { "step": "sfx/step.wav" }` and they go into the page. Give the game a **`sounds(from, to)`** that returns `{ t, name, gain, rate, pan }` for each sound that began between two times, and the page plays them, from the first press on. `"ambience": [{ "sound": "rain", "gain": 0.3 }]` in the `game` entry loops under them, and M mutes. Write the effects with `py/synth.py`, as a film's score is written.
 - **An upright screen:** give `art` a `"portrait": { "width": 720, "height": 1280 }` and the page makes the game at that size while the window is taller than it is wide, as on a phone held upright. The game reads `env.width` and `env.height` and lays itself out for either. When the phone is turned, the game is made again at the new size and told everything pressed so far, so a run carries on where it was.
@@ -204,6 +206,12 @@ Particles have no state. Each one lives in a numbered spawn slot, and its positi
 - **`camera(x, screenW, worldW)`** keeps the hero in frame.
 - **Actors are timelines, not physics:** `path([{ t, x }])` gives horizontal runs. `jumps([{ t0, t1, h, peak }])` gives arcs, where `peak` makes a head-bonk that rises until then. `pose()` picks stand, run or jump frames.
 - **Helpers:** `bump` bounces a block, `stackSlot` places items carried in a swaying stack, and `fly` moves an item in an arc to a moving target.
+
+### play.js: games whose world is stepped
+A game that is steered, with a figure that runs and climbs where it is told, has a state that moves on step by step. Here it is stepped at a fixed rate from a log of what was pressed, so it is still a pure function of the presses and the time: `pix sheet` draws any moment of a recorded game, a turned phone can be told everything again, and the same presses always play the same game. The worked example is Short Fuse (`~/Source/pixel-games/short-fuse`).
+- **`Play.world({ hz, init, step, keep })`** makes the world. `init()` gives the first state, which must be plain data, since it is copied to keep. `step(state, held, hit, n)` moves it on by one step of `1 / hz` seconds, in place: `held` is the keys down during the step and `hit` those that went down in it.
+- **`input(e)`** takes the page's `{ type: 'press' | 'release', key, t }`, and **`at(t)`** gives the state after every step up to `t`. A state is kept every `keep` steps (a second's worth), so going back in time, or a press told after its step was taken, costs at most that many steps again.
+- **`Play.pad({ stick: { x, y, w, h, dead, reach }, buttons: [{ key, x, y, w, h }] })`** turns fingers into keys. A finger that comes down in the stick's place is the stick from where it came down: pushed more than `dead` px it holds `left` or `right`, `up` or `down`, or two on a diagonal, and the stick's middle follows a finger pushed past `reach`. A finger in a button's place holds its key. **`input(e)`** takes the page's pointer events and gives the key events they make, for the world and for the page to remember. `sticks` and `pressed` say where the thumbs are, for drawing them.
 
 ### three-pixel.js (three.js r128 or later)
 - **`pixelTexture`** and **`pane`** show a pixel canvas on a plane that exactly fills the camera.

@@ -8,6 +8,7 @@
 //   400 + k   catching a ledge and climbing up, as a filmstrip: a ledge overhead, from a hang (k 0), the far
 //             side of a gap too wide to clear (1), a ledge chest high, which is a scramble (2)
 //   500-506   a foot coming down on a trap, and the fall along the floor
+//   600-606   a leap under a beam that hangs over the floor, which knocks him down onto his back
 // Red and blue ticks mark where the near and far feet are planted. Each board prints Jump.check's numbers.
 const LeapStudy = { create(env) {
   const ch = Charcoal.create(env, { ink: [30, 30, 36], paper: [238, 233, 222], tooth: 0.25 });
@@ -144,6 +145,17 @@ const LeapStudy = { create(env) {
     for (let x = 1000; x < 1140; x += 8) { const q = scr(X0, Y0, s, [x, 0, 0]); tick(c, q[0], q[1] - 3, '#d02020', 2); }
     for (let i = 0; i < 6; i++) figure(g, HE, R.at(2.45 + tau * 0.2 + i * 0.13), X0, Y0, s, { seed: i + 1 });
   }
+  function beamBoard(g, c, tau) {
+    const R = Jump.runner({ ceiling: x => (x >= 1000 && x < 1400 ? 200 : null) }), s = 0.8, X0 = 480 - 1180 * s, Y0 = 330;
+    let tp = 0;
+    while (R.at(tp).hip[0] < 1040) tp += 1 / 240;
+    R.press(tp);
+    label(c, `a leap under a beam 200 up from x 1000: his head meets it and he goes down on his back   t=${tau.toFixed(2)}`, 20, 26, 13, '#202020', 'left');
+    drawRoofs(g, [[-400, 9000, 0]], X0, Y0, s);
+    const a = scr(X0, Y0, s, [1000, -200, 0]), b = scr(X0, Y0, s, [1400, -200, 0]);
+    ch.stroke(g, [a, b], 3, { a: 0.9, halo: 0, taper: 0, seed: 5, jitter: 0.2 });
+    for (let i = 0; i < 6; i++) figure(g, HE, R.at(tp - 0.34 + tau * 0.2 + i * 0.17), X0, Y0, s, { seed: i + 1 });
+  }
   const lerp = (a, b, u) => a + (b - a) * u;
   return { draw(ctx, t) {
     const g = ch.begin(t);
@@ -155,7 +167,8 @@ const LeapStudy = { create(env) {
     else if (t < 320) fallBoard(g, c, t - 300, false);
     else if (t < 400) fallBoard(g, c, t - 320, true);
     else if (t < 500) climbBoard(g, c, Math.min(2, k));
-    else tripBoard(g, c, t - 500);
+    else if (t < 600) tripBoard(g, c, t - 500);
+    else beamBoard(g, c, t - 600);
     ch.finish(ctx, { dust: 0 });
   } };
 } };

@@ -20,8 +20,11 @@
 // far the hips rise, 46), gravity (1800), buffer and grace (seconds, see press) and ground, the floor's height
 // at x (up +), or null over a gap. A foot that comes down over a gap, or a leap that meets a wall, is a fall.
 // trap(x) says where a foot may not come down, like a bed of spikes: a foot that does trips him, and he goes
-// down on the floor. On each floor the strides stretch or shorten a little, as a long jumper's do, so that a
+// down on the floor. ceiling(x) gives the height of the underside of what hangs over the floor at x (up +), or
+// null. He runs under it, and a leap whose head meets it is knocked down onto his back. On each floor the strides stretch or shorten a little, as a long jumper's do, so that a
 // foot comes down just before its edge or a trap, and a leap off that foot goes from the same place every time.
+// stretch is how short and how long a stride's flight may be made for that, [0.5, 1.8] of its own: on a floor
+// of one stride a longer limit, about 2.65, lets that stride reach the edge wherever he landed.
 // R.at(t) is a pure function of the presses so far. Its pose has Walk's fields, with the floor's height in bob.
 // phase is 'run', 'leap', 'land', 'climb' or 'fall', roll turns a falling figure about its hips in the picture,
 // and up is the hips' height. R.press(t) takes times in order. It leaps at once while a foot is down, or up to
@@ -151,6 +154,8 @@
     const LEG = B.thigh + B.shin, kL = LEG / 85, ARM = B.up + B.fore, start = o.start ?? 0, ground = o.ground || (() => 0);
     // a foot is on a trap if its ankle or the ball of the foot is
     const trapAt = o.trap ? x => !!(o.trap(x) || o.trap(x + 10)) : () => false;
+    // what hangs over the floor, and how far the crown of his head is above his hips
+    const ceil = o.ceiling || null, HEAD = B.torso + 31 * kL;
     const G = (o.gravity ?? 1800) * kL, VY = Math.sqrt(2 * G * (o.height ?? 46) * kL), FLIGHT = 2 * VY / G;
     // LATE is how long before a wall the press may be let go and still catch its ledge
     const BUFFER = o.buffer ?? 0.15, GRACE = o.grace ?? 0.06, LATE = o.late ?? 0.12;
@@ -172,9 +177,10 @@
     }));
     const AT = CONTACTS.get(key), V = C0.speed;
     // A stride is a foot's time on the floor and then a flight. A run fits its strides to its floor by the flight
-    // alone, from half as long to nearly twice, so the feet that are down never slide. EDGE is how far before the
-    // floor's end the last foot comes down, and RISE how far the hips rise in an ordinary flight.
-    const DOWN = Math.max(AT[0].down, AT[1].down) + 1 / 240, FL = HALF - DOWN, SHORT = 0.5, LONG = 1.8, EDGE = 24 * kL, RISE = 3.2 * kL;
+    // alone, from half as long to nearly twice (o.stretch gives other limits), so the feet that are down never
+    // slide. EDGE is how far before the floor's end the last foot comes down, and RISE how far the hips rise in an
+    // ordinary flight.
+    const DOWN = Math.max(AT[0].down, AT[1].down) + 1 / 240, FL = HALF - DOWN, [SHORT, LONG] = o.stretch || [0.5, 1.8], EDGE = 24 * kL, RISE = 3.2 * kL;
     // the floor under a foot whose ankle is over x: the ankle or the ball of the foot on it will do
     const under = x => { let h = null; for (const d of [0, 10]) { const g = ground(x + d); if (g != null && (h == null || g > h)) h = g; } return h; };
 
@@ -318,6 +324,8 @@
       let hp = h0, low = h0 ?? Infinity;
       for (let q = dt; q < 6; q += dt) {
         const x = X + v * q + lead, h = under(x), y = upAt(q), vy = VY0 - G * q;
+        // his head meets what hangs over the floor: the leap ends there
+        if (ceil && !drop) { const c = ceil(X + v * q); if (c != null && y + HEAD >= c) { sg.bonk = { t: t + q, X: X + v * q, up: y, h: under(X + v * q) }; sg.tFall = t + q; break; } }
         if (h != null) low = Math.min(low, h);
         if (h != null && y <= h + need) {
           const same = hp != null && Math.abs(hp - h) < 2;
@@ -346,6 +354,12 @@
       const rec = { t, off: sg.tOff, land: lands ? sg.tL : null, from: X, to: lands ? sg.XL : null, floor: lands ? sg.hL : null, foot: sg.pin ? sg.pin.toe.slice() : null, onto: lands ? [sg.XL + lead, -sg.hL] : null };
       sg.rec = rec;
       if (!drop) leaps.push(rec);
+      // knocked down over a floor, he lands on it; over a gap he falls as from any leap
+      if (sg.bonk && sg.bonk.h != null) {
+        const b = sg.bonk;
+        sg.t1 = b.t;
+        segs.push({ kind: 'knock', t0: b.t, t1: Infinity, X0: b.X, up0: b.up, h: b.h, v, s: s + b.t - t, T, L, row: leapRow(sg, b.t) });
+      }
       // a foot that comes down on a trap trips him; on a floor, he runs on
       if (lands && trapAt(sg.XL + lead)) segs.push({ kind: 'trip', t0: sg.tL, t1: Infinity, X0: sg.XL, h: sg.hL, s: AT[L].s, T, L });
       else if (lands) runFrom(sg.tL, sg.XL, sg.hL, L === FIRST ? 0 : 1, { d0: sg.d0, v: sg.vL - AT[L].fall });
@@ -388,6 +402,14 @@
       const q = t - sg.t0, c = cyc(sg.s + q), d = Math.min(q, 0.5), X = sg.X0 + V * (d - d * d), up = sg.h + lerp(AT[sg.L].hip, 16 * kL, smooth(q / 0.4));
       const p = build(mix(rowOf(c, sg.T), SPRAWL, smooth(q / 0.3)), sg.T, X, -up, c.travel[1], {});
       return dress(p, c, { face: 'laugh', roll: 1.45 * smooth(q / 0.4), phase: 'fall', cause: 'trap', plant: [null, null], speed: V * Math.max(0, 1 - 2 * d), floor: sg.h, vy: 0, key: 'trip' });
+    }
+
+    // ---------- knocked down ----------
+    // his head met something that hangs over the floor: his feet run on from under him and he lands on his back
+    function knockPose(sg, t) {
+      const q = t - sg.t0, c = cyc(sg.s + q), d = Math.min(q, 0.4), X = sg.X0 + sg.v * 0.5 * (d - d * d / 0.8), up = Math.max(sg.h + 12 * kL, sg.up0 - 0.5 * G * q * q);
+      const p = build(mix(sg.row, SPRAWL, smooth(q / 0.3)), sg.T, X, -up, c.travel[1], {});
+      return dress(p, c, { face: 'laugh', roll: -1.5 * smooth(q / 0.35), phase: 'fall', cause: 'bonk', plant: [null, null], speed: sg.v * 0.5 * Math.max(0, 1 - d / 0.4), floor: sg.h, vy: 0, key: 'knock' });
     }
 
     // ---------- catching a ledge and climbing up ----------
@@ -460,7 +482,7 @@
       t = Math.max(t, start);
       plan(t);
       const sg = segAt(t);
-      return sg.kind === 'run' ? runPose(sg, t) : sg.kind === 'leap' ? leapPose(sg, t) : sg.kind === 'climb' ? climbPose(sg, t) : tripPose(sg, t);
+      return sg.kind === 'run' ? runPose(sg, t) : sg.kind === 'leap' ? leapPose(sg, t) : sg.kind === 'climb' ? climbPose(sg, t) : sg.kind === 'knock' ? knockPose(sg, t) : tripPose(sg, t);
     }
     // Leap at t. A leap pushes off the floor, so it goes at once while a foot is down or has only just left. Later
     // in the stride it goes as the next foot lands, and a press within the buffer before a landing goes as it lands.
@@ -492,12 +514,12 @@
     // when the fall began, once the plan has reached one
     function fell() {
       const sg = segs[segs.length - 1];
-      return sg.kind === 'trip' ? sg.t0 : sg.kind === 'leap' && isFinite(sg.tFall) ? sg.tFall : null;
+      return sg.kind === 'trip' || sg.kind === 'knock' ? sg.t0 : sg.kind === 'leap' && isFinite(sg.tFall) ? sg.tFall : null;
     }
     // What happened after `from` and up to `to`, for sounds and dust: each is { t, kind, x, y }, with y down. The
     // kinds are 'step' (a foot comes down in the run), 'leap', 'land', 'grab' (the hands take a ledge), 'up' (he is
-    // over it and running), 'hit' (a wall met and not caught), 'slip' (a foot finds no floor), 'fall' (he drops
-    // into a gap) and 'trip'.
+    // over it and running), 'hit' (a wall met and not caught, or his head on what hangs over him), 'slip' (a foot
+    // finds no floor), 'fall' (he drops into a gap) and 'trip'.
     function events(from, to) {
       plan(to);
       const out = [], add = (t, kind, x, y, foot) => { if (t > from && t <= to) out.push({ t, kind, x, y, foot }); };
@@ -511,6 +533,7 @@
         } else if (sg.kind === 'leap') {
           add(sg.t0, sg.drop ? 'slip' : 'leap', sg.X0, -sg.up0, sg.T);
           if (isFinite(sg.tL)) add(sg.tL, 'land', sg.XL + AT[sg.L].lead, -sg.hL, sg.L);
+          else if (sg.bonk) add(sg.bonk.t, 'hit', sg.bonk.X, -sg.bonk.up - HEAD);
           else if (sg.crash && (sg.caught != null || !sg.crash.reach)) add(sg.crash.t, sg.caught ? 'grab' : 'hit', sg.crash.E, -sg.crash.h);
           else if (!sg.crash && isFinite(sg.tFall)) add(sg.tFall, 'fall', sg.X0 + sg.v * (sg.tFall - sg.t0), -sg.up0);
         } else if (sg.kind === 'climb') add(sg.t1, 'up', sg.E, -sg.h);

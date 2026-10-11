@@ -92,6 +92,17 @@ const CASES = {
         return c;
       }]),
       ['leap a trap', () => { const R = Jp.runner({ trap: x => x >= 1000 && x < 1140 }); let t = 0; while (R.at(t).hip[0] < 975) t += 1 / 240; R.press(t); return Jp.check(R, { to: t + 3 }); }],
+      // a beam over the floor: a run passes under it, and a leap under it is knocked down onto the floor
+      ['run under a beam, and be knocked down by a leap under it', () => {
+        const beam = () => Jp.runner({ ceiling: x => (x >= 1000 && x < 1400 ? 200 : null) }), A = beam(), B = beam(), c = Jp.check(A, { to: 6 });
+        let t = 0;
+        while (B.at(t).hip[0] < 1100) t += 1 / 240;
+        B.press(t);
+        const p = B.at(t + 2), lying = 12 * (B.bones.thigh + B.bones.shin) / 85;
+        if (c.fell || B.fell() == null || p.cause !== 'bonk') c.miss = Math.max(c.miss, 99);
+        c.sink = Math.max(c.sink, lying - p.up); c.hover = Math.max(c.hover, p.up - lying);
+        return c;
+      }],
     ];
   },
   stand() {

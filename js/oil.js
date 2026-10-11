@@ -37,7 +37,8 @@
     // how far a stroke's colour may differ from the drawing under its ends before it is laid shorter
     respect: 0.2,
     // how much detail brings the smallest strokes, and how large every stroke and its grid are: 2 lays a
-    // quarter as many strokes, each twice the size, and 0.5 four times as many, each half the size
+    // quarter as many strokes, each twice the size, and 0.5 four times as many, each half the size. A scale
+    // given as a function is asked when the painting starts, for a game that learns how fast it can paint.
     fine: 0.7, scale: 1,
   };
   // strokes in layers from coarse to fine: the grid each sits on and its size
@@ -163,14 +164,16 @@
     // `o` takes LOOK's numbers, a `seed`, `layers` (which of 0, 1 and 2 to lay) and `clip`, which keeps the paint
     // inside the drawing's own outline where its edge has to stay true.
     function painter(src, o = {}) {
-      const c = src.canvas || src, w = c.width, h = c.height, L = { ...LOOK, ...o }, st = Math.max(1, Math.round(4 * U * L.scale));
+      const c = src.canvas || src, w = c.width, h = c.height, L = { ...LOOK, ...o };
       // the drawing itself is the ground the strokes are laid on, and its pixels are read when the painting starts
       const canvas = env.makeCanvas(w, h), g = canvas.getContext('2d');
       g.drawImage(c, 0, 0);
       let data = null, F = null;
       const loose = L.loose, wide = clamp(loose * 2 - 1, 0, 1), spread = lerp(0.5, 1.4, wide), si = Math.floor((L.seed || 0) * 7919) | 0;
       // neighbouring strokes share a mix of paint, so colour varies in patches a few strokes across
-      const pf = lerp(40, 11, wide) / (1080 * U * L.scale), wf = 2.5 / (1080 * U), tol = L.respect * 765, least = L.minPx * U * L.scale;
+      const wf = 2.5 / (1080 * U), tol = L.respect * 765;
+      // the scale, the structure grid's step, the patches' size and the smallest stroke, set when the painting starts
+      let sc = 1, st = 1, pf = 1, least = 1;
       const layers = LAYERS.filter(l => !L.layers || L.layers.includes(l.level));
       let li = 0, k = 0, order = null, nx = 0, cell = 0;
       const job = { canvas, done: false, strokes: 0, step };
@@ -199,7 +202,7 @@
           tx = lerp(tx, fx / fl, m); ty = lerp(ty, fy / fl, m);
           const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
         }
-        let wid = L.size * 12 * Lr.size * lerp(0.8, 1.2, loose) * (1 - spread * 0.5 + spread * r2) * U * L.scale;
+        let wid = L.size * 12 * Lr.size * lerp(0.8, 1.2, loose) * (1 - spread * 0.5 + spread * r2) * U * sc;
         if (lv === 0) wid *= Math.exp((ih(hn + 4) - 0.45) * 2 * smooth(0.5, 0.8, loose));
         wid = Math.max(wid, least);
         // broad strokes on loose paint are short dabs
@@ -236,13 +239,17 @@
       }
       function step(ms = Infinity) {
         const t0 = now();
-        if (!F) { data = c.getContext('2d').getImageData(0, 0, w, h).data; F = field(data, w, h, st); }
+        if (!F) {
+          sc = typeof L.scale === 'function' ? L.scale() : L.scale;
+          st = Math.max(1, Math.round(4 * U * sc)); pf = lerp(40, 11, wide) / (1080 * U * sc); least = L.minPx * U * sc;
+          data = c.getContext('2d').getImageData(0, 0, w, h).data; F = field(data, w, h, st);
+        }
         if (!F.more(ms - (now() - t0))) return false;
         while (li < layers.length) {
           const Lr = layers[li];
           if (!order) {
             // each layer's strokes sit on its own grid and are laid in a random order
-            cell = Lr.cell * U * L.scale; nx = Math.ceil(w / cell);
+            cell = Lr.cell * U * sc; nx = Math.ceil(w / cell);
             const n = nx * Math.ceil(h / cell);
             order = new Uint32Array(n);
             for (let i = 0; i < n; i++) order[i] = i;

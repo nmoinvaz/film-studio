@@ -4,7 +4,7 @@
   :root { --ground: #0e0b0a; --note-ground: rgba(14, 11, 10, 0.86); --note: #f6f2ee; --focus: /*@ACCENT@*/; }
   html, body { height: 100%; }
   body { margin: 0; overflow: hidden; background: var(--ground); color: var(--note); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .stage { position: fixed; inset: 0; overflow: hidden; }
+  .stage { position: fixed; inset: 0; overflow: hidden; touch-action: none; }
   #screen { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: block; image-rendering: pixelated; touch-action: none; outline: none; cursor: pointer; }
   #screen.smooth { image-rendering: auto; }
   #screen:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -170,17 +170,19 @@ document.addEventListener('keyup', e => {
   send({ type: 'release', key });
 });
 window.addEventListener('blur', () => { for (const code of held) send({ type: 'release', key: KEYS[code] }); held.clear(); });
-// each finger has its id, so a game can tell two thumbs apart; with "moves" a finger that is down is followed
-const down = new Set();
-cv.addEventListener('pointerdown', e => {
-  e.preventDefault(); cv.focus({ preventScroll: true });
+// A click or a touch counts anywhere on the page, not only on the picture: a thumb on a phone rests beside it.
+// Each finger has its id, so a game can tell two thumbs apart; with "moves" a finger that is down is followed.
+const stage = cv.parentElement, down = new Set();
+stage.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (e.pointerType !== 'touch') cv.focus({ preventScroll: true });
   down.add(e.pointerId);
-  if (GAME.moves) { try { cv.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ } }
+  if (GAME.moves) { try { stage.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ } }
   send(Object.assign({ type: 'press', key: 'pointer', id: e.pointerId }, at(e)));
 });
-for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, e => { down.delete(e.pointerId); send(Object.assign({ type: 'release', key: 'pointer', id: e.pointerId }, at(e))); });
-if (GAME.moves) cv.addEventListener('pointermove', e => { if (down.has(e.pointerId)) send(Object.assign({ type: 'move', key: 'pointer', id: e.pointerId }, at(e))); });
-cv.addEventListener('contextmenu', e => e.preventDefault());
+for (const ev of ['pointerup', 'pointercancel']) stage.addEventListener(ev, e => { down.delete(e.pointerId); send(Object.assign({ type: 'release', key: 'pointer', id: e.pointerId }, at(e))); });
+if (GAME.moves) stage.addEventListener('pointermove', e => { if (down.has(e.pointerId)) send(Object.assign({ type: 'move', key: 'pointer', id: e.pointerId }, at(e))); });
+stage.addEventListener('contextmenu', e => e.preventDefault());
 
 // hooks for `pix check`, and for a script to play the game: hold the clock at t, press a key at a time
 window.PLAYER = { loop: CONFIG.loop, filmError: gameError, get game() { return game; }, played: A.played };

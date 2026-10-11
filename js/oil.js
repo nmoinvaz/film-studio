@@ -37,7 +37,7 @@
     // how far a stroke's colour may differ from the drawing under its ends before it is laid shorter
     respect: 0.2,
     // how much detail brings the smallest strokes, and how large every stroke and its grid are: 2 lays a
-    // quarter as many strokes, each twice the size
+    // quarter as many strokes, each twice the size, and 0.5 four times as many, each half the size
     fine: 0.7, scale: 1,
   };
   // strokes in layers from coarse to fine: the grid each sits on and its size
@@ -158,16 +158,19 @@
     }
     // Paints a flat drawing a little at a time. It gives { canvas, step(ms), done, strokes }: step lays strokes for
     // about that many milliseconds and says whether the painting is finished, so a game can paint between frames.
+    // The canvas holds the flat drawing from the start and the paint as far as it has got, so it can be shown
+    // while it is painted.
     // `o` takes LOOK's numbers, a `seed`, `layers` (which of 0, 1 and 2 to lay) and `clip`, which keeps the paint
     // inside the drawing's own outline where its edge has to stay true.
     function painter(src, o = {}) {
-      const c = src.canvas || src, w = c.width, h = c.height, L = { ...LOOK, ...o };
-      const data = c.getContext('2d').getImageData(0, 0, w, h).data, st = Math.max(1, Math.round(4 * U)), F = field(data, w, h, st);
+      const c = src.canvas || src, w = c.width, h = c.height, L = { ...LOOK, ...o }, st = Math.max(1, Math.round(4 * U * L.scale));
+      // the drawing itself is the ground the strokes are laid on, and its pixels are read when the painting starts
       const canvas = env.makeCanvas(w, h), g = canvas.getContext('2d');
-      let laid = false;
+      g.drawImage(c, 0, 0);
+      let data = null, F = null;
       const loose = L.loose, wide = clamp(loose * 2 - 1, 0, 1), spread = lerp(0.5, 1.4, wide), si = Math.floor((L.seed || 0) * 7919) | 0;
       // neighbouring strokes share a mix of paint, so colour varies in patches a few strokes across
-      const pf = lerp(40, 11, wide) / (1080 * U), wf = 2.5 / (1080 * U), tol = L.respect * 765;
+      const pf = lerp(40, 11, wide) / (1080 * U * L.scale), wf = 2.5 / (1080 * U), tol = L.respect * 765, least = L.minPx * U * L.scale;
       const layers = LAYERS.filter(l => !L.layers || L.layers.includes(l.level));
       let li = 0, k = 0, order = null, nx = 0, cell = 0;
       const job = { canvas, done: false, strokes: 0, step };
@@ -198,13 +201,13 @@
         }
         let wid = L.size * 12 * Lr.size * lerp(0.8, 1.2, loose) * (1 - spread * 0.5 + spread * r2) * U * L.scale;
         if (lv === 0) wid *= Math.exp((ih(hn + 4) - 0.45) * 2 * smooth(0.5, 0.8, loose));
-        wid = Math.max(wid, L.minPx * U);
+        wid = Math.max(wid, least);
         // broad strokes on loose paint are short dabs
         let len = wid * (lv === 0 ? lerp(L.ratio, 1.5, smooth(0.6, 0.9, loose) * (1 - smooth(0.85, 1, loose))) : L.ratio) * (0.8 + 0.5 * r3);
         // a stroke that would run over something else is laid shorter, and a broad one is left to the finer layers
         for (let n = 0; n < 2 && (differs(p, x + tx * len * 0.38, y + ty * len * 0.38) || differs(p, x - tx * len * 0.38, y - ty * len * 0.38)); n++) {
           if (lv === 0 && n === 1) return;
-          len *= 0.55; wid = Math.max(wid * 0.7, L.minPx * U);
+          len *= 0.55; wid = Math.max(wid * 0.7, least);
         }
         // its colour is the drawing's under it, a little lighter or darker, a little warmer or cooler
         let r = data[p] / 255, gn = data[p + 1] / 255, b = data[p + 2] / 255;
@@ -233,9 +236,8 @@
       }
       function step(ms = Infinity) {
         const t0 = now();
-        if (!F.more(ms)) return false;
-        // the drawing itself is the ground the strokes are laid on
-        if (!laid) { g.drawImage(c, 0, 0); laid = true; }
+        if (!F) { data = c.getContext('2d').getImageData(0, 0, w, h).data; F = field(data, w, h, st); }
+        if (!F.more(ms - (now() - t0))) return false;
         while (li < layers.length) {
           const Lr = layers[li];
           if (!order) {
@@ -255,6 +257,7 @@
         }
         g.setTransform(1, 0, 0, 1, 0, 0);
         if (L.clip) { g.globalCompositeOperation = 'destination-in'; g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-over'; }
+        data = F = null;
         return (job.done = true);
       }
       return job;

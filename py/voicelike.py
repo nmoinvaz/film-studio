@@ -14,6 +14,9 @@ and not the speaker's. None of the recording's sound is in it. With --like it al
     import voicelike
     track = voicelike.measure(x, rate)          # x a mono float array
     y = voicelike.say(track)                    # at synth.SR
+
+A track has no sound in it, so it can be reworked before it is said. stretch(track, spans) draws out or hurries
+stretches of it, a vowel held three times as long, and join(tracks, gap) makes one line of several.
 """
 import argparse
 import json
@@ -118,6 +121,40 @@ def measure(x, rate, clean=1.15):
     return {'hop': HOP, 'seconds': round(len(x) / rate, 3), 'low': LOW, 'high': float(min(HIGH, rate * 0.45)),
             'pitch': [round(float(q), 1) for q in pitch], 'voiced': [round(float(q), 2) for q in voiced],
             'bands': [[round(float(q), 4) for q in row] for row in bands / top]}
+
+
+def stretch(track, spans):
+    """A track with stretches of it drawn out or hurried. Each of `spans` is (start, end, times), in seconds of
+    the track, and what is outside them is left as it was. A vowel held longer is the same vowel at the same
+    pitch, since there is no sound in a track to slow."""
+    hop, n = track['hop'], len(track['pitch'])
+    # how many new frames each old one lasts, and so where its middle falls in the new track
+    lasts = np.ones(n)
+    for start, end, times in spans:
+        lasts[int(round(start / hop)):int(round(end / hop))] = times
+    ends = np.cumsum(lasts)
+    m = int(round(ends[-1]))
+    src = np.interp(np.arange(m) + 0.5, ends - lasts / 2, np.arange(n))
+    take = lambda row: [round(float(q), 4) for q in np.interp(src, np.arange(n), row)]
+    return {**track, 'seconds': round(m * hop, 3), 'pitch': take(track['pitch']), 'voiced': take(track['voiced']),
+            'bands': [take(row) for row in track['bands']]}
+
+
+def join(tracks, gap=0.0):
+    """Tracks said one after another as one line, with `gap` seconds of quiet between each and the next."""
+    quiet = int(round(gap / tracks[0]['hop']))
+    pitch, voiced, bands = [], [], [[] for _ in tracks[0]['bands']]
+    for i, track in enumerate(tracks):
+        if i and quiet:
+            pitch += [pitch[-1]] * quiet
+            voiced += [0.0] * quiet
+            for row in bands:
+                row += [0.0] * quiet
+        pitch += list(track['pitch'])
+        voiced += list(track['voiced'])
+        for row, more in zip(bands, track['bands']):
+            row += list(more)
+    return {**tracks[0], 'seconds': round(len(pitch) * tracks[0]['hop'], 3), 'pitch': pitch, 'voiced': voiced, 'bands': bands}
 
 
 def say(track, lift=1.0, breath=0.7, bright=0.3, air=3200.0):

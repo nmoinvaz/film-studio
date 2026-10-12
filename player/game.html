@@ -120,7 +120,8 @@ function drawFrame(t) {
 // ---------- sound: the game says what sounded since the last frame, and the page plays it ----------
 // The sounds are in the page by name. The game's sounds(from, to) gives { t, name, gain, rate, pan } for each
 // that began between two times, and the config's ambience loops under them. Nothing sounds before the first press,
-// which is when browsers allow it. M mutes.
+// which is when browsers allow it. M mutes. A sound may be a line for the browser's own voice to say instead,
+// as { t, say, rate, pitch, gain }, where the browser has one.
 const SOUNDS = /*@SOUNDS@*/;
 const A = { ctx: null, out: null, bufs: {}, last: null, muted: false, played: [] };
 // the sounds are made ready as the page loads, so the first press has only to let them through
@@ -146,6 +147,7 @@ function unlock() {
   }
 })();
 function sound(e) {
+  if (e.say) return speak(e);
   const buf = A.bufs[e.name];
   if (!A.ctx || !buf) return;
   const src = A.ctx.createBufferSource(), g = A.ctx.createGain();
@@ -158,6 +160,16 @@ function sound(e) {
   src.start();
   A.played.push(e.name);
   if (A.played.length > 400) A.played.shift();
+}
+function speak(e) {
+  A.played.push('say ' + e.say);
+  if (A.played.length > 400) A.played.shift();
+  if (A.muted || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  try {
+    const u = new SpeechSynthesisUtterance(e.say);
+    u.rate = e.rate || 1; u.pitch = e.pitch ?? 1; u.volume = Math.min(1, (e.gain ?? 1) * (GAME.volume ?? 0.8) * 1.25); u.lang = e.lang || 'en-US';
+    speechSynthesis.speak(u);
+  } catch (err) { /* no voice */ }
 }
 document.addEventListener('visibilitychange', () => { if (A.ctx) { const p = document.hidden ? A.ctx.suspend() : A.ctx.resume(); if (p && p.catch) p.catch(() => {}); } });
 function tick() {

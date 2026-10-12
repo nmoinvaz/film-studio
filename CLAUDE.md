@@ -22,6 +22,12 @@ The goal of every change here is a reusable script that other film projects can 
 * Run Python tools with `.venv/bin/python`.
 * Subagents render with `pix sheet --zoom 0.5` and crops, within a render budget, not full sheets.
 
+## Studies
+
+* Save every study made for review, such as a look sheet, a frame, a crop or a clip, in a `review` folder under the
+  folder of the project it is for. That is the film's or the game's own folder, or this repo for a study of the toolkit.
+* Do not leave a study only in a temporary folder.
+
 ## Committing
 
 * When you are done changing the scripts, commit the changes.

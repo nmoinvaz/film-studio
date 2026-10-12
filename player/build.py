@@ -40,6 +40,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 WRAP = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n')
+# a game put on a phone's Home Screen opens with no browser bars, and its page runs up under the status bar
+APP = ('<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-capable" content="yes">\n'
+       '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n')
 
 
 def film_tags(cfg, base):
@@ -58,9 +61,9 @@ def film_tags(cfg, base):
     return '\n'.join(f'<script>\n{s}\n</script>' for s in scripts)
 
 
-def wrap(html):
+def wrap(html, app=False):
     """Add the document wrapper for a standalone page (artifacts supply their own)."""
-    return WRAP + html.replace('</style>\n', '</style>\n</head>\n<body>\n', 1) + '\n</body>\n</html>\n'
+    return WRAP + (APP if app else '') + html.replace('</style>\n', '</style>\n</head>\n<body>\n', 1) + '\n</body>\n</html>\n'
 
 
 def main():
@@ -93,7 +96,7 @@ def main():
                 .replace('/*@SOUNDS@*/', json.dumps({k: base64.b64encode(open(rel(v), 'rb').read()).decode() for k, v in (cfg.get('sounds') or {}).items()}))
                 .replace('<!--@SCRIPTS@-->', tags))
     if not a.artifact:
-        html = wrap(html)
+        html = wrap(html, app=bool(cfg.get('game')))
 
     out = a.out or (rel(cfg['out']) if cfg.get('out') else os.path.splitext(os.path.abspath(a.config))[0] + '.html')
     os.makedirs(os.path.dirname(out), exist_ok=True)

@@ -1,11 +1,12 @@
 <title>/*@TITLE@*/</title>
 <style>
   /* one look, set by the game: the ground round the picture, a note for when it cannot start, the focus ring */
+  /* the picture keeps clear of a phone's notch and bars, which are 0 px in a window */
   :root { --ground: #0e0b0a; --note-ground: rgba(14, 11, 10, 0.86); --note: #f6f2ee; --focus: /*@ACCENT@*/; }
   html, body { height: 100%; }
   body { margin: 0; overflow: hidden; background: var(--ground); color: var(--note); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .stage { position: fixed; inset: 0; overflow: hidden; touch-action: none; }
-  #screen { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: block; image-rendering: pixelated; touch-action: none; outline: none; cursor: pointer; }
+  .stage { position: fixed; inset: 0; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; touch-action: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+  #screen { display: block; image-rendering: pixelated; touch-action: none; outline: none; cursor: pointer; }
   #screen.smooth { image-rendering: auto; }
   #screen:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .note { position: fixed; left: 16px; right: 16px; bottom: 16px; margin: 0; padding: 8px 12px; border-radius: 6px; font: 13px ui-sans-serif, system-ui, sans-serif; background: var(--note-ground); color: var(--note); text-align: center; }
@@ -34,7 +35,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------- the screen: the game draws at its own size, and the copy on the page scales to fit ----------
-const cv = $('screen'), cg = cv.getContext('2d');
+const cv = $('screen'), cg = cv.getContext('2d'), stage = cv.parentElement;
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 if (CONFIG.smooth) cv.classList.add('smooth');
 let k = 1, dpr = 1;
@@ -42,7 +43,10 @@ function resize() {
   const size = sizeNow();
   if (size.width !== W || size.height !== H) start(size);
   dpr = Math.min(window.devicePixelRatio || 1, 3);
-  k = Math.min(window.innerWidth * dpr / W, window.innerHeight * dpr / H);
+  // the room for the picture is the window, less what a phone's notch and bars cover
+  const cs = getComputedStyle(stage), px = v => parseFloat(v) || 0;
+  const roomW = window.innerWidth - px(cs.paddingLeft) - px(cs.paddingRight), roomH = window.innerHeight - px(cs.paddingTop) - px(cs.paddingBottom);
+  k = Math.min(roomW * dpr / W, roomH * dpr / H);
   if (!CONFIG.smooth && k >= 1 && Math.floor(k) / k > 0.86) k = Math.floor(k);
   cv.width = Math.max(1, Math.round(W * k));
   cv.height = Math.max(1, Math.round(H * k));
@@ -172,7 +176,7 @@ document.addEventListener('keyup', e => {
 window.addEventListener('blur', () => { for (const code of held) send({ type: 'release', key: KEYS[code] }); held.clear(); });
 // A click or a touch counts anywhere on the page, not only on the picture: a thumb on a phone rests beside it.
 // Each finger has its id, so a game can tell two thumbs apart; with "moves" a finger that is down is followed.
-const stage = cv.parentElement, down = new Set();
+const down = new Set();
 stage.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (e.pointerType !== 'touch') cv.focus({ preventScroll: true });

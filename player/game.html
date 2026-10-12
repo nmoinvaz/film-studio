@@ -15,6 +15,13 @@
   .full svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: square; }
   .full .in, .full.on .out { display: none; }
   .full.on .in { display: inline; }
+  /* the pause button stands beside the full screen one, or in its place when there is none; the veil of a paused
+     game blurs the picture under it, so a game against a clock cannot be studied while it stands still */
+  .full.pause.beside { right: calc(56px + env(safe-area-inset-right, 0px)); }
+  .full.pause svg { stroke-width: 2.6; stroke-linecap: butt; stroke-linejoin: round; }
+  .veil { position: fixed; inset: 0; display: grid; place-content: center; gap: 6px; margin: 0; background: rgba(8, 6, 5, 0.62); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: var(--note); font: 15px ui-sans-serif, system-ui, sans-serif; text-align: center; cursor: pointer; touch-action: manipulation; }
+  .veil[hidden] { display: none; }
+  .veil b { font-size: 30px; letter-spacing: 0.14em; text-transform: uppercase; }
   .ask { position: fixed; left: 50%; top: max(9%, calc(env(safe-area-inset-top, 0px) + 12px)); transform: translateX(-50%); box-sizing: border-box; width: min(340px, calc(100% - 32px)); display: grid; gap: 8px; margin: 0; padding: 12px 14px 14px; border-radius: 8px; background: var(--note-ground); color: var(--note); font: 15px ui-sans-serif, system-ui, sans-serif; touch-action: manipulation; }
   .ask[hidden] { display: none; }
   .ask div { display: flex; gap: 8px; }
@@ -24,6 +31,8 @@
   .note { position: fixed; left: calc(16px + env(safe-area-inset-left, 0px)); right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); margin: 0; padding: 8px 12px; border-radius: 6px; font: 13px ui-sans-serif, system-ui, sans-serif; background: var(--note-ground); color: var(--note); text-align: center; }
 </style>
 <div class="stage"><canvas id="screen" tabindex="0" aria-label="/*@ALT@*/"></canvas></div>
+<div class="veil" id="veil" hidden><b>Paused</b><span id="veil-how"></span></div>
+<button class="full pause" id="pause" type="button" aria-label="Pause" aria-pressed="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="out" d="M5.2 3v10M10.8 3v10"/><path class="in" d="M5 3l8 5-8 5z"/></svg></button>
 <button class="full" id="full" type="button" aria-label="Full screen" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button>
 <form class="ask" id="ask" autocomplete="off" hidden><label id="ask-label" for="ask-text"></label><div><input id="ask-text" type="text" enterkeyhint="done" autocapitalize="words" spellcheck="false"><button type="submit">OK</button></div></form>
 <p class="note" id="note" hidden></p>
@@ -41,8 +50,9 @@ const $ = id => document.getElementById(id);
 if (GAME.background) document.documentElement.style.setProperty('--ground', GAME.background);
 
 // ---------- clock: seconds the page has been showing, so a hidden tab holds the game still ----------
-const C = { base: performance.now() / 1000, pos: 0, held: document.hidden, fixed: null };
-const now = () => (C.fixed != null ? C.fixed : C.held ? C.pos : C.pos + performance.now() / 1000 - C.base);
+// With "pause" the player can hold it still too: `paused` stops the clock as a hidden tab does.
+const C = { base: performance.now() / 1000, pos: 0, held: document.hidden, paused: false, fixed: null };
+const now = () => (C.fixed != null ? C.fixed : C.held || C.paused ? C.pos : C.pos + performance.now() / 1000 - C.base);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { C.pos = now(); C.held = true; }
   else { C.base = performance.now() / 1000; C.held = false; }
@@ -128,7 +138,7 @@ const A = { ctx: null, out: null, bufs: {}, last: null, muted: false, played: []
 function unlock() {
   if (!A.ctx) return;
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* not supported */ }
-  if (A.ctx.state !== 'running' && !document.hidden) { const p = A.ctx.resume(); if (p && p.catch) p.catch(() => {}); }
+  if (A.ctx.state !== 'running' && !document.hidden && !C.paused) { const p = A.ctx.resume(); if (p && p.catch) p.catch(() => {}); }
 }
 (function () {
   const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -171,7 +181,9 @@ function speak(e) {
     speechSynthesis.speak(u);
   } catch (err) { /* no voice */ }
 }
-document.addEventListener('visibilitychange', () => { if (A.ctx) { const p = document.hidden ? A.ctx.suspend() : A.ctx.resume(); if (p && p.catch) p.catch(() => {}); } });
+// a hidden tab is silent, and a paused game stays so when its tab is shown again
+const hush = quiet => { if (A.ctx) { const p = quiet ? A.ctx.suspend() : A.ctx.resume(); if (p && p.catch) p.catch(() => {}); } };
+document.addEventListener('visibilitychange', () => hush(document.hidden || C.paused));
 function tick() {
   if (game && !document.hidden) {
     const t = now();
@@ -216,9 +228,40 @@ if (GAME.fullscreen && (canFull || (!fromHome && window.top === window && matchM
   if (!canFull) document.addEventListener('pointerdown', e => { if (!gameError && e.target !== full && !full.contains(e.target)) note.hidden = true; }, true);
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => full.classList.toggle('on', !!(document.fullscreenElement || document.webkitFullscreenElement)));
 }
-const held = new Set();
+const held = new Set(), down = new Set();
+// With "pause" a button holds the game still, and P does the same: the clock stops, the sounds stop where they
+// are, and a veil lies over the picture. A press on the veil, the button or P lets it go on. Whatever was held
+// is let go first, so nothing is still pressed when the game goes on. A game left for another tab or another
+// app is paused as well, and waits to be let go on.
+function pause(on) {
+  if (!GAME.pause || on === C.paused || C.fixed != null) return;
+  if (on) {
+    for (const code of held) send({ type: 'release', key: KEYS[code] });
+    for (const id of down) send({ type: 'release', key: 'pointer', id, x: 0, y: 0 });
+    held.clear(); down.clear();
+    C.pos = now();
+  } else C.base = performance.now() / 1000;
+  C.paused = on;
+  hush(on || document.hidden);
+  try { if (window.speechSynthesis) speechSynthesis[on ? 'pause' : 'resume'](); } catch (e) { /* no voice */ }
+  $('veil').hidden = !on;
+  $('pause').classList.toggle('on', on);
+  $('pause').setAttribute('aria-pressed', String(on));
+  $('pause').setAttribute('aria-label', on ? 'Go on' : 'Pause');
+}
+if (GAME.pause) {
+  const button = $('pause'), veil = $('veil');
+  button.hidden = false;
+  button.classList.toggle('beside', !$('full').hidden);
+  $('veil-how').textContent = matchMedia('(pointer: coarse)').matches ? 'Tap to go on' : 'Click or press P to go on';
+  button.addEventListener('click', () => { pause(!C.paused); button.blur(); });
+  veil.addEventListener('pointerdown', e => { e.preventDefault(); pause(false); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+}
 document.addEventListener('keydown', e => {
   if (asking) { if (e.code === 'Escape') asking(null); return; }
+  if (GAME.pause && e.code === 'KeyP' && !KEYS.KeyP && !e.repeat) { pause(!C.paused); return; }
+  if (C.paused) return;
   if (e.code === 'KeyF' && !KEYS.KeyF && !e.repeat) { toggleFullscreen(); return; }
   if (e.code === 'KeyM' && !KEYS.KeyM && !e.repeat) { A.muted = !A.muted; if (A.out) A.out.gain.value = A.muted ? 0 : GAME.volume ?? 0.8; return; }
   const key = KEYS[e.code];
@@ -236,7 +279,6 @@ document.addEventListener('keyup', e => {
 window.addEventListener('blur', () => { for (const code of held) send({ type: 'release', key: KEYS[code] }); held.clear(); });
 // A click or a touch counts anywhere on the page, not only on the picture: a thumb on a phone rests beside it.
 // Each finger has its id, so a game can tell two thumbs apart; with "moves" a finger that is down is followed.
-const down = new Set();
 stage.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (asking) { asking(null); return; }
@@ -245,12 +287,12 @@ stage.addEventListener('pointerdown', e => {
   if (GAME.moves) { try { stage.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ } }
   send(Object.assign({ type: 'press', key: 'pointer', id: e.pointerId }, at(e)));
 });
-for (const ev of ['pointerup', 'pointercancel']) stage.addEventListener(ev, e => { down.delete(e.pointerId); send(Object.assign({ type: 'release', key: 'pointer', id: e.pointerId }, at(e))); });
+for (const ev of ['pointerup', 'pointercancel']) stage.addEventListener(ev, e => { down.delete(e.pointerId); if (C.paused) return; send(Object.assign({ type: 'release', key: 'pointer', id: e.pointerId }, at(e))); });
 if (GAME.moves) stage.addEventListener('pointermove', e => { if (down.has(e.pointerId)) send(Object.assign({ type: 'move', key: 'pointer', id: e.pointerId }, at(e))); });
 stage.addEventListener('contextmenu', e => e.preventDefault());
 
 // hooks for `pix check`, and for a script to play the game: hold the clock at t, press a key at a time
-window.PLAYER = { loop: CONFIG.loop, filmError: gameError, get game() { return game; }, played: A.played };
+window.PLAYER = { loop: CONFIG.loop, filmError: gameError, get game() { return game; }, played: A.played, now, get paused() { return C.paused; } };
 window.seek = t => { C.fixed = t; if (game) drawFrame(t); return true; };
 window.press = (key, t, type = 'press') => { send({ type, key, t: t == null ? now() : t }); return true; };
 window.ready = true;

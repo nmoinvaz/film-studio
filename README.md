@@ -163,6 +163,7 @@ A game is a film that is also told what is pressed. Give the config a `"game"` e
 - A frame has about 16 ms. Pressing a whole frame of charcoal takes most of that, so draw what stands still once, press it with `Charcoal.bake`, and press only what moves each frame (`finish` with `over`). A game painted in oil paints each sheet once with `Oil.painter`, a few milliseconds a frame before the sheet comes into sight.
 - **On a phone:** the picture keeps clear of the notch and the bars. A standalone page put on the Home Screen opens with no browser bars, which is the only full screen an iPhone gives a page. `"icon": "icon.png"` in the config is its icon there and in a browser's tab.
 - F toggles full screen and M mutes, unless the game takes those keys. With `"fullscreen": true` in the `game` entry the page has a button for it too, for a phone has no F key. An iPhone's browser gives a page no full screen, so there the button says how to get one, from the Home Screen.
+- **Pause:** with `"pause": true` in the `game` entry the page has a pause button, and P does the same unless the game takes that key. The page's clock stops, so the game stands still without knowing of it, the sounds stop where they are, and a veil lies over the picture, blurring it, until a press on it, the button or P. Whatever was held is let go first. A game left for another tab or another app is paused as well, and waits to be let go on.
 
 ## Drawing
 

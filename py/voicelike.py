@@ -50,8 +50,9 @@ def _bank(rate):
 
 
 def _loud(x, rate):
-    """How loud a signal is from moment to moment, smoothed over a 30th of a second."""
-    return np.sqrt(np.maximum(signal.sosfiltfilt(signal.butter(2, 30, 'low', fs=rate, output='sos'), x * x), 0))
+    """How loud a signal is from moment to moment, smoothed over a 50th of a second, which keeps the knock of a
+    consonant."""
+    return np.sqrt(np.maximum(signal.sosfiltfilt(signal.butter(2, 50, 'low', fs=rate, output='sos'), x * x), 0))
 
 
 def _pitch(x, rate, n, lowest=70, highest=480):
@@ -94,7 +95,7 @@ def _pitch(x, rate, n, lowest=70, highest=480):
     return np.array([cands[i][j][0] for i, j in enumerate(path)]), np.array([min(1.0, cands[i][j][1]) for i, j in enumerate(path)])
 
 
-def measure(x, rate, clean=1.4):
+def measure(x, rate, clean=1.15):
     """A track of a recorded line: every HOP seconds its pitch, how surely it is voiced, and its loudness in each
     band. `clean` is how many times the steady sound behind the voice, band by band, is taken off."""
     x = np.asarray(x, float)
@@ -119,10 +120,13 @@ def measure(x, rate, clean=1.4):
             'bands': [[round(float(q), 4) for q in row] for row in bands / top]}
 
 
-def say(track, lift=1.0, breath=0.7):
+def say(track, lift=1.0, breath=0.7, bright=0.3, air=3200.0):
     """The line of a track, said by the synth. Its buzz, a tone with every harmonic, follows the track's pitch
     where the line was voiced, and noise stands in where it was not. Both go through the same bands as the line
-    did and are made as loud in each. `lift` raises or lowers the pitch, and `breath` is how much noise there is."""
+    did and are made as loud in each. `lift` raises or lowers the pitch, and `breath` is how much noise there is.
+    A voice made this way is dull beside the one it follows, so two things clear it: the bands above about 800 Hz
+    are lifted, more the higher they are, by `bright`, and above `air` the bands are filled with noise and not
+    buzz, as the hiss of real speech is."""
     rate, n, dur = S.SR, len(track['pitch']), track['seconds']
     m = int(dur * rate)
     u, at = (np.arange(n) + 0.5) / n, (np.arange(m) + 0.5) / m
@@ -139,7 +143,11 @@ def say(track, lift=1.0, breath=0.7):
     edges = np.geomspace(track['low'], track['high'], len(track['bands']) + 1)
     y = np.zeros(m)
     for row, a, b in zip(track['bands'], edges[:-1], edges[1:]):
-        part = signal.sosfiltfilt(signal.butter(2, [a, b], 'band', fs=rate, output='sos'), src)
+        mid = np.sqrt(a * b)
+        # how far this band is noise and not buzz, and how much it is lifted
+        w = float(np.clip((mid - air * 0.75) / (air * 0.6), 0, 1))
+        row = np.array(row) * min(3.0, max(1.0, mid / 800.0) ** bright)
+        part = signal.sosfiltfilt(signal.butter(2, [a, b], 'band', fs=rate, output='sos'), (1 - w) * src + w * hiss)
         # as loud as the line was in this band, and where the synth has next to nothing in it, left quiet
         have = _loud(part, rate)
         y += part * np.interp(at, u, row) / np.maximum(have, 0.25 * np.sqrt(np.mean(part ** 2)) + 1e-9)

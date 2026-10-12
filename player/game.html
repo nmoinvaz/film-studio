@@ -15,10 +15,17 @@
   .full svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: square; }
   .full .in, .full.on .out { display: none; }
   .full.on .in { display: inline; }
+  .ask { position: fixed; left: 50%; top: max(9%, calc(env(safe-area-inset-top, 0px) + 12px)); transform: translateX(-50%); box-sizing: border-box; width: min(340px, calc(100% - 32px)); display: grid; gap: 8px; margin: 0; padding: 12px 14px 14px; border-radius: 8px; background: var(--note-ground); color: var(--note); font: 15px ui-sans-serif, system-ui, sans-serif; touch-action: manipulation; }
+  .ask[hidden] { display: none; }
+  .ask div { display: flex; gap: 8px; }
+  .ask input { flex: 1; min-width: 0; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--note); border-radius: 6px; background: #fffdf6; color: #17110a; font: inherit; font-size: 16px; user-select: text; -webkit-user-select: text; }
+  .ask button { padding: 8px 16px; border: 0; border-radius: 6px; background: var(--focus); color: #17110a; font: inherit; font-weight: 600; cursor: pointer; }
+  .ask input:focus-visible, .ask button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .note { position: fixed; left: calc(16px + env(safe-area-inset-left, 0px)); right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); margin: 0; padding: 8px 12px; border-radius: 6px; font: 13px ui-sans-serif, system-ui, sans-serif; background: var(--note-ground); color: var(--note); text-align: center; }
 </style>
 <div class="stage"><canvas id="screen" tabindex="0" aria-label="/*@ALT@*/"></canvas></div>
 <button class="full" id="full" type="button" aria-label="Full screen" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button>
+<form class="ask" id="ask" autocomplete="off" hidden><label id="ask-label" for="ask-text"></label><div><input id="ask-text" type="text" enterkeyhint="done" autocapitalize="words" spellcheck="false"><button type="submit">OK</button></div></form>
 <p class="note" id="note" hidden></p>
 <!--@SCRIPTS@-->
 <script>
@@ -68,6 +75,22 @@ const store = {
   get(key) { try { return JSON.parse(localStorage.getItem('game:' + CONFIG.title + ':' + key)); } catch (e) { return null; } },
   set(key, value) { try { localStorage.setItem('game:' + CONFIG.title + ':' + key, JSON.stringify(value)); } catch (e) { /* storage blocked */ } },
 };
+// A game may ask for a line of text, such as a name for a score: env.ask({ label, value, max }) shows a field over
+// the page and gives a promise of what was typed, or of null if it was passed over. While the field is up the keys
+// are its own, and a press outside it passes it over.
+let asking = null;
+function ask(o = {}) {
+  if (asking) asking(null);
+  const form = $('ask'), field = $('ask-text');
+  $('ask-label').textContent = o.label || '';
+  field.value = o.value || '';
+  field.maxLength = o.max || 24;
+  form.hidden = false;
+  // a touch screen's keyboard waits for the field to be touched
+  if (!matchMedia('(pointer: coarse)').matches) { field.focus(); field.select(); }
+  return new Promise(done => { asking = v => { asking = null; form.hidden = true; field.blur(); done(v); }; });
+}
+$('ask').addEventListener('submit', e => { e.preventDefault(); if (asking) asking($('ask-text').value.trim() || null); });
 // The game is made for one size of picture. When the window turns from wide to tall or back, it is made again
 // for the new size and told everything pressed so far, so a run carries on where it was.
 const pressed = [];
@@ -78,7 +101,7 @@ function start(size) {
   try {
     // touch says the page is on a touch screen, so the game can say tap where it would name a key
     const touch = matchMedia('(pointer: coarse)').matches;
-    game = window.__FILM__.create({ makeCanvas: mk, Path2D: window.Path2D, width: W, height: H, store, touch });
+    game = window.__FILM__.create({ makeCanvas: mk, Path2D: window.Path2D, width: W, height: H, store, touch, ask });
     if (game.input) for (const e of pressed) game.input(e);
   } catch (e) {
     game = null;
@@ -183,6 +206,7 @@ if (GAME.fullscreen && (canFull || (!fromHome && window.top === window && matchM
 }
 const held = new Set();
 document.addEventListener('keydown', e => {
+  if (asking) { if (e.code === 'Escape') asking(null); return; }
   if (e.code === 'KeyF' && !KEYS.KeyF && !e.repeat) { toggleFullscreen(); return; }
   if (e.code === 'KeyM' && !KEYS.KeyM && !e.repeat) { A.muted = !A.muted; if (A.out) A.out.gain.value = A.muted ? 0 : GAME.volume ?? 0.8; return; }
   const key = KEYS[e.code];
@@ -203,6 +227,7 @@ window.addEventListener('blur', () => { for (const code of held) send({ type: 'r
 const down = new Set();
 stage.addEventListener('pointerdown', e => {
   e.preventDefault();
+  if (asking) { asking(null); return; }
   if (e.pointerType !== 'touch') cv.focus({ preventScroll: true });
   down.add(e.pointerId);
   if (GAME.moves) { try { stage.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ } }

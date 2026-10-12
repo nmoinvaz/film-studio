@@ -43,6 +43,7 @@ film-studio/
 │   ├── beads.js         drawn films: strung in glass seed beads, like Maasai beadwork, with a scene light and relief
 │   ├── paint.js         films painted in oil: three.js scenes, or flat drawings lit as solids, in layered brushstrokes
 │   ├── oil.js           drawn films: painted in oil on a plain canvas, each sheet painted once, quick enough for a game
+│   ├── klimt.js         drawn films: gold leaf, spirals, patterned robes and flower meadows, in the manner of Klimt
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
 │   ├── title.js         a film's opening credit: the song's title and artist written on in thin type, the maker's credits
 │   ├── restyle.js       one flat scene rendered in many styles: post shaders, figure paints, backdrops, dressing
@@ -440,6 +441,13 @@ For films drawn in pen and ink, as the Lightning film is (`~/Source/pixel-films/
 - **`texture(g, path, 'brick' | 'stone', k)`** lays courses over a filled shape. **`light(g, x, y, r, rays)`** is a ragged disc of bare paper with rays, for a lamp.
 - **Boil:** set **`boil`** each frame to redraw the lines with fresh jitter and step the hatching through three hand-drawn variants. Set **`still`** while drawing what should hold still, such as a backdrop.
 - **`layer(w, h, draw)`** draws something once on its own sheet, and **`sprite`** places it. **`text`** sets type, in Baskerville unless told otherwise.
+
+### klimt.js: gold leaf and ornament
+For films and games in the manner of Gustav Klimt's golden pictures, as the Gold Gondola film is (`~/Source/pixel-films/klimt-garden`). Flat shapes edged in fine ink sit on gold leaf, and what is cloth, ground or sky is ornament.
+- **`Klimt.create(env, { width, height })`** makes the kit, with its colours in **`C`**. **`layer(w, h, draw)`** draws something once on its own sheet and **`sprite`** places it.
+- **Grounds:** **`goldGround(w, h, 'leaf' | 'dust')`** is burnished leaf laid in sheets, or the dark speckled ground of The Kiss. **`meadow(w, h)`** is a field of green dabs strewn with small flowers.
+- **Ornament:** **`spiral`**, **`rectangles(g, path, box)`** (black, white and silver squares on gold, or gold on black with `ground`), **`rosettes`**, **`flower`** and **`sunflower`**. **`fabric(w, h, draw)`** repeats a tile inside a path.
+- **Shapes:** **`blob(pts)`** is a smooth closed curve through points and **`P(pts)`** a polygon, both as paths. **`face`**, **`hand`** and **`sleeve`** place a painted face and dress a figure.
 
 ### beads.js: films strung in beads
 For films that look strung in glass seed beads, like Maasai beadwork. Draw each frame flat in bead colours, and **`frame()`** strings it as beads: each bead takes the colour under its centre, snapped to the palette. Needs `gl.js`, so these films render with `shoot.js`. About 120 ms a 1080p frame.

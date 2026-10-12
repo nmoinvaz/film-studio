@@ -164,6 +164,7 @@ A game is a film that is also told what is pressed. Give the config a `"game"` e
 - **On a phone:** the picture keeps clear of the notch and the bars. A standalone page put on the Home Screen opens with no browser bars, which is the only full screen an iPhone gives a page. `"icon": "icon.png"` in the config is its icon there and in a browser's tab.
 - F toggles full screen and M mutes, unless the game takes those keys. With `"fullscreen": true` in the `game` entry the page has a button for it too, for a phone has no F key. An iPhone's browser gives a page no full screen, so there the button says how to get one, from the Home Screen.
 - **Pause:** with `"pause": true` in the `game` entry the page has a pause button, and P does the same unless the game takes that key. The page's clock stops, so the game stands still without knowing of it, the sounds stop where they are, and a veil lies over the picture, blurring it, until a press on it, the button or P. Whatever was held is let go first. A game left for another tab or another app is paused as well, and waits to be let go on.
+- **Home Screen:** with `"home": true` in the `game` entry an iPhone or iPad is asked, once, whether to add the game to its Home Screen. A page cannot do that itself there, so a yes is answered with how: Share, then Add to Home Screen. It is asked only in a browser with a Share button and not when the game was started from its icon. A no is asked again after a week.
 
 ## Drawing
 

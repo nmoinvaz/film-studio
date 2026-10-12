@@ -28,6 +28,15 @@
   .ask input { flex: 1; min-width: 0; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--note); border-radius: 6px; background: #fffdf6; color: #17110a; font: inherit; font-size: 16px; user-select: text; -webkit-user-select: text; }
   .ask button { padding: 8px 16px; border: 0; border-radius: 6px; background: var(--focus); color: #17110a; font: inherit; font-weight: 600; cursor: pointer; }
   .ask input:focus-visible, .ask button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  /* the question an iPhone is asked, whether to keep the game on its Home Screen: a card along the foot of the page */
+  .home { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); box-sizing: border-box; width: min(360px, calc(100% - 24px)); display: grid; gap: 10px; margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--note-ground); color: var(--note); font: 15px/1.35 ui-sans-serif, system-ui, sans-serif; text-align: center; touch-action: manipulation; }
+  .home[hidden] { display: none; }
+  .home p { margin: 0; }
+  .home svg { display: inline-block; width: 1.1em; height: 1.1em; vertical-align: -0.2em; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .home div { display: flex; gap: 8px; justify-content: center; }
+  .home button { flex: 1; padding: 9px 12px; border: 1px solid var(--note); border-radius: 6px; background: transparent; color: var(--note); font: inherit; font-weight: 600; cursor: pointer; }
+  .home button.yes { border-color: var(--focus); background: var(--focus); color: #17110a; }
+  .home button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .note { position: fixed; left: calc(16px + env(safe-area-inset-left, 0px)); right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); margin: 0; padding: 8px 12px; border-radius: 6px; font: 13px ui-sans-serif, system-ui, sans-serif; background: var(--note-ground); color: var(--note); text-align: center; }
 </style>
 <div class="stage"><canvas id="screen" tabindex="0" aria-label="/*@ALT@*/"></canvas></div>
@@ -35,6 +44,7 @@
 <button class="full pause" id="pause" type="button" aria-label="Pause" aria-pressed="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="out" d="M5.2 3v10M10.8 3v10"/><path class="in" d="M5 3l8 5-8 5z"/></svg></button>
 <button class="full" id="full" type="button" aria-label="Full screen" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button>
 <form class="ask" id="ask" autocomplete="off" hidden><label id="ask-label" for="ask-text"></label><div><input id="ask-text" type="text" enterkeyhint="done" autocapitalize="words" spellcheck="false"><button type="submit">OK</button></div></form>
+<div class="home" id="home" hidden><p id="home-says"></p><div><button type="button" class="yes" id="home-yes">Show me how</button><button type="button" id="home-no">Not now</button></div></div>
 <p class="note" id="note" hidden></p>
 <!--@SCRIPTS@-->
 <script>
@@ -227,6 +237,29 @@ if (GAME.fullscreen && (canFull || (!fromHome && window.top === window && matchM
   });
   if (!canFull) document.addEventListener('pointerdown', e => { if (!gameError && e.target !== full && !full.contains(e.target)) note.hidden = true; }, true);
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => full.classList.toggle('on', !!(document.fullscreenElement || document.webkitFullscreenElement)));
+}
+// With "home" an iPhone or iPad is asked, once, whether to keep the game on its Home Screen, where it opens from
+// its own icon. A page there has no way to do that itself, nor to bring the system's own sheet up, so a yes is
+// answered with how it is done: Share, then Add to Home Screen. It is asked only in a browser that has a Share
+// button, not in a view inside another app, and not when the game was started from the Home Screen already. A
+// no is asked again after a week, and a press on the game puts the question away until the next visit.
+const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const shares = /Safari\/|CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
+if (GAME.home && iOS && shares && !fromHome) {
+  const card = $('home'), says = $('home-says'), yes = $('home-yes'), no = $('home-no'), asked = store.get('home');
+  const DAY = 86400000, due = !asked || (!asked.yes && Date.now() - asked.t > 7 * DAY) || (asked.yes && Date.now() - asked.t > 60 * DAY);
+  if (due) {
+    says.textContent = 'Add ' + CONFIG.title + ' to your Home Screen?';
+    card.hidden = false;
+    yes.addEventListener('click', () => {
+      if (yes.dataset.done) { card.hidden = true; return; }
+      store.set('home', { t: Date.now(), yes: true });
+      says.innerHTML = 'Tap <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V2M5 4.5L8 1.5l3 3M4 7H3v7h10V7h-1"/></svg> <b>Share</b> in the browser\u2019s bar, then <b>Add to Home Screen</b>.';
+      yes.textContent = 'OK'; yes.dataset.done = '1'; no.hidden = true;
+    });
+    no.addEventListener('click', () => { store.set('home', { t: Date.now(), yes: false }); card.hidden = true; });
+    stage.addEventListener('pointerdown', () => { card.hidden = true; }, true);
+  }
 }
 const held = new Set(), down = new Set();
 // With "pause" a button holds the game still, and P does the same: the clock stops, the sounds stop where they

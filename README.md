@@ -503,6 +503,7 @@ For films that cut one subject through many media, like a ukiyo-e print, a risog
 A `Song` is a fixed number of bars at a tempo. You place sounds on named buses at `song.at(bar, beat, step)`. Anything past the end wraps to the start, which keeps the loop seamless, reverb tails included.
 
 - **Instruments:** kick, snare, clap, rim, hats, shaker, toms, cymbal; FM, sine and synth bass; FM electric piano; plucked strings and `strum`; synth pluck, pad, brass, lead, trumpet, whistle; bell, kalimba, glockenspiel, woodblock; NES pulse, triangle and noise.
+- **A voice:** `voice(pitch, formants, dur)` says vowels that glide, such as "wow", from a pitch and the mouth's resonances through the sound.
 - **Sound effects:** whoosh, thump and breaking glass; `plop` and `splash` for water; and nature beds that loop without a seam, `stream` (a river), `breeze` (wind in leaves) and `birdsong`. `balance` leans a stereo sound left or right.
 - **Effects on whole buses:** filter sweeps, reverb (including a gated 80s room), ping-pong delay, chorus, tape wobble, sidechain `duck`, `crush`.
 - **Finishing:** `master()` sets the average loudness and a peak ceiling, and `write()` saves a WAV. `encode()` makes FLAC (sample-exact loops) or AAC in `.mp4`, using afconvert or ffmpeg. `report()` prints the audio report.

@@ -370,6 +370,38 @@ def chip_noise(dur, rate=8000, decay=0.05, v=1.0):
     return y * np.round(np.exp(-tt(n) / decay) * 15) / 15 * v
 
 
+# ------------------------------------------------------------------ a voice
+def voice(pitch, formants, dur, level=None, breath=0.02, widths=(70, 90, 130, 180, 220), v=1.0):
+    """A voice on vowels that glide, such as "wow" or "yeah": the harmonics of a pitch, each as loud as the
+    mouth's resonances make it at that moment.
+
+    pitch is [(u, Hz), ...] with u from 0 to 1 through the sound, and formants a list of the same, one for each
+    resonance from the lowest up. Two say which vowel it is: about 300 and 700 Hz for oo, 780 and 1200 for ah,
+    300 and 2300 for ee. Higher ones give the voice its body, and two are added if fewer than four are given.
+    level is how loud it is through the sound, as [(u, 0 to 1), ...].
+    """
+    n = int(dur * SR)
+    u = np.linspace(0, 1, n)
+    curve = lambda pts: np.interp(u, [q[0] for q in pts], [q[1] for q in pts])
+    # the pitch wavers a little, as a throat's does
+    f = curve(pitch) * (1 + 0.012 * signal.sosfilt(lp(9), noise(n)) / 0.05)
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    F = [curve(q) for q in formants] + [np.full(n, hz_) for hz_ in (3400, 4400)][max(0, len(formants) - 2):]
+    y = np.zeros(n)
+    for k in range(1, int(6000 / f.min()) + 1):
+        fk = k * f
+        # the throat's buzz falls away 6 dB an octave, and each resonance lifts what lies near it
+        amp = 1.0 / k
+        for Fi, bw in zip(F, widths):
+            amp = amp / np.sqrt((1 - (fk / Fi) ** 2) ** 2 + (fk * bw / Fi ** 2) ** 2)
+        y += np.where(fk < SR * 0.45, amp, 0) * np.sin(k * phase)
+    if breath:
+        y += breath * np.abs(y).max() * signal.sosfilt(bp(500, 4000), noise(n))
+    e = curve(level) if level else np.ones(n)
+    t = tt(n)
+    return y / (np.abs(y).max() or 1) * e * np.clip(t / 0.02, 0, 1) * np.clip((dur - t) / 0.05, 0, 1) * v
+
+
 # ------------------------------------------------------------------ effects for moments in the picture
 def whoosh(dur, fa, fb, v=1.0, rise=True):
     """Band of noise sweeping from fa to fb Hz; rise=True swells in, False fades out (stereo)."""

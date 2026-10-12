@@ -26,7 +26,8 @@ The goal of every change here is a reusable script that other film projects can 
 
 * Save every study made for review, such as a look sheet, a frame, a crop or a clip, in a `review` folder under the
   folder of the project it is for. That is the film's or the game's own folder, or this repo for a study of the toolkit.
-* Do not leave a study only in a temporary folder.
+* A study rendered into the scratchpad or any other temporary folder is copied to the `review` folder before it is
+  spoken of. Do not leave a study only in a temporary folder.
 
 ## Committing
 

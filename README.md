@@ -57,6 +57,7 @@ film-studio/
 │   ├── styles.py        chord symbols and progressions, generated melodies, seven genre starting points
 │   ├── acestep_score.py realistic takes with ACE-Step 1.5, picked by listening back and fitted to the loop
 │   ├── sampled.py       real instruments for synth songs: parts rendered through a SoundFont with FluidSynth
+│   ├── voicelike.py     a recorded line said again in the synth's own voice: its tune, timing and words, none of its sound
 │   ├── audioreport.py   loudness (LUFS), true peak, balance per section, silences, loop clicks
 │   ├── songmap.py       an existing song's tempo, first downbeat, bar levels and sections
 │   ├── songjumps.py     where a song can be cut without it being heard, the best edits to a length, short trims
@@ -513,6 +514,7 @@ A `Song` is a fixed number of bars at a tempo. You place sounds on named buses a
 
 - **Instruments:** kick, snare, clap, rim, hats, shaker, toms, cymbal; FM, sine and synth bass; FM electric piano; plucked strings and `strum`; synth pluck, pad, brass, lead, trumpet, whistle; bell, kalimba, glockenspiel, woodblock; NES pulse, triangle and noise.
 - **A voice:** `voice(pitch, formants, dur)` says vowels that glide, such as "wow", from a pitch and the mouth's resonances through the sound.
+- **A line said again:** `py/voicelike.py measure` follows a recorded voice through a line (its pitch, and how loud it is in each of 30 bands, every 5 ms, with any steady hum behind it taken off) and keeps that as a track. `say` has the synth speak the track, as a vocoder does: the tune, timing and words of the recording in the synth's own voice, with none of the recording's sound in it.
 - **Sound effects:** whoosh, thump and breaking glass; `plop` and `splash` for water; and nature beds that loop without a seam, `stream` (a river), `breeze` (wind in leaves) and `birdsong`. `balance` leans a stereo sound left or right.
 - **Effects on whole buses:** filter sweeps, reverb (including a gated 80s room), ping-pong delay, chorus, tape wobble, sidechain `duck`, `crush`.
 - **Finishing:** `master()` sets the average loudness and a peak ceiling, and `write()` saves a WAV. `encode()` makes FLAC (sample-exact loops) or AAC in `.mp4`, using afconvert or ffmpeg. `report()` prints the audio report.

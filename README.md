@@ -159,7 +159,7 @@ A game is a film that is also told what is pressed. Give the config a `"game"` e
 - Keep `draw` a pure function of `t` and of the presses so far, and every tool still works. `pix sheet` draws any moment of a run whose presses the film reads from a text file, `pix dev` reloads on save, and `pix check` reports the time per frame. The page's `press(key, t)` and `seek(t)` let a script play it.
 - A frame has about 16 ms. Pressing a whole frame of charcoal takes most of that, so draw what stands still once, press it with `Charcoal.bake`, and press only what moves each frame (`finish` with `over`). A game painted in oil paints each sheet once with `Oil.painter`, a few milliseconds a frame before the sheet comes into sight.
 - **On a phone:** the picture keeps clear of the notch and the bars. A standalone page put on the Home Screen opens with no browser bars, which is the only full screen an iPhone gives a page.
-- F toggles full screen and M mutes, unless the game takes those keys.
+- F toggles full screen and M mutes, unless the game takes those keys. With `"fullscreen": true` in the `game` entry the page has a button for it too, for a phone has no F key. It shows where the browser gives a page the full screen, which an iPhone does not.
 
 ## Drawing
 

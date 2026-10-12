@@ -9,9 +9,16 @@
   #screen { display: block; image-rendering: pixelated; touch-action: none; outline: none; cursor: pointer; }
   #screen.smooth { image-rendering: auto; }
   #screen:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .full { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); width: 40px; height: 40px; padding: 10px; border: 0; border-radius: 6px; background: var(--note-ground); color: var(--note); opacity: 0.5; cursor: pointer; touch-action: manipulation; }
+  .full:hover, .full:focus-visible { opacity: 1; }
+  .full:focus-visible { outline: 2px solid var(--focus); }
+  .full svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: square; }
+  .full .in, .full.on .out { display: none; }
+  .full.on .in { display: inline; }
   .note { position: fixed; left: 16px; right: 16px; bottom: 16px; margin: 0; padding: 8px 12px; border-radius: 6px; font: 13px ui-sans-serif, system-ui, sans-serif; background: var(--note-ground); color: var(--note); text-align: center; }
 </style>
 <div class="stage"><canvas id="screen" tabindex="0" aria-label="/*@ALT@*/"></canvas></div>
+<button class="full" id="full" type="button" aria-label="Full screen" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button>
 <p class="note" id="note" hidden></p>
 <!--@SCRIPTS@-->
 <script>
@@ -156,6 +163,15 @@ function toggleFullscreen() {
   if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
   const go = root.requestFullscreen || root.webkitRequestFullscreen;
   try { const p = go && go.call(root); if (p && p.catch) p.catch(() => {}); } catch (e) { /* refused */ }
+}
+// With "fullscreen" a button does the same, for a phone has no F key. It shows only where the browser gives a
+// page the full screen, which an iPhone does not: there a page fills the screen once it is on the Home Screen.
+if (GAME.fullscreen && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
+  const full = $('full');
+  full.hidden = false;
+  // the button gives the keys back, so Space is the game's again
+  full.addEventListener('click', () => { toggleFullscreen(); full.blur(); });
+  for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => full.classList.toggle('on', !!(document.fullscreenElement || document.webkitFullscreenElement)));
 }
 const held = new Set();
 document.addEventListener('keydown', e => {

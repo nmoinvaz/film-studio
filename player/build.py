@@ -28,6 +28,8 @@ Config (paths are relative to the config file):
                 "fullscreen": true },          fullscreen adds a button for the full screen
       "sounds": { "step": "sfx/step.wav" },    a game's sound effects by name, put into the page
       "accent": "#ff6600",
+      "icon": "icon.png",                      a standalone page's icon, for its tab and a phone's Home Screen,
+                                               copied beside the page
       "out": "dist/skyline.html"               default: <config name>.html beside the config
     }
 """
@@ -62,9 +64,10 @@ def film_tags(cfg, base):
     return '\n'.join(f'<script>\n{s}\n</script>' for s in scripts)
 
 
-def wrap(html, app=False):
+def wrap(html, app=False, icon=None):
     """Add the document wrapper for a standalone page (artifacts supply their own)."""
-    return WRAP + (APP if app else '') + html.replace('</style>\n', '</style>\n</head>\n<body>\n', 1) + '\n</body>\n</html>\n'
+    links = f'<link rel="icon" href="{icon}">\n<link rel="apple-touch-icon" href="{icon}">\n' if icon else ''
+    return WRAP + (APP if app else '') + links + html.replace('</style>\n', '</style>\n</head>\n<body>\n', 1) + '\n</body>\n</html>\n'
 
 
 def main():
@@ -96,12 +99,17 @@ def main():
                 .replace('/*@AUDIO@*/', audio_b64)
                 .replace('/*@SOUNDS@*/', json.dumps({k: base64.b64encode(open(rel(v), 'rb').read()).decode() for k, v in (cfg.get('sounds') or {}).items()}))
                 .replace('<!--@SCRIPTS@-->', tags))
+    icon = None if a.artifact else cfg.get('icon')
     if not a.artifact:
-        html = wrap(html, app=bool(cfg.get('game')))
+        html = wrap(html, app=bool(cfg.get('game')), icon=os.path.basename(icon) if icon else None)
 
     out = a.out or (rel(cfg['out']) if cfg.get('out') else os.path.splitext(os.path.abspath(a.config))[0] + '.html')
-    os.makedirs(os.path.dirname(out), exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     open(out, 'w').write(html)
+    if icon:
+        dst = os.path.join(os.path.dirname(os.path.abspath(out)), os.path.basename(icon))
+        if os.path.abspath(dst) != os.path.abspath(rel(icon)):
+            shutil.copy(rel(icon), dst)
     if audio and not audio.get('embed', True):
         dst = os.path.join(os.path.dirname(out), os.path.basename(audio['src']))
         if os.path.abspath(dst) != os.path.abspath(rel(audio['src'])):

@@ -1,12 +1,12 @@
 // Scenery: procedural backdrops built on PixelKit. Static strips (clouds, ridges, skylines, dunes) are
-// made once from a seed and scrolled with blitWrap for parallax; stars, blinking lights and the retro
+// made once from a seed and scrolled with blitWrap for parallax; stars, blinking lights, fire and the retro
 // sun are drawn live each frame. All colours are packed PixelKit colours.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./pixelkit.js'));
   else root.Scenery = factory(root.PixelKit);
 })(typeof self !== 'undefined' ? self : this, function (PK) {
   'use strict';
-  const { layer, put, rect, poly, disc, bayer, hash, hash2, vnoise, rng, lerp, clamp, fract } = PK;
+  const { layer, put, rect, poly, disc, bayer, hash, hash2, vnoise, vnoise2, rng, lerp, clamp, fract } = PK;
 
   // ---------- stars ----------
   // keep(x, y) can reject spots, e.g. where the sky is already bright
@@ -90,13 +90,16 @@
 
   // ---------- city skyline ----------
   // Returns { layer, lights } where lights are antenna tips for drawBlinkers.
-  // opts: base, from, to (x range), minH, maxH, body, edge, rim, windows (colours), windowRate, neon, seed
+  // opts: base, from, to (x range), minH, maxH, body, edge, rim, windows (colours), windowRate, neon, seed.
+  // For nearer, larger towers: minW and maxW (10 and 26), grid (px between windows, 3), pane (a window's size
+  // in px, 1) and dark (a colour for the windows that are not lit).
   function skyline(width, h, opts) {
     const R = rng(opts.seed || 7), L = layer(width, h), lights = [];
+    const minW = opts.minW ?? 10, maxW = opts.maxW ?? 26, grid = opts.grid ?? 3, pane = opts.pane ?? 1;
     let x = opts.from ?? 0;
     const to = opts.to ?? width;
     while (x < to) {
-      const w = 10 + Math.floor(R() * 16), height = opts.minH + R() * (opts.maxH - opts.minH);
+      const w = minW + Math.floor(R() * (maxW - minW)), height = opts.minH + R() * (opts.maxH - opts.minH);
       const top = Math.floor(opts.base - height), style = Math.floor(R() * 4);
       rect(L, x, top, w, h - top, opts.body);
       let roof = top;
@@ -110,8 +113,10 @@
         for (let y = 1; y <= ah; y++) put(L, ax, roof - y, opts.edge || opts.body);
         lights.push([ax, Math.floor(roof - ah - 1), R()]);
       }
-      if (opts.windows) for (let y = top + 4; y < opts.base - 2; y += 3) for (let xx = x + 2; xx < x + w - 1; xx += 3)
-        if (hash2(xx * 1.3, y * 0.7) < (opts.windowRate ?? 0.26)) put(L, xx, y, opts.windows[Math.floor(hash2(y, xx) * opts.windows.length)]);
+      if (opts.windows) for (let y = top + 4; y < opts.base - 2; y += grid) for (let xx = x + 2; xx < x + w - pane; xx += grid) {
+        const on = hash2(xx * 1.3, y * 0.7) < (opts.windowRate ?? 0.26), c = on ? opts.windows[Math.floor(hash2(y, xx) * opts.windows.length)] : opts.dark;
+        if (c) { if (pane > 1) rect(L, xx, y, pane, pane, c); else put(L, xx, y, c); }
+      }
       if (opts.neon && R() < 0.22) rect(L, x - 1, Math.floor(top + 6 + R() * (opts.base - top - 16)), w + 2, 1, opts.neon);
       x += w + 2 + Math.floor(R() * 7);
     }
@@ -124,6 +129,47 @@
       if (hash(p * 50 + k) < 0.45) continue;
       const sx = ((x - ox) % wrapW + wrapW) % wrapW;
       if (sx < L.w) { put(L, sx, y, on); if (glow) put(L, sx, y - 1, glow); }
+    }
+  }
+
+  // ---------- ruins ----------
+  // ruin(layer, { seed, bites, width: [min, max], depth: [min, max], rim }) breaks the top of a strip's
+  // silhouette, a skyline's or a ridge's: each bite takes a slope off the top, stepped as floors give way and
+  // ragged along its edge, and the strip still wraps. rim is a colour for the new top edge.
+  function ruin(L, opts = {}) {
+    const R = rng(opts.seed || 11), n = opts.bites || 6, wd = opts.width || [8, 28], dp = opts.depth || [6, 30];
+    const top = x => { for (let y = 0; y < L.h; y++) if (L.d[y * L.w + x]) return y; return L.h; };
+    for (let k = 0; k < n; k++) {
+      const cx = Math.floor(R() * L.w), bw = wd[0] + R() * (wd[1] - wd[0]), bd = dp[0] + R() * (dp[1] - dp[0]), lean = R() < 0.5, s = R() * 100;
+      for (let i = Math.floor(-bw / 2); i <= bw / 2; i++) {
+        const x = ((cx + i) % L.w + L.w) % L.w, u = i / bw + 0.5;
+        const cut = Math.round(bd * (lean ? u : 1 - u) * (0.6 + 0.4 * vnoise(i / 3 + s)) / 3) * 3 + Math.floor(hash(i + s) * 2);
+        const ty = top(x);
+        for (let y = ty; y < Math.min(L.h, ty + cut); y++) L.d[y * L.w + x] = 0;
+        if (opts.rim && cut > 0 && ty + cut < L.h) L.d[(ty + cut) * L.w + x] = opts.rim;
+      }
+    }
+    return L;
+  }
+
+  // ---------- fire ----------
+  // flame(layer, x, y, w, h, t, cols, seed) draws a fire live: x is its middle and y its foot, and cols run from
+  // its cool edge to its hot heart. Tongues of noise climb it, so it never repeats, and it leans as it flickers.
+  function flame(L, x, y, w, h, t, cols, seed = 1) {
+    const n = cols.length, x0 = Math.round(x - w / 2), y1 = Math.round(y);
+    for (let j = 0; j < h; j++) {
+      const v = j / h, yy = y1 - 1 - j;
+      if (yy < 0 || yy >= L.h) continue;
+      const lean = (vnoise(t * 2.3 + seed * 7.1 + v * 1.5) - 0.5) * w * 0.7 * v;
+      for (let i = 0; i < w; i++) {
+        const xx = x0 + i;
+        if (xx < 0 || xx >= L.w) continue;
+        const u = (i + 0.5 - lean) / w * 2 - 1;
+        const nz = vnoise2(i * 0.42 + seed * 13.7, j * 0.3 - t * 6.5 + seed * 3.1);
+        const heat = (1 - u * u) * (1.25 - v) - nz * (0.3 + 1.1 * v);
+        if (heat <= 0.08) continue;
+        L.d[yy * L.w + xx] = cols[Math.min(n - 1, Math.floor(heat * n * 1.15))];
+      }
     }
   }
 
@@ -173,5 +219,5 @@
     });
   }
 
-  return { stars, drawStars, clouds, ridge, skyline, drawBlinkers, dunes, retroSun, brickTile };
+  return { stars, drawStars, clouds, ridge, skyline, drawBlinkers, ruin, flame, dunes, retroSun, brickTile };
 });

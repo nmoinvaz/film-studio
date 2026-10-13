@@ -21,6 +21,11 @@
   const hash = n => fract(Math.sin(n * 127.1 + 311.7) * 43758.5453);
   const hash2 = (x, y) => hash(x * 12.9898 + y * 78.233);
   const vnoise = x => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return lerp(hash(i), hash(i + 1), u); };
+  // the same in two directions, for fire, smoke and stains
+  const vnoise2 = (x, y) => {
+    const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
+    return lerp(lerp(hash2(i, j), hash2(i + 1, j), u), lerp(hash2(i, j + 1), hash2(i + 1, j + 1), u), v);
+  };
   // mulberry32: a seeded random stream for building static layers
   function rng(seed) {
     let a = seed >>> 0;
@@ -161,6 +166,12 @@
         if (c) D.d[y * D.w + x] = c;
       }
     }
+  }
+  // a layer's mirror image, for a sprite that faces the other way
+  function flip(S) {
+    const o = layer(S.w, S.h);
+    for (let y = 0; y < S.h; y++) for (let x = 0; x < S.w; x++) o.d[y * S.w + x] = S.d[y * S.w + S.w - 1 - x];
+    return o;
   }
   // a 1px outline around every opaque pixel (drawn only where the layer is empty)
   function outline(L, c, diagonal = false) {
@@ -353,9 +364,9 @@
   }
 
   return {
-    TAU, clamp, lerp, fract, seg, smooth, easeIn, easeOut, easeInOut, easeOutBack, hash, hash2, vnoise, rng,
+    TAU, clamp, lerp, fract, seg, smooth, easeIn, easeOut, easeInOut, easeOutBack, hash, hash2, vnoise, vnoise2, rng,
     pack, unpack, palette, BAYER4, bayer, ditherIndex,
-    layer, put, get, fill, rect, poly, disc, line, ring, blit, blitWrap, blitScaled, outline, tile, gradient,
+    layer, put, get, fill, rect, poly, disc, line, ring, blit, blitWrap, blitScaled, flip, outline, tile, gradient,
     parseSprites, fromRows, spriteSet, fromPaths, svgPaths, FONTS, text, textWidth, screen,
   };
 });

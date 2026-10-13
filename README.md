@@ -8,11 +8,12 @@ Tools for making looping pixel-art films with their own music. You write a film 
 film-studio/
 ├── js/
 │   ├── pixelkit.js      raster core: palettes, dithering, shapes, blits, sprites, fonts, SVG paths, screen
-│   ├── scenery.js       procedural backdrops: stars, streak clouds, ridges, skylines, dunes, retro sun, tiles
+│   ├── scenery.js       procedural backdrops: stars, streak clouds, ridges, skylines, ruins, fire, dunes, retro sun, tiles
 │   ├── timeline.js      bars and beats, keyframe tweens and smooth tracks, hops, named cues
 │   ├── transitions.js   iris, mosaic, dithered flash and dissolve, wipes, shake, cracked glass
 │   ├── particles.js     stateless emitters: trails, bursts, fireworks, dust, sparkles, confetti, smoke, weather
-│   ├── level.js         text tilemaps, follow camera, actor paths and jump arcs, block bumps, carried stacks
+│   ├── level.js         text tilemaps, boxes moved through them, follow cameras, actor paths and jump arcs, block bumps
+│   ├── light.js         lamps and glows for pixel layers: a scene shaded in flat dithered steps of light
 │   ├── play.js          stepped games: a world stepped from what was pressed, and a touch stick and buttons
 │   ├── three-pixel.js   three.js bridge: a pixel pane, shards along the cracks, a pixelate/palette pass
 │   ├── limbs.js         drawn figures: arms solved in 3D, jointed arm outlines, hand points, aiming at mouths
@@ -176,16 +177,17 @@ Everything draws into layers of packed pixels: `{ w, h, d: Uint32Array }`, where
 | Colour | `palette({ name: '#hex' })`, `pack`, `unpack` |
 | Dithering | `bayer`, `ditherIndex`, `gradient(w, h, stops, { glow })` for dithered skies |
 | Shapes | `rect`, `poly`, `disc`, `line`, `ring`, `tile`. Any colour argument can be a function of `(x, y)` |
-| Copying | `blit`, `blitWrap` (repeating strips for parallax), `blitScaled` (nearest neighbour, optional flip), `outline` |
+| Copying | `blit`, `blitWrap` (repeating strips for parallax), `blitScaled` (nearest neighbour, optional flip), `flip`, `outline` |
 | Sprites | `spriteSet(text)` reads the sprite format below |
 | Vectors | `fromPaths(env, svgPaths(svgText), { scale, color, outline })` rasterises logos crisply |
 | Fonts | `text(layer, 'HELLO', x, y, colour, { font: '5x7' or '3x5', scale, shadow, max })` for typewriter reveals |
 | Screen | `screen(w, h)` holds a frame buffer; `present(ctx, dx, dy)` copies it out with an optional shake |
-| Maths | `seg`, `smooth`, easings, `hash`, `vnoise`, and a seeded `rng` for building layers |
+| Maths | `seg`, `smooth`, easings, `hash`, `vnoise`, `vnoise2` (noise in two directions), and a seeded `rng` for building layers |
 
 ### scenery.js
-- **Static strips, built once from a seed:** `clouds`, `ridge` (mountains, mesas and humps with rim light and haze), `skyline` (towers with lit windows and antenna lights), `dunes`, `brickTile`.
-- **Drawn live each frame:** `drawStars`, `drawBlinkers`, `retroSun`.
+- **Static strips, built once from a seed:** `clouds`, `ridge` (mountains, mesas and humps with rim light and haze), `skyline` (towers with lit windows and antenna lights), `dunes`, `brickTile`. For nearer, larger towers `skyline` takes `minW`, `maxW`, `grid` (px between windows), `pane` (a window's size) and `dark` (a colour for the unlit ones).
+- **`ruin(layer, { seed, bites, width, depth, rim })`** breaks the top of any strip's silhouette, a skyline's or a ridge's: each bite takes a stepped, ragged slope off it, and the strip still wraps.
+- **Drawn live each frame:** `drawStars`, `drawBlinkers`, `retroSun`, and `flame(layer, x, y, w, h, t, cols, seed)`, a fire of climbing noise that never repeats, with `cols` from its cool edge to its hot heart.
 
 ### timeline.js
 - **`Timeline.create({ bpm, bars })`** gives a clock: `at(bar, beat, step)`, `wrap`, `pulse` (a flash on every beat), `tick` (for walk cycles in time with the music), `snap`, plus `cue(name, t)` and `exportCues()`.
@@ -210,11 +212,18 @@ Particles have no state. Each one lives in a numbered spawn slot, and its positi
 ### level.js
 - **`parse(text, 16)`** turns rows of characters into a tilemap. `draw(layer, map, { '#': tile, '?': (t) => tile }, camX)` draws it, and `find('?')` locates tiles.
 - **`camera(x, screenW, worldW)`** keeps the hero in frame.
+- **For a stepped game, boxes instead of timelines:** `mover(kind, size)` moves a box `{ x, y, w, h }` (x its middle, y its foot) through the tiles, where `kind(tx, ty)` says 0 for nothing, 1 for solid and 2 for a ledge, which holds up only what comes down onto its top. `move(box, dx, dy, thru)` stops it at what is solid and says what it met, `under(box)` what it stands on, and `touches(box, test, inset)` whether it overlaps a tile the test picks out. `follow(cam, x, y, o)` moves a camera one step toward keeping a point inside a window of the screen, so it glides and never jumps. The worked example is Last Rocket (`~/Source/pixel-games/last-rocket`).
 - **Actors are timelines, not physics:** `path([{ t, x }])` gives horizontal runs. `jumps([{ t0, t1, h, peak }])` gives arcs, where `peak` makes a head-bonk that rises until then. `pose()` picks stand, run or jump frames.
 - **Helpers:** `bump` bounces a block, `stackSlot` places items carried in a swaying stack, and `fly` moves an item in an arc to a moving target.
 
+### light.js: lamps and glows for pixel layers
+A scene is drawn in its own colours on a layer of its own, lamps are set down over it, and the layer is shaded: every pixel takes the light that falls on it, in a few flat steps with a dithered seam between them, so a pool of light keeps the grain of the pixels. What is clear on the layer is not touched, so the lit scene can be set down over a sky that makes its own light.
+- **`Light.create(w, h, { steps, soft, cap })`** makes a light buffer the size of the layer. **`clear(ambient)`** sets the light everywhere, **`lamp(x, y, radius, color, power)`** adds a lamp, **`band(y, reach, color, power)`** a glow along a whole band of rows, and **`shade(layer)`** shades the layer in place. Colours are packed PixelKit colours or `[r, g, b]` from 0 to 1. Set the ambient light on one of the steps (a multiple of `1 / steps`) and what no lamp reaches stays undithered.
+- **`Light.glow(layer, x, y, radius, color, power)`** adds a halo over what is drawn, in flat dithered rings, for the flame, the bolt or the lit window itself. **`Light.wash(layer, color, amount)`** moves every drawn pixel toward a colour, for a flash or a haze, and dithers it when `amount` is a function of `(x, y)`.
+- It costs about a millisecond a frame at 384 by 216 with thirty lamps.
+
 ### play.js: games whose world is stepped
-A game that is steered, with a figure that runs and climbs where it is told, has a state that moves on step by step. Here it is stepped at a fixed rate from a log of what was pressed, so it is still a pure function of the presses and the time: `pix sheet` draws any moment of a recorded game, a turned phone can be told everything again, and the same presses always play the same game. The worked example is Short Fuse (`~/Source/pixel-games/short-fuse`).
+A game that is steered, with a figure that runs and climbs where it is told, has a state that moves on step by step. Here it is stepped at a fixed rate from a log of what was pressed, so it is still a pure function of the presses and the time: `pix sheet` draws any moment of a recorded game, a turned phone can be told everything again, and the same presses always play the same game. The worked examples are Short Fuse (`~/Source/pixel-games/short-fuse`), one screen at a time, and Last Rocket (`~/Source/pixel-games/last-rocket`), a side-scroller with tile physics from `level.js` and light from `light.js`.
 - **`Play.world({ hz, init, step, keep })`** makes the world. `init()` gives the first state, which must be plain data, since it is copied to keep. `step(state, held, hit, n)` moves it on by one step of `1 / hz` seconds, in place: `held` is the keys down during the step and `hit` those that went down in it.
 - **`input(e)`** takes the page's `{ type: 'press' | 'release', key, t }`, and **`at(t)`** gives the state after every step up to `t`. A state is kept every `keep` steps (a second's worth), so going back in time, or a press told after its step was taken, costs at most that many steps again.
 - **`Play.pad({ stick: { x, y, w, h, dead, reach }, buttons: [{ key, x, y, w, h }] })`** turns fingers into keys. A finger that comes down in the stick's place is the stick from where it came down: pushed more than `dead` px it holds `left` or `right`, `up` or `down`, or two on a diagonal, and the stick's middle follows a finger pushed past `reach`. A finger in a button's place holds its key. **`input(e)`** takes the page's pointer events and gives the key events they make, for the world and for the page to remember. `sticks` and `pressed` say where the thumbs are, for drawing them.

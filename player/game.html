@@ -181,8 +181,13 @@ function drawFrame(t) {
 const SOUNDS = /*@SOUNDS@*/;
 const A = { ctx: null, out: null, bufs: {}, last: null, muted: false, played: [] };
 // the settings a player has chosen, kept in the browser: the effects' volume and the music's, 0 to 1, and the
-// radio station, as its place in the config's list, or '' for none. "musicVolume" sets the music's to begin with.
+// radio station, by its id or else its name, so that it stays the same station when the list changes, or '' for
+// none. "musicVolume" sets the music's to begin with.
 const SET = Object.assign({ fx: 1, music: GAME.musicVolume ?? 0.6, station: '' }, (GAME.settings && store.get('settings')) || {});
+// a station by what is kept of it; a number, as was kept once, is its place in the list
+const stationKey = st => st.id || st.name;
+const stationOf = key => (/^\d+$/.test(key) ? (GAME.radio || [])[+key] : (GAME.radio || []).find(st => stationKey(st) === key));
+if (/^\d+$/.test(SET.station)) SET.station = stationOf(SET.station) ? stationKey(stationOf(SET.station)) : '';
 const fxLevel = () => (A.muted ? 0 : (GAME.volume ?? 0.8) * SET.fx);
 // the sounds are made ready as the page loads, so the first press has only to let them through
 function unlock() {
@@ -356,7 +361,7 @@ function radioSays(text, link) {
 // is more than a line of text, as "{artist} \u2013 {title}". It is asked while the station plays, every so often.
 function nowPlaying() {
   clearTimeout(R.asking);
-  const choice = SET.station, st = (GAME.radio || [])[+choice], ask = st && st.now;
+  const choice = SET.station, st = stationOf(choice), ask = st && st.now;
   if (!ask || choice === '' || R.failed || !R.el || R.el.paused) { $('radio-song').textContent = ''; return; }
   const stop = new AbortController(), late = setTimeout(() => stop.abort(), 6000);
   fetch(ask.url, { cache: 'no-store', signal: stop.signal }).then(r => (r.ok ? r.json() : null)).then(j => {
@@ -374,7 +379,7 @@ function listen() {
   try { const p = R.el.play(); if (p && p.catch) p.catch(e => { if (e && e.name !== 'AbortError' && e.name !== 'NotAllowedError') failed(); }); } catch (e) { failed(); }
 }
 function failed() {
-  const st = (GAME.radio || [])[+SET.station];
+  const st = stationOf(SET.station);
   if (!st || SET.station === '') return;
   // the next of the station's servers, and when there are none left, a word and a link
   if (++R.tries < st.urls.length) { R.el.src = st.urls[R.tries]; listen(); return; }
@@ -387,7 +392,7 @@ function tune(choice) {
   if (!R.el) {
     R.el = new Audio(); R.el.crossOrigin = 'anonymous'; R.el.preload = 'none';
     R.el.addEventListener('error', () => { if (SET.station !== '') failed(); });
-    R.el.addEventListener('playing', () => { const st = GAME.radio[+SET.station]; if (st) radioSays('Playing ' + st.name + '.'); nowPlaying(); });
+    R.el.addEventListener('playing', () => { const st = stationOf(SET.station); if (st) radioSays('Playing ' + st.name + '.'); nowPlaying(); });
     R.el.addEventListener('pause', () => { clearTimeout(R.asking); });
     if (A.ctx && A.ctx.createMediaElementSource) {
       try { R.gain = A.ctx.createGain(); A.ctx.createMediaElementSource(R.el).connect(R.gain); R.gain.connect(A.ctx.destination); } catch (e) { R.gain = null; }
@@ -396,7 +401,8 @@ function tune(choice) {
   level();
   $('radio-song').textContent = ''; clearTimeout(R.asking);
   if (choice === '') { R.el.pause(); R.el.removeAttribute('src'); R.el.load(); radioSays(''); return; }
-  const st = GAME.radio[+choice];
+  const st = stationOf(choice);
+  if (!st) { SET.station = ''; store.set('settings', SET); return; }
   radioSays('Tuning in to ' + st.name + '\u2026');
   R.el.src = st.urls[0];
   listen();
@@ -410,7 +416,7 @@ if (GAME.settings) {
   // the gear stands to the left of whichever corner buttons are showing
   const beside = ['full', 'pause'].filter(id => !$(id).hidden).length;
   gear.style.right = `calc(${8 + 48 * beside}px + env(safe-area-inset-right, 0px))`;
-  (GAME.radio || []).forEach((st, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = st.name; station.append(o); });
+  (GAME.radio || []).forEach(st => { const o = document.createElement('option'); o.value = stationKey(st); o.textContent = st.name; station.append(o); });
   if (!GAME.radio || !GAME.radio.length) { station.closest('label').hidden = true; mu.closest('label').hidden = true; }
   if (GAME.radioCredit) { const c = $('radio-credit'); c.textContent = GAME.radioCredit.text + ' '; if (GAME.radioCredit.href) { const a = document.createElement('a'); a.href = GAME.radioCredit.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = GAME.radioCredit.link || GAME.radioCredit.href; c.append(a); } }
   fx.value = Math.round(SET.fx * 100); mu.value = Math.round(SET.music * 100); station.value = SET.station;
@@ -426,7 +432,7 @@ if (GAME.settings) {
   card.addEventListener('submit', e => { e.preventDefault(); open(false); });
   $('veil').addEventListener('pointerdown', () => { card.hidden = true; setPaused = false; gear.setAttribute('aria-expanded', 'false'); });
   // a station chosen before is taken up at the first press, which is when a browser lets sound start
-  if (SET.station !== '' && GAME.radio && GAME.radio[+SET.station]) { tune(SET.station); radioSays(''); }
+  if (SET.station !== '' && stationOf(SET.station)) { tune(SET.station); radioSays(''); } else if (SET.station !== '') { SET.station = ''; station.value = ''; }
 }
 document.addEventListener('keydown', e => {
   if (asking) { if (e.code === 'Escape') asking(null); return; }

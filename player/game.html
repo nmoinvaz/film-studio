@@ -19,6 +19,19 @@
      game blurs the picture under it, so a game against a clock cannot be studied while it stands still */
   .full.pause.beside { right: calc(56px + env(safe-area-inset-right, 0px)); }
   .full.pause svg { stroke-width: 2.6; stroke-linecap: butt; stroke-linejoin: round; }
+  /* the settings: a gear among the corner buttons, and a card under them with the volumes and the radio */
+  .full.gear svg { stroke-width: 1.5; }
+  .settings { position: fixed; top: calc(56px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); box-sizing: border-box; width: min(300px, calc(100% - 16px)); display: grid; gap: 10px; margin: 0; padding: 14px; border-radius: 10px; background: var(--note-ground); color: var(--note); font: 14px/1.35 ui-sans-serif, system-ui, sans-serif; touch-action: manipulation; }
+  .settings[hidden] { display: none; }
+  .settings b { font-size: 15px; }
+  .settings label { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 10px; }
+  .settings input[type=range] { width: 100%; accent-color: var(--focus); }
+  .settings select { width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--note); border-radius: 6px; background: #fffdf6; color: #17110a; font: inherit; }
+  .settings p { margin: 0; font-size: 13px; opacity: 0.9; }
+  .settings p:empty { display: none; }
+  .settings a { color: var(--focus); }
+  .settings button { padding: 8px 16px; border: 0; border-radius: 6px; background: var(--focus); color: #17110a; font: inherit; font-weight: 600; cursor: pointer; }
+  .settings :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .veil { position: fixed; inset: 0; display: grid; place-content: center; gap: 6px; margin: 0; background: rgba(8, 6, 5, 0.62); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: var(--note); font: 15px ui-sans-serif, system-ui, sans-serif; text-align: center; cursor: pointer; touch-action: manipulation; }
   .veil[hidden] { display: none; }
   .veil b { font-size: 30px; letter-spacing: 0.14em; text-transform: uppercase; }
@@ -42,6 +55,8 @@
 <div class="stage"><canvas id="screen" tabindex="0" aria-label="/*@ALT@*/"></canvas></div>
 <div class="veil" id="veil" hidden><b>Paused</b><span id="veil-how"></span></div>
 <button class="full pause" id="pause" type="button" aria-label="Pause" aria-pressed="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="out" d="M5.2 3v10M10.8 3v10"/><path class="in" d="M5 3l8 5-8 5z"/></svg></button>
+<button class="full gear" id="gear" type="button" aria-label="Settings" aria-expanded="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.3"/><path d="M8 1.6v2.1M8 12.3v2.1M1.6 8h2.1M12.3 8h2.1M3.5 3.5L5 5M11 11l1.5 1.5M3.5 12.5L5 11M11 5l1.5-1.5"/></svg></button>
+<form class="settings" id="settings" autocomplete="off" hidden><b>Settings</b><label>Effects <input type="range" id="fx" min="0" max="100" step="1"></label><label>Music <input type="range" id="mu" min="0" max="100" step="1"></label><label>Station <select id="station"><option value="">Off</option></select></label><p id="radio-says"></p><p id="radio-credit"></p><button type="submit">Done</button></form>
 <button class="full" id="full" type="button" aria-label="Full screen" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button>
 <form class="ask" id="ask" autocomplete="off" hidden><label id="ask-label" for="ask-text"></label><div><input id="ask-text" type="text" enterkeyhint="done" autocapitalize="words" spellcheck="false"><button type="submit">OK</button></div></form>
 <div class="home" id="home" hidden><p id="home-says"></p><div><button type="button" class="yes" id="home-yes">Show me how</button><button type="button" id="home-no">Not now</button></div></div>
@@ -144,18 +159,23 @@ function drawFrame(t) {
 // as { t, say, rate, pitch, gain }, where the browser has one.
 const SOUNDS = /*@SOUNDS@*/;
 const A = { ctx: null, out: null, bufs: {}, last: null, muted: false, played: [] };
+// the settings a player has chosen, kept in the browser: the effects' volume and the music's, 0 to 1, and the
+// radio station, as its place in the config's list, or '' for none
+const SET = Object.assign({ fx: 1, music: 0.6, station: '' }, (GAME.settings && store.get('settings')) || {});
+const fxLevel = () => (A.muted ? 0 : (GAME.volume ?? 0.8) * SET.fx);
 // the sounds are made ready as the page loads, so the first press has only to let them through
 function unlock() {
   if (!A.ctx) return;
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* not supported */ }
   if (A.ctx.state !== 'running' && !document.hidden && !C.paused) { const p = A.ctx.resume(); if (p && p.catch) p.catch(() => {}); }
+  if (R.el && SET.station !== '' && R.el.paused && !C.paused && !R.failed) listen();
 }
 (function () {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx || !Object.keys(SOUNDS).length) return;
   A.ctx = new Ctx();
   A.out = A.ctx.createGain();
-  A.out.gain.value = GAME.volume ?? 0.8;
+  A.out.gain.value = fxLevel();
   A.out.connect(A.ctx.destination);
   for (const [name, b64] of Object.entries(SOUNDS)) {
     const bin = atob(b64), bytes = new Uint8Array(bin.length);
@@ -187,7 +207,7 @@ function speak(e) {
   if (A.muted || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
   try {
     const u = new SpeechSynthesisUtterance(e.say);
-    u.rate = e.rate || 1; u.pitch = e.pitch ?? 1; u.volume = Math.min(1, (e.gain ?? 1) * (GAME.volume ?? 0.8) * 1.25); u.lang = e.lang || 'en-US';
+    u.rate = e.rate || 1; u.pitch = e.pitch ?? 1; u.volume = Math.min(1, (e.gain ?? 1) * fxLevel() * 1.25); u.lang = e.lang || 'en-US';
     speechSynthesis.speak(u);
   } catch (err) { /* no voice */ }
 }
@@ -275,7 +295,8 @@ function pause(on) {
     C.pos = now();
   } else C.base = performance.now() / 1000;
   C.paused = on;
-  hush(on || document.hidden);
+  hush((on && !carding()) || document.hidden);
+  if (R.el && SET.station !== '') { if (on && !carding()) R.el.pause(); else if (!on) listen(); }
   try { if (window.speechSynthesis) speechSynthesis[on ? 'pause' : 'resume'](); } catch (e) { /* no voice */ }
   $('veil').hidden = !on;
   $('pause').classList.toggle('on', on);
@@ -291,12 +312,90 @@ if (GAME.pause) {
   veil.addEventListener('pointerdown', e => { e.preventDefault(); pause(false); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
 }
+// ---------- music: a radio station, played as a stream ----------
+// With "radio" in the game entry, a list of { name, urls, home }, the settings offer the stations. A stream is
+// played by an audio element whose sound goes through the page's own sound, so that its volume can be set on a
+// phone too, which takes no volume from a page's audio element itself. It stops while the game is paused. A
+// station that cannot be played, as on a page that may not reach other sites, says so, with a link to hear it
+// in another tab.
+const R = { el: null, gain: null, tries: 0, failed: false };
+// whether the settings card is open: the game stands still then, but the radio and the page's sound go on
+const carding = () => !!GAME.settings && !$('settings').hidden;
+function level() {
+  const v = A.muted ? 0 : SET.music;
+  if (R.gain) R.gain.gain.value = v; else if (R.el) R.el.volume = v;
+}
+function radioSays(text, link) {
+  const p = $('radio-says');
+  p.textContent = text;
+  if (link) { const a = document.createElement('a'); a.href = link.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = link.text; p.append(' ', a); }
+}
+function listen() {
+  if (!R.el || SET.station === '' || (C.paused && !carding())) return;
+  if (A.ctx && A.ctx.state !== 'running' && !document.hidden) { const p = A.ctx.resume(); if (p && p.catch) p.catch(() => {}); }
+  try { const p = R.el.play(); if (p && p.catch) p.catch(e => { if (e && e.name !== 'AbortError' && e.name !== 'NotAllowedError') failed(); }); } catch (e) { failed(); }
+}
+function failed() {
+  const st = (GAME.radio || [])[+SET.station];
+  if (!st || SET.station === '') return;
+  // the next of the station's servers, and when there are none left, a word and a link
+  if (++R.tries < st.urls.length) { R.el.src = st.urls[R.tries]; listen(); return; }
+  R.failed = true;
+  const framed = window.top !== window;
+  radioSays(framed ? st.name + ' cannot play inside this page, which may not reach other sites.' : st.name + ' cannot be played just now.', st.home && { href: st.home, text: 'Listen in a new tab' });
+}
+function tune(choice) {
+  SET.station = choice; store.set('settings', SET);
+  R.tries = 0; R.failed = false;
+  if (!R.el) {
+    R.el = new Audio(); R.el.crossOrigin = 'anonymous'; R.el.preload = 'none';
+    R.el.addEventListener('error', () => { if (SET.station !== '') failed(); });
+    R.el.addEventListener('playing', () => { const st = GAME.radio[+SET.station]; if (st) radioSays('Playing ' + st.name + '.'); });
+    if (A.ctx && A.ctx.createMediaElementSource) {
+      try { R.gain = A.ctx.createGain(); A.ctx.createMediaElementSource(R.el).connect(R.gain); R.gain.connect(A.ctx.destination); } catch (e) { R.gain = null; }
+    }
+  }
+  level();
+  if (choice === '') { R.el.pause(); R.el.removeAttribute('src'); R.el.load(); radioSays(''); return; }
+  const st = GAME.radio[+choice];
+  radioSays('Tuning in to ' + st.name + '\u2026');
+  R.el.src = st.urls[0];
+  listen();
+}
+// With "settings" a gear among the corner buttons opens a card: the effects' volume, the music's, and the radio.
+// The game is paused while it is open, where the page can pause it.
+let setPaused = false;
+if (GAME.settings) {
+  const gear = $('gear'), card = $('settings'), fx = $('fx'), mu = $('mu'), station = $('station');
+  gear.hidden = false;
+  // the gear stands to the left of whichever corner buttons are showing
+  const beside = ['full', 'pause'].filter(id => !$(id).hidden).length;
+  gear.style.right = `calc(${8 + 48 * beside}px + env(safe-area-inset-right, 0px))`;
+  (GAME.radio || []).forEach((st, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = st.name; station.append(o); });
+  if (!GAME.radio || !GAME.radio.length) { station.closest('label').hidden = true; mu.closest('label').hidden = true; }
+  if (GAME.radioCredit) { const c = $('radio-credit'); c.textContent = GAME.radioCredit.text + ' '; if (GAME.radioCredit.href) { const a = document.createElement('a'); a.href = GAME.radioCredit.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = GAME.radioCredit.link || GAME.radioCredit.href; c.append(a); } }
+  fx.value = Math.round(SET.fx * 100); mu.value = Math.round(SET.music * 100); station.value = SET.station;
+  fx.addEventListener('input', () => { SET.fx = fx.value / 100; if (A.out) A.out.gain.value = fxLevel(); store.set('settings', SET); });
+  mu.addEventListener('input', () => { SET.music = mu.value / 100; level(); store.set('settings', SET); });
+  station.addEventListener('change', () => tune(station.value));
+  const open = on => {
+    card.hidden = !on; gear.setAttribute('aria-expanded', String(on));
+    if (on && GAME.pause && !C.paused) { pause(true); setPaused = true; }
+    else if (!on && setPaused) { setPaused = false; pause(false); }
+  };
+  gear.addEventListener('click', () => { open(card.hidden); gear.blur(); });
+  card.addEventListener('submit', e => { e.preventDefault(); open(false); });
+  $('veil').addEventListener('pointerdown', () => { card.hidden = true; setPaused = false; gear.setAttribute('aria-expanded', 'false'); });
+  // a station chosen before is taken up at the first press, which is when a browser lets sound start
+  if (SET.station !== '' && GAME.radio && GAME.radio[+SET.station]) { tune(SET.station); radioSays(''); }
+}
 document.addEventListener('keydown', e => {
   if (asking) { if (e.code === 'Escape') asking(null); return; }
+  if (e.target && e.target.closest && e.target.closest('#settings')) return;
   if (GAME.pause && e.code === 'KeyP' && !KEYS.KeyP && !e.repeat) { pause(!C.paused); return; }
   if (C.paused) return;
   if (e.code === 'KeyF' && !KEYS.KeyF && !e.repeat) { toggleFullscreen(); return; }
-  if (e.code === 'KeyM' && !KEYS.KeyM && !e.repeat) { A.muted = !A.muted; if (A.out) A.out.gain.value = A.muted ? 0 : GAME.volume ?? 0.8; return; }
+  if (e.code === 'KeyM' && !KEYS.KeyM && !e.repeat) { A.muted = !A.muted; if (A.out) A.out.gain.value = fxLevel(); level(); return; }
   const key = KEYS[e.code];
   if (!key || e.metaKey || e.ctrlKey || e.altKey) return;
   e.preventDefault();
@@ -325,7 +424,7 @@ if (GAME.moves) stage.addEventListener('pointermove', e => { if (down.has(e.poin
 stage.addEventListener('contextmenu', e => e.preventDefault());
 
 // hooks for `pix check`, and for a script to play the game: hold the clock at t, press a key at a time
-window.PLAYER = { loop: CONFIG.loop, filmError: gameError, get game() { return game; }, played: A.played, now, get paused() { return C.paused; } };
+window.PLAYER = { loop: CONFIG.loop, filmError: gameError, get game() { return game; }, played: A.played, now, get paused() { return C.paused; }, settings: SET, radio: R };
 window.seek = t => { C.fixed = t; if (game) drawFrame(t); return true; };
 window.press = (key, t, type = 'press') => { send({ type, key, t: t == null ? now() : t }); return true; };
 window.ready = true;

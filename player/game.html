@@ -182,12 +182,15 @@ const SOUNDS = /*@SOUNDS@*/;
 const A = { ctx: null, out: null, bufs: {}, last: null, muted: false, played: [] };
 // the settings a player has chosen, kept in the browser: the effects' volume and the music's, 0 to 1, and the
 // radio station, by its id or else its name, so that it stays the same station when the list changes, or '' for
-// none. "musicVolume" sets the music's to begin with, and "radioDefault" the station, by its id.
-const SET = Object.assign({ fx: 1, music: GAME.musicVolume ?? 0.6, station: GAME.radioDefault || '' }, (GAME.settings && store.get('settings')) || {});
-// a station by what is kept of it; a number, as was kept once, is its place in the list
+// none. "musicVolume" sets the music's to begin with, and "radioDefault" the station, by its id. Only what the
+// player chose is kept, so the game's own settings can change under it.
+const CHOSEN = (GAME.settings && store.get('chosen')) || {};
+// settings kept whole, defaults and all, give their volumes but not their station
+if (GAME.settings && !store.get('chosen')) { const was = store.get('settings') || {}; for (const k of ['fx', 'music']) if (typeof was[k] === 'number') CHOSEN[k] = was[k]; }
+const SET = Object.assign({ fx: 1, music: GAME.musicVolume ?? 0.6, station: GAME.radioDefault || '' }, CHOSEN);
+const choose = (key, value) => { SET[key] = CHOSEN[key] = value; store.set('chosen', CHOSEN); };
 const stationKey = st => st.id || st.name;
-const stationOf = key => (/^\d+$/.test(key) ? (GAME.radio || [])[+key] : (GAME.radio || []).find(st => stationKey(st) === key));
-if (/^\d+$/.test(SET.station)) SET.station = stationOf(SET.station) ? stationKey(stationOf(SET.station)) : '';
+const stationOf = key => (GAME.radio || []).find(st => stationKey(st) === key);
 const fxLevel = () => (A.muted ? 0 : (GAME.volume ?? 0.8) * SET.fx);
 // the sounds are made ready as the page loads, so the first press has only to let them through
 function unlock() {
@@ -388,7 +391,7 @@ function failed() {
   radioSays(st.name + ' cannot be played from this page.', st.home && { href: st.home, text: 'Listen in a new tab' });
 }
 function tune(choice) {
-  SET.station = choice; store.set('settings', SET);
+  SET.station = choice;
   R.tries = 0; R.failed = false;
   if (!R.el) {
     R.el = new Audio(); R.el.crossOrigin = 'anonymous'; R.el.preload = 'none';
@@ -403,7 +406,7 @@ function tune(choice) {
   $('radio-song').textContent = ''; clearTimeout(R.asking);
   if (choice === '') { R.el.pause(); R.el.removeAttribute('src'); R.el.load(); radioSays(''); return; }
   const st = stationOf(choice);
-  if (!st) { SET.station = ''; store.set('settings', SET); return; }
+  if (!st) { SET.station = ''; return; }
   radioSays('Tuning in to ' + st.name + '\u2026');
   R.el.src = st.urls[0];
   listen();
@@ -421,9 +424,9 @@ if (GAME.settings) {
   if (!GAME.radio || !GAME.radio.length) { station.closest('label').hidden = true; mu.closest('label').hidden = true; }
   if (GAME.radioCredit) { const c = $('radio-credit'); c.textContent = GAME.radioCredit.text + ' '; if (GAME.radioCredit.href) { const a = document.createElement('a'); a.href = GAME.radioCredit.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = GAME.radioCredit.link || GAME.radioCredit.href; c.append(a); } }
   fx.value = Math.round(SET.fx * 100); mu.value = Math.round(SET.music * 100); station.value = SET.station;
-  fx.addEventListener('input', () => { SET.fx = fx.value / 100; if (A.out) A.out.gain.value = fxLevel(); store.set('settings', SET); });
-  mu.addEventListener('input', () => { SET.music = mu.value / 100; level(); store.set('settings', SET); });
-  station.addEventListener('change', () => tune(station.value));
+  fx.addEventListener('input', () => { choose('fx', fx.value / 100); if (A.out) A.out.gain.value = fxLevel(); });
+  mu.addEventListener('input', () => { choose('music', mu.value / 100); level(); });
+  station.addEventListener('change', () => { choose('station', station.value); tune(station.value); });
   const open = on => {
     card.hidden = !on; gear.setAttribute('aria-expanded', String(on));
     if (on && GAME.pause && !C.paused) { pause(true); setPaused = true; }
@@ -434,7 +437,12 @@ if (GAME.settings) {
   $('veil').addEventListener('pointerdown', () => { card.hidden = true; setPaused = false; gear.setAttribute('aria-expanded', 'false'); });
   // a station chosen before, or the game's own, is tuned in at the first press, which is when a browser lets
   // sound start, and nothing is fetched before then
-  if (SET.station !== '' && stationOf(SET.station)) R.later = true; else if (SET.station !== '') { SET.station = ''; station.value = ''; }
+  // A chosen station gone from the list gives way to the game's own.
+  if (SET.station !== '' && !stationOf(SET.station)) {
+    delete CHOSEN.station; store.set('chosen', CHOSEN);
+    SET.station = stationOf(GAME.radioDefault || '') ? GAME.radioDefault : ''; station.value = SET.station;
+  }
+  if (SET.station !== '') R.later = true;
 }
 document.addEventListener('keydown', e => {
   if (asking) { if (e.code === 'Escape') asking(null); return; }

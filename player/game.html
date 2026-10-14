@@ -182,8 +182,8 @@ const SOUNDS = /*@SOUNDS@*/;
 const A = { ctx: null, out: null, bufs: {}, last: null, muted: false, played: [] };
 // the settings a player has chosen, kept in the browser: the effects' volume and the music's, 0 to 1, and the
 // radio station, by its id or else its name, so that it stays the same station when the list changes, or '' for
-// none. "musicVolume" sets the music's to begin with.
-const SET = Object.assign({ fx: 1, music: GAME.musicVolume ?? 0.6, station: '' }, (GAME.settings && store.get('settings')) || {});
+// none. "musicVolume" sets the music's to begin with, and "radioDefault" the station, by its id.
+const SET = Object.assign({ fx: 1, music: GAME.musicVolume ?? 0.6, station: GAME.radioDefault || '' }, (GAME.settings && store.get('settings')) || {});
 // a station by what is kept of it; a number, as was kept once, is its place in the list
 const stationKey = st => st.id || st.name;
 const stationOf = key => (/^\d+$/.test(key) ? (GAME.radio || [])[+key] : (GAME.radio || []).find(st => stationKey(st) === key));
@@ -194,7 +194,8 @@ function unlock() {
   if (!A.ctx) return;
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* not supported */ }
   if (A.ctx.state !== 'running' && !document.hidden && !C.paused) { const p = A.ctx.resume(); if (p && p.catch) p.catch(() => {}); }
-  if (R.el && SET.station !== '' && R.el.paused && !C.paused && !R.failed) listen();
+  if (R.later) { R.later = false; tune(SET.station); }
+  else if (R.el && SET.station !== '' && R.el.paused && !C.paused && !R.failed) listen();
 }
 (function () {
   const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -344,7 +345,7 @@ if (GAME.pause) {
 // phone too, which takes no volume from a page's audio element itself. It stops while the game is paused. A
 // station that cannot be played from the page, as one that may not reach other sites, or one the station turns
 // away, says so, with a link to hear it in another tab.
-const R = { el: null, gain: null, tries: 0, failed: false, song: '', asking: null };
+const R = { el: null, gain: null, tries: 0, failed: false, song: '', asking: null, later: false };
 // whether the settings card is open: the game stands still then, but the radio and the page's sound go on
 const carding = () => !!GAME.settings && !$('settings').hidden;
 function level() {
@@ -431,8 +432,9 @@ if (GAME.settings) {
   gear.addEventListener('click', () => { open(card.hidden); gear.blur(); });
   card.addEventListener('submit', e => { e.preventDefault(); open(false); });
   $('veil').addEventListener('pointerdown', () => { card.hidden = true; setPaused = false; gear.setAttribute('aria-expanded', 'false'); });
-  // a station chosen before is taken up at the first press, which is when a browser lets sound start
-  if (SET.station !== '' && stationOf(SET.station)) { tune(SET.station); radioSays(''); } else if (SET.station !== '') { SET.station = ''; station.value = ''; }
+  // a station chosen before, or the game's own, is tuned in at the first press, which is when a browser lets
+  // sound start, and nothing is fetched before then
+  if (SET.station !== '' && stationOf(SET.station)) R.later = true; else if (SET.station !== '') { SET.station = ''; station.value = ''; }
 }
 document.addEventListener('keydown', e => {
   if (asking) { if (e.code === 'Escape') asking(null); return; }

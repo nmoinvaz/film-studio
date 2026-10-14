@@ -6,6 +6,7 @@ roundness and width follow its second formant, found by LPC. Between syllables t
     uv run --with librosa --with soundfile py/mouth.py edit/stems/vocals.wav mouth.json
 
 Writes { fps, open: [], round: [], wide: [] }, each 0..1 per frame, for a face to shape its mouth from.
+shapes(y), for a voice at SR, gives the same for a script that measures many lines.
 """
 import argparse
 import json
@@ -29,12 +30,8 @@ def formants(frame, order=10):
     return (f[0], f[1]) if len(f) >= 2 else None
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('vocals')
-    ap.add_argument('out')
-    a = ap.parse_args()
-    y, _ = librosa.load(a.vocals, sr=SR, mono=True)
+def shapes(y):
+    """How open, round and wide a mouth is in each frame of a voice y at SR, as the dict main writes."""
     hop, win = SR // FPS, int(0.04 * SR)
     n = len(y) // hop
     db = np.full(n, -120.0)
@@ -63,9 +60,21 @@ def main():
             r += (round_[i] - r) * 0.45
             w += (wide[i] - w) * 0.45
         out['open'].append(round(o, 2)); out['round'].append(round(r, 2)); out['wide'].append(round(w, 2))
+    out['voiced'] = float((loud > 0).mean())
+    out['heard'] = [float(np.mean(round_[loud > 0])) if (loud > 0).any() else 0.0, float(np.mean(wide[loud > 0])) if (loud > 0).any() else 0.0]
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('vocals')
+    ap.add_argument('out')
+    a = ap.parse_args()
+    y, _ = librosa.load(a.vocals, sr=SR, mono=True)
+    out = shapes(y)
+    voiced, (rnd, wd) = out.pop('voiced'), out.pop('heard')
     json.dump(out, open(a.out, 'w'), separators=(',', ':'))
-    voiced = (loud > 0).mean()
-    print(f'{a.out}: {n} frames, voiced {voiced:.0%}, mean open {np.mean(out["open"]):.2f}, round {np.mean(round_[loud > 0]):.2f}, wide {np.mean(wide[loud > 0]):.2f}')
+    print(f'{a.out}: {len(out["open"])} frames, voiced {voiced:.0%}, mean open {np.mean(out["open"]):.2f}, round {rnd:.2f}, wide {wd:.2f}')
 
 
 if __name__ == '__main__':

@@ -21,6 +21,9 @@
   // of 1 / hz seconds, in place: held is the keys down during the step and hit those that went down in it, each
   // as { key: true }, and n is the step's number. A state is kept every `keep` steps (a second's worth), so going
   // back in time, or being told of a press after its step was taken, costs at most that many steps again.
+  // save() gives where the world has come to, as plain data, and a world made with it as `from` and told the same
+  // events again takes it up there, so a long game can be played through in pieces, as a server checking a score
+  // does. Events from before that step are counted in it already.
   function world(o) {
     const hz = o.hz || 60, keep = o.keep || hz, events = [], kept = [];
     let state = null, held = {}, n = 0, ei = 0;
@@ -31,8 +34,8 @@
       const k = kept[kept.length - 1];
       state = copy(k.state); held = copy(k.held); n = k.n; ei = k.ei;
     }
-    kept.push({ n: 0, ei: 0, held: {}, state: copy(o.init()) });
-    restart(0);
+    kept.push(o.from ? copy(o.from) : { n: 0, ei: 0, held: {}, state: copy(o.init()) });
+    restart(kept[0].n);
     // a key pressed or let go at e.t seconds; anything else is ignored
     function input(e) {
       if ((e.type !== 'press' && e.type !== 'release') || e.key == null) return;
@@ -41,7 +44,7 @@
       while (i > 0 && events[i - 1].s > ev.s) i--;
       events.splice(i, 0, ev);
       // its step was taken already: take it again from the last kept state before it
-      if (ev.s < n) { while (kept.length > 1 && kept[kept.length - 1].n > ev.s) kept.pop(); restart(ev.s); }
+      if (ev.s < n && ev.s >= kept[0].n) { while (kept.length > 1 && kept[kept.length - 1].n > ev.s) kept.pop(); restart(ev.s); }
     }
     function at(t) {
       const to = stepOf(t);
@@ -59,7 +62,8 @@
       }
       return state;
     }
-    return { input, at, hz, events };
+    const save = () => ({ n, ei, held: copy(held), state: copy(state) });
+    return { input, at, save, hz, events };
   }
 
   // pad({ stick: { x, y, w, h, dead, reach }, buttons: [{ key, x, y, w, h }] }): the places on the picture, in

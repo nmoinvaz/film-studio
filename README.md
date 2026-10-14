@@ -45,6 +45,7 @@ film-studio/
 │   ├── beads.js         drawn films: strung in glass seed beads, like Maasai beadwork, with a scene light and relief
 │   ├── paint.js         films painted in oil: three.js scenes, or flat drawings lit as solids, in layered brushstrokes
 │   ├── oil.js           drawn films: painted in oil on a plain canvas, each sheet painted once, quick enough for a game
+│   ├── starry.js        drawn films: in the manner of The Starry Night, dashes along currents, rings round lights, whorls
 │   ├── klimt.js         drawn films: gold leaf, spirals, patterned robes and flower meadows, in the manner of Klimt
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
 │   ├── title.js         a film's opening credit: the song's title and artist written on in thin type, the maker's credits
@@ -512,6 +513,16 @@ For films and games that look painted in oil, as `paint.js` paints them, with no
 - **`light`** is the light on what moves: its `dir`, its `key` colour and the place's dim light from `up` and `down`. **`lit(colour, nx, ny, o)`** gives a surface's colour under it.
 - **`stroke(g, x, y, angle, length, width, colour, o)`** is one brushstroke, for a lit window or a spark. **`fill`**, **`line`** and **`text`** draw the few things that are not painted.
 - Thin things such as struts and glazing bars are lost under the strokes. Draw them over the painted sheet, as the Rooftops game does (`~/Source/pixel-games/rooftops`).
+
+### starry.js: painting like The Starry Night
+For films and games painted as Van Gogh painted The Starry Night, on a plain 2D canvas with no WebGL. Everything is laid in thick dashes of a few colours side by side, and each run of them follows a current drawn first, so the strokes read as his and not as noise. Rings go round a light, a whorl turns in on itself, a wave rolls across a sky and a wall is brushed up and down. Forms are rimmed in a dark blue ink.
+- **`dash(g, x, y, ang, len, width, colour, ridge)`** is one dash with a paler ridge along it. `ang` is an angle, or a current `(x, y) => angle` that it follows as it goes.
+- **`lay(g, x, y, w, h, o)`** lays rows of dashes over a box on a jittered grid, with `step`, `len`, `width`, `ang`, and `colour(x, y, r)` or `cols`. A dash whose colour comes back empty is left out, so one current and one colour rule can paint a whole sky.
+- **What stands still is painted once.** **`texture(make, size, o)`** gives a texture that tiles, for `createPattern`, so a wall or the ground is filled each frame for nothing. **`rings(g, x, y, r, o)`** paints rings round a point, coloured by how far out they are, and **`halo(make, r, cols, o)`** puts them on a canvas of their own, for a star or a lamp that is set down turning.
+- **`sprite(make, layer, o)`** paints a PixelKit layer over in dashes of its own colours, running along the edges between them. Its dark outline is set back over them in the ink. Every sprite of a pixel game can be painted this way once and kept.
+- **`line(g, points, width)`** draws in the ink, and **`Starry.C`** names the painting's colours.
+
+The worked example is the Starry Night version of Last Rocket (`~/Source/pixel-games/last-rocket/starry`), which draws 1280 x 720 at 60 frames a second in Chrome.
 
 ### gl.js: shaders in a 2D-canvas film
 **`Gl.create(env, w, h)`** makes a WebGL2 canvas for full-screen fragment shaders: skies, water, tunnels and post passes that a 2D canvas can't draw. **`program(source)`** compiles a shader that starts with **`Gl.LIB`** (the uniforms `res` and `t`, the output `o`, noise, fbm, a cosine palette, hue rotation and sRGB conversions). **`draw(program, uniforms)`** renders it and returns the canvas to `drawImage` into the film. A uniform given a canvas binds it as a texture. Films that use it render with `shoot.js`.

@@ -145,6 +145,25 @@ function start(size) {
     $('note').hidden = false;
   }
 }
+// With "resume" a game in progress is kept in the browser as it goes, as what was pressed and when, and a page
+// loaded again, by a reload or by a new version of the page, takes it up where it was, paused. A run is kept only
+// while the game says it is playing, and taken up only within half a day, and only by the same rules: "resume"
+// names the game's rules file, and the build puts a mark of it in the page.
+let resumed = false;
+if (GAME.resume) {
+  const run = store.get('run');
+  if (run && run.key === GAME.resumeKey && Date.now() - run.at < 12 * 3600 * 1000 && Array.isArray(run.pressed)) {
+    pressed.push(...run.pressed);
+    C.pos = run.t; C.base = performance.now() / 1000;
+    resumed = true;
+  }
+}
+const keep = () => {
+  if (!GAME.resume || !game || C.fixed != null) return;
+  const t = now();
+  store.set('run', game.playing && game.playing(t) ? { key: GAME.resumeKey, t, at: Date.now(), pressed } : null);
+};
+if (GAME.resume) { setInterval(keep, 2000); window.addEventListener('pagehide', keep); document.addEventListener('visibilitychange', keep); }
 resize();
 function drawFrame(t) {
   game.draw(ag, t);
@@ -423,8 +442,11 @@ for (const ev of ['pointerup', 'pointercancel']) stage.addEventListener(ev, e =>
 if (GAME.moves) stage.addEventListener('pointermove', e => { if (down.has(e.pointerId)) send(Object.assign({ type: 'move', key: 'pointer', id: e.pointerId }, at(e))); });
 stage.addEventListener('contextmenu', e => e.preventDefault());
 
+// a run taken up after a reload waits, paused, to be gone on with
+if (resumed) { pause(true); if (GAME.pause) $('veil-how').textContent = 'Your game was kept. ' + $('veil-how').textContent; }
+
 // hooks for `pix check`, and for a script to play the game: hold the clock at t, press a key at a time
-window.PLAYER = { loop: CONFIG.loop, filmError: gameError, get game() { return game; }, played: A.played, now, get paused() { return C.paused; }, settings: SET, radio: R };
+window.PLAYER = { loop: CONFIG.loop, filmError: gameError, get game() { return game; }, played: A.played, now, get paused() { return C.paused; }, get resumed() { return resumed; }, settings: SET, radio: R };
 window.seek = t => { C.fixed = t; if (game) drawFrame(t); return true; };
 window.press = (key, t, type = 'press') => { send({ type, key, t: t == null ? now() : t }); return true; };
 window.ready = true;

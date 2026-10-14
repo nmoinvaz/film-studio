@@ -35,6 +35,7 @@ Config (paths are relative to the config file):
 """
 import argparse
 import base64
+import hashlib
 import json
 import os
 import shutil
@@ -87,6 +88,12 @@ def main():
     if audio and audio.get('embed', True):
         audio_b64 = base64.b64encode(open(rel(audio['src']), 'rb').read()).decode()
     page_cfg = {k: cfg[k] for k in ('title', 'credit', 'art', 'loop', 'film', 'sections', 'cells', 'poster', 'smooth', 'game') if k in cfg}
+    # a game that keeps a run across a reload takes it up only under the same rules: a mark of its rules file, or
+    # of all its scripts when "resume" names none
+    if isinstance(page_cfg.get('game'), dict) and page_cfg['game'].get('resume'):
+        named = page_cfg['game']['resume']
+        sources = [named] if isinstance(named, str) else (cfg.get('film') or {}).get('scripts', [])
+        page_cfg['game'] = dict(page_cfg['game'], resumeKey=hashlib.sha1(b''.join(open(rel(f), 'rb').read() for f in sources)).hexdigest()[:16])
     page_cfg['film'] = {'global': cfg['film'].get('global', 'Film')}
     if audio:
         page_cfg['audio'] = {'src': os.path.basename(audio['src'])}

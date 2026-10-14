@@ -71,6 +71,31 @@ def wrap(html, app=False, icon=None):
     return WRAP + (APP if app else '') + links + html.replace('</style>\n', '</style>\n</head>\n<body>\n', 1) + '\n</body>\n</html>\n'
 
 
+def write_scores(scores, key, title, rel, where):
+    """The scores server for a game, beside its page: scores/ with player/scores.js as its index, play.js, the
+    game's rules and setup.js, which says the rules' mark and the pages that may post, and wrangler.jsonc, for
+    `npx wrangler deploy` run where the page is. "worker" names the Worker and "origins" the pages."""
+    folder = os.path.join(where, 'scores')
+    os.makedirs(folder, exist_ok=True)
+    shutil.copy(os.path.join(HERE, 'scores.js'), os.path.join(folder, 'index.js'))
+    shutil.copy(os.path.join(HERE, '..', 'js', 'play.js'), os.path.join(folder, 'play.js'))
+    shutil.copy(rel(scores['rules']), os.path.join(folder, 'rules.js'))
+    with open(os.path.join(folder, 'setup.js'), 'w') as f:
+        f.write(f"// written by film-studio's player/build.py for {title}: the mark of the rules a run is played under,\n"
+                f"// and the pages that may post to the scores\nexport default {json.dumps({'key': key, 'origins': scores.get('origins', [])})};\n")
+    wrangler = {
+        'name': scores['worker'],
+        'main': 'scores/index.js',
+        'compatibility_date': '2026-06-01',
+        'workers_dev': True,
+        'durable_objects': {'bindings': [{'name': 'BOARD', 'class_name': 'Board'}]},
+        'migrations': [{'tag': 'v1', 'new_sqlite_classes': ['Board']}],
+        'observability': {'enabled': True},
+    }
+    with open(os.path.join(where, 'wrangler.jsonc'), 'w') as f:
+        f.write(f"// the scores server for {title}, written by film-studio's player/build.py\n" + json.dumps(wrangler, indent=2) + '\n')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('config')
@@ -98,6 +123,18 @@ def main():
     updates = isinstance(page_cfg.get('game'), dict) and page_cfg['game'].get('updates') and not a.artifact
     if updates:
         page_cfg['game'] = dict(page_cfg['game'], build='@BUILD@')
+    # A game that posts its scores names its rules and the server's address. The page gets the address and a mark
+    # of the rules, and the server, film-studio's player/scores.js, is written beside the page (see below). An
+    # artifact may not reach other sites, so it has no scores.
+    scores = isinstance(page_cfg.get('game'), dict) and page_cfg['game'].get('scores')
+    if scores:
+        score_key = hashlib.sha1(open(rel(scores['rules']), 'rb').read()).hexdigest()[:16]
+        game = dict(page_cfg['game'])
+        if a.artifact:
+            del game['scores']
+        else:
+            game['scores'] = {'url': scores.get('url', ''), 'key': score_key}
+        page_cfg['game'] = game
     page_cfg['film'] = {'global': cfg['film'].get('global', 'Film')}
     if audio:
         page_cfg['audio'] = {'src': os.path.basename(audio['src'])}
@@ -123,6 +160,8 @@ def main():
         html = html.replace('"@BUILD@"', json.dumps(build))
         json.dump({'build': build, 'resumeKey': page_cfg['game'].get('resumeKey')}, open(os.path.join(os.path.dirname(os.path.abspath(out)), 'version.json'), 'w'))
     open(out, 'w').write(html)
+    if scores and not a.artifact:
+        write_scores(scores, score_key, cfg['title'], rel, os.path.dirname(os.path.abspath(out)))
     if icon:
         dst = os.path.join(os.path.dirname(os.path.abspath(out)), os.path.basename(icon))
         if os.path.abspath(dst) != os.path.abspath(rel(icon)):

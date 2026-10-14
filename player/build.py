@@ -94,6 +94,10 @@ def main():
         named = page_cfg['game']['resume']
         sources = [named] if isinstance(named, str) else (cfg.get('film') or {}).get('scripts', [])
         page_cfg['game'] = dict(page_cfg['game'], resumeKey=hashlib.sha1(b''.join(open(rel(f), 'rb').read() for f in sources)).hexdigest()[:16])
+    # a game that looks for its newer versions carries a mark of what it was built from, filled in below
+    updates = isinstance(page_cfg.get('game'), dict) and page_cfg['game'].get('updates') and not a.artifact
+    if updates:
+        page_cfg['game'] = dict(page_cfg['game'], build='@BUILD@')
     page_cfg['film'] = {'global': cfg['film'].get('global', 'Film')}
     if audio:
         page_cfg['audio'] = {'src': os.path.basename(audio['src'])}
@@ -112,6 +116,12 @@ def main():
 
     out = a.out or (rel(cfg['out']) if cfg.get('out') else os.path.splitext(os.path.abspath(a.config))[0] + '.html')
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    if updates:
+        # the mark is the page's own hash, and version.json beside it says it, with the rules' mark, for a page
+        # already open to compare with its own
+        build = hashlib.sha1(html.encode()).hexdigest()[:12]
+        html = html.replace('"@BUILD@"', json.dumps(build))
+        json.dump({'build': build, 'resumeKey': page_cfg['game'].get('resumeKey')}, open(os.path.join(os.path.dirname(os.path.abspath(out)), 'version.json'), 'w'))
     open(out, 'w').write(html)
     if icon:
         dst = os.path.join(os.path.dirname(os.path.abspath(out)), os.path.basename(icon))

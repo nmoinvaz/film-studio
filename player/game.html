@@ -60,6 +60,7 @@
 <form class="settings" id="settings" autocomplete="off" hidden><b>Settings</b><label>Effects <input type="range" id="fx" min="0" max="100" step="1"></label><label>Music <input type="range" id="mu" min="0" max="100" step="1"></label><label>Station <select id="station"><option value="">Off</option></select></label><p id="radio-says"></p><p id="radio-song"></p><p id="radio-credit"></p><button type="submit">Done</button></form>
 <button class="full" id="full" type="button" aria-label="Full screen" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button>
 <form class="ask" id="ask" autocomplete="off" hidden><label id="ask-label" for="ask-text"></label><div><input id="ask-text" type="text" enterkeyhint="done" autocapitalize="words" spellcheck="false"><button type="submit">OK</button></div></form>
+<div class="home" id="update" hidden><p id="update-says"></p><div><button type="button" class="yes" id="update-go">Reload</button><button type="button" id="update-later">Later</button></div></div>
 <div class="home" id="home" hidden><p id="home-says"></p><div><button type="button" class="yes" id="home-yes">Show me how</button><button type="button" id="home-no">Not now</button></div></div>
 <p class="note" id="note" hidden></p>
 <!--@SCRIPTS@-->
@@ -460,6 +461,31 @@ stage.addEventListener('pointerdown', e => {
 for (const ev of ['pointerup', 'pointercancel']) stage.addEventListener(ev, e => { down.delete(e.pointerId); if (C.paused) return; send(Object.assign({ type: 'release', key: 'pointer', id: e.pointerId }, at(e))); });
 if (GAME.moves) stage.addEventListener('pointermove', e => { if (down.has(e.pointerId)) send(Object.assign({ type: 'move', key: 'pointer', id: e.pointerId }, at(e))); });
 stage.addEventListener('contextmenu', e => e.preventDefault());
+
+// With "updates" the page asks now and then whether a newer version of itself is out, by the version.json the build
+// writes beside it, and when one is, says so with a button to load it. It asks a little after it opens, every few
+// minutes, and when it is shown again after being hidden. With "resume" it says whether a game going on is kept:
+// it is when the new version's rules are the same. Later puts the word away until a version newer still.
+if (GAME.updates && GAME.build) {
+  const card = $('update'), says = $('update-says');
+  let passed = '';
+  const check = () => {
+    if (C.fixed != null) return;
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(v => {
+      if (!v || !v.build || v.build === GAME.build || v.build === passed) return;
+      const kept = !GAME.resume ? '' : v.resumeKey === GAME.resumeKey ? ' A game going on is kept.' : ' A game going on starts again.';
+      says.textContent = 'A new version of ' + CONFIG.title + ' is ready.' + kept;
+      card.dataset.build = v.build;
+      card.hidden = false;
+      $('home').hidden = true;
+    }).catch(() => {});
+  };
+  $('update-go').addEventListener('click', () => { keep(); location.reload(); });
+  $('update-later').addEventListener('click', () => { passed = card.dataset.build || ''; card.hidden = true; });
+  setTimeout(check, 15000);
+  setInterval(check, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+}
 
 // a run taken up after a reload waits, paused, to be gone on with
 if (resumed) { pause(true); if (GAME.pause) $('veil-how').textContent = 'Your game was kept. ' + $('veil-how').textContent; }

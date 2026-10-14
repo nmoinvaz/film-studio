@@ -146,9 +146,10 @@ function start(size) {
   W = size.width; H = size.height;
   art = mk(W, H); ag = art.getContext('2d');
   try {
-    // touch says the page is on a touch screen, so the game can say tap where it would name a key
-    const touch = matchMedia('(pointer: coarse)').matches;
-    game = window.__FILM__.create({ makeCanvas: mk, Path2D: window.Path2D, width: W, height: H, store, touch, ask });
+    // touch says the page is on a touch screen, so the game can say tap where it would name a key, and scores
+    // that the page posts a game's scores to the world's board
+    const touch = matchMedia('(pointer: coarse)').matches, scores = !!(GAME.settings && GAME.scores && GAME.scores.url);
+    game = window.__FILM__.create({ makeCanvas: mk, Path2D: window.Path2D, width: W, height: H, store, touch, ask, scores });
     if (game.input) for (const e of pressed) game.input(e);
   } catch (e) {
     game = null;
@@ -464,7 +465,12 @@ if (GAME.settings && GAME.scores && GAME.scores.url) {
   const card = $('settings'), says = $('scores-says'), field = $('post-name'), go = $('post-go');
   const api = GAME.scores.url.replace(/\/$/, '');
   $('tabs').hidden = false; $('set-head').hidden = true;
-  field.value = store.get('name') || '';
+  // A name for the world's board is letters and digits only, and anything else is left out as it is typed. It is
+  // kept apart from the game's own, which may have more in it, and starts as that.
+  const plain = v => String(v || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
+  const named = () => plain(store.get('world name') || store.get('name'));
+  field.value = named();
+  field.addEventListener('input', () => { const v = plain(field.value); if (v !== field.value) field.value = v; });
   const commas = v => Number(v).toLocaleString('en-US');
   const nth = k => k + (k % 100 >= 11 && k % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][k % 10] || 'th');
   const say = text => { says.textContent = text; };
@@ -494,29 +500,32 @@ if (GAME.settings && GAME.scores && GAME.scores.url) {
   $('tab-best').addEventListener('click', () => tab('best'));
   // the best are fetched again each time the card opens on them
   $('gear').addEventListener('click', () => { if (!card.hidden && !$('best-panel').hidden) tab('best'); });
-  // where the check of a posted game has come to, asked again until it is done
-  function watch(id, tries = 0) {
+  // Where the check of a posted game has come to, asked again until it is done. The game is told how it went
+  // by posted(t, kept), with the time its game was over, for a board of its own to show it.
+  function watch(id, ends, tries = 0) {
     fetch(api + '/runs/' + id, { cache: 'no-store' }).then(r => r.json()).then(b => {
-      if (b.state === 'checking') { say('Checking your game… ' + Math.round(b.done * 100) + '%'); setTimeout(() => watch(id), 400); return; }
+      if (b.state === 'checking') { say('Checking your game… ' + Math.round(b.done * 100) + '%'); setTimeout(() => watch(id, ends), 400); return; }
       P.run = null;
-      if (b.state === 'checked') { P.mine = id; say('You came ' + nth(b.rank) + ' of ' + commas(b.of) + '.'); list(); }
-      else say('This game could not be checked, so it was not posted.');
-    }).catch(() => { if (tries < 20) setTimeout(() => watch(id, tries + 1), 1500); else say('The scores cannot be reached just now.'); });
+      if (game && game.posted) game.posted(ends, b.state === 'checked');
+      if (b.state === 'checked') { P.mine = id; say('You came ' + nth(b.rank) + ' of ' + commas(b.of) + ' on the world board.'); list(); }
+      else say('This game could not be checked, so it is not on the world board.');
+    }).catch(() => { if (tries < 20) setTimeout(() => watch(id, ends, tries + 1), 1500); else say('The scores cannot be reached just now.'); });
   }
   // A game is posted as what was pressed and when up to its end, with what it came to, for the server to play
   // again. Plain text asks the server nothing first.
   function post() {
     if (!P.run || P.id) return;
-    const name = field.value.replace(/\s+/g, ' ').trim();
-    if (!name) { field.focus(); return; }
-    store.set('name', name);
+    const name = plain(field.value);
+    if (!name) { field.focus(); say('A name is letters and numbers.'); return; }
+    store.set('world name', name);
     go.disabled = true; say('Posting…');
     const run = P.run;
     fetch(api + '/runs', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ name, key: GAME.scores.key, ends: run.ends, claim: run.claim, events: run.events }) })
       .then(r => r.json().then(b => [r.status, b])).then(([status, b]) => {
         if (status === 409) { go.disabled = false; say('This page is out of date. Reload it to post scores.'); return; }
+        if (b.error === 'name') { go.disabled = false; say('A name is letters and numbers.'); return; }
         if (!b.id) throw new Error(b.error);
-        P.id = b.id; offer(); field.blur(); watch(b.id);
+        P.id = b.id; offer(); field.blur(); watch(b.id, run.ends);
       }).catch(() => { go.disabled = false; say('The scores cannot be reached just now. Try again in a moment.'); });
   }
   go.addEventListener('click', post);
@@ -533,7 +542,7 @@ if (GAME.settings && GAME.scores && GAME.scores.url) {
       }
     }
     // and when a new game was begun instead, the tab keeps it
-    if (P.due && !asking) { P.due = false; field.value = store.get('name') || field.value; if (!(game.playing && game.playing(t))) { tab('best'); openCard(true); } }
+    if (P.due && !asking) { P.due = false; field.value = named() || field.value; if (!(game.playing && game.playing(t))) { tab('best'); openCard(true); } }
     else if (!r && !card.hidden && !C.paused && document.activeElement !== field && game.playing && game.playing(t)) openCard(false);
   }, 250);
 }

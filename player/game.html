@@ -182,12 +182,10 @@ const SOUNDS = /*@SOUNDS@*/;
 const A = { ctx: null, out: null, bufs: {}, last: null, muted: false, played: [] };
 // the settings a player has chosen, kept in the browser: the effects' volume and the music's, 0 to 1, and the
 // radio station, by its id or else its name, so that it stays the same station when the list changes, or '' for
-// none. "musicVolume" sets the music's to begin with, and "radioDefault" the station, by its id. Only what the
-// player chose is kept, so the game's own settings can change under it.
+// none. "fxVolume" and "musicVolume" set the volumes to begin with, and "radioDefault" the station, by its id.
+// Only what the player chose is kept, so the game's own settings can change under it.
 const CHOSEN = (GAME.settings && store.get('chosen')) || {};
-// settings kept whole, defaults and all, give their volumes but not their station
-if (GAME.settings && !store.get('chosen')) { const was = store.get('settings') || {}; for (const k of ['fx', 'music']) if (typeof was[k] === 'number') CHOSEN[k] = was[k]; }
-const SET = Object.assign({ fx: 1, music: GAME.musicVolume ?? 0.6, station: GAME.radioDefault || '' }, CHOSEN);
+const SET = Object.assign({ fx: GAME.fxVolume ?? 1, music: GAME.musicVolume ?? 0.6, station: GAME.radioDefault || '' }, CHOSEN);
 const choose = (key, value) => { SET[key] = CHOSEN[key] = value; store.set('chosen', CHOSEN); };
 const stationKey = st => st.id || st.name;
 const stationOf = key => (GAME.radio || []).find(st => stationKey(st) === key);

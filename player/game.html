@@ -579,6 +579,10 @@ stage.addEventListener('pointerdown', e => {
 for (const ev of ['pointerup', 'pointercancel']) stage.addEventListener(ev, e => { down.delete(e.pointerId); if (C.paused) return; send(Object.assign({ type: 'release', key: 'pointer', id: e.pointerId }, at(e))); });
 if (GAME.moves) stage.addEventListener('pointermove', e => { if (down.has(e.pointerId)) send(Object.assign({ type: 'move', key: 'pointer', id: e.pointerId }, at(e))); });
 stage.addEventListener('contextmenu', e => e.preventDefault());
+// A game with hover(p) is told where a mouse rests over the picture, in the game's own units, and null when it
+// leaves, for what it shows. It is not a press, and is not remembered.
+stage.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.buttons && game && game.hover) game.hover(at(e)); });
+stage.addEventListener('pointerleave', () => { if (game && game.hover) game.hover(null); });
 
 // With "updates" the page asks now and then whether a newer version of itself is out, by the version.json the build
 // writes beside it, and when one is, says so with a button to load it. It asks a little after it opens, every few

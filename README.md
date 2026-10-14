@@ -14,6 +14,7 @@ film-studio/
 │   ├── particles.js     stateless emitters: trails, bursts, fireworks, dust, sparkles, confetti, smoke, weather
 │   ├── level.js         text tilemaps, boxes moved through them, follow cameras, actor paths and jump arcs, block bumps
 │   ├── light.js         lamps and glows for pixel layers: a scene shaded in flat dithered steps of light
+│   ├── pixfig.js        pixel people drawn from their joints at true proportions: any pose, a face, an outline
 │   ├── play.js          stepped games: a world stepped from what was pressed, and a touch stick and buttons
 │   ├── three-pixel.js   three.js bridge: a pixel pane, shards along the cracks, a pixelate/palette pass
 │   ├── limbs.js         drawn figures: arms solved in 3D, jointed arm outlines, hand points, aiming at mouths
@@ -177,7 +178,7 @@ Everything draws into layers of packed pixels: `{ w, h, d: Uint32Array }`, where
 | Colour | `palette({ name: '#hex' })`, `pack`, `unpack` |
 | Dithering | `bayer`, `ditherIndex`, `gradient(w, h, stops, { glow })` for dithered skies |
 | Shapes | `rect`, `poly`, `disc`, `line`, `ring`, `tile`. Any colour argument can be a function of `(x, y)` |
-| Copying | `blit`, `blitWrap` (repeating strips for parallax), `blitScaled` (nearest neighbour, optional flip), `flip`, `outline` |
+| Copying | `blit`, `blitWrap` (repeating strips for parallax), `blitScaled` (nearest neighbour, optional flip), `flip`, `scale2x` (twice the size, diagonals kept smooth), `outline` |
 | Sprites | `spriteSet(text)` reads the sprite format below |
 | Vectors | `fromPaths(env, svgPaths(svgText), { scale, color, outline })` rasterises logos crisply |
 | Fonts | `text(layer, 'HELLO', x, y, colour, { font: '5x7' or '3x5', scale, shadow, max })` for typewriter reveals |
@@ -218,9 +219,15 @@ Particles have no state. Each one lives in a numbered spawn slot, and its positi
 
 ### light.js: lamps and glows for pixel layers
 A scene is drawn in its own colours on a layer of its own, lamps are set down over it, and the layer is shaded: every pixel takes the light that falls on it, in a few flat steps with a dithered seam between them, so a pool of light keeps the grain of the pixels. What is clear on the layer is not touched, so the lit scene can be set down over a sky that makes its own light.
-- **`Light.create(w, h, { steps, soft, cap })`** makes a light buffer the size of the layer. **`clear(ambient)`** sets the light everywhere, **`lamp(x, y, radius, color, power)`** adds a lamp, **`band(y, reach, color, power)`** a glow along a whole band of rows, and **`shade(layer)`** shades the layer in place. Colours are packed PixelKit colours or `[r, g, b]` from 0 to 1. Set the ambient light on one of the steps (a multiple of `1 / steps`) and what no lamp reaches stays undithered.
+- **`Light.create(w, h, { steps, soft, cap, cell })`** makes a light buffer for a layer of that size. `cell` works the light out once for each square of that many pixels, which is quicker on a large layer; the steps are still dithered pixel by pixel. **`clear(ambient)`** sets the light everywhere, **`lamp(x, y, radius, color, power)`** adds a lamp, **`band(y, reach, color, power)`** a glow along a whole band of rows, and **`shade(layer)`** shades the layer in place. Colours are packed PixelKit colours or `[r, g, b]` from 0 to 1. Set the ambient light on one of the steps (a multiple of `1 / steps`) and what no lamp reaches stays undithered.
 - **`Light.glow(layer, x, y, radius, color, power)`** adds a halo over what is drawn, in flat dithered rings, for the flame, the bolt or the lit window itself. **`Light.wash(layer, color, amount)`** moves every drawn pixel toward a colour, for a flash or a haze, and dithers it when `amount` is a function of `(x, y)`.
-- It costs about a millisecond a frame at 384 by 216 with thirty lamps.
+- It costs about a millisecond a frame at 384 by 216 with thirty lamps, and about as much at 768 by 432 with `cell: 2`.
+
+### pixfig.js: pixel people from their joints
+For a pixel game or film whose people should have true proportions and move in any pose, rather than a few frames drawn by hand. A figure is capsules laid on the bones of a pose, in a look's colours, with a face put in pixel by pixel (hair, an ear, a nose, glasses, stubble or an open mouth) and an ink outline round it all. It faces right; angles are in radians from straight down, + forward. The worked example is Last Rocket (`~/Source/pixel-games/last-rocket`), whose hero and zombies are figures.
+- **`PixFig.create({ height, colors, sleeves, head, build })`** makes a figure. `colors` has skin, hair, shirt, pants and shoe, each with a shade, a collar and the ink. `head` has glasses (and lens), stubble, eye, mouth and `open`. `build` overrides the fractions of the height in `PixFig.BUILD`.
+- **`sprite(pose, name)`** gives `{ layer, x, y }`: the outlined sprite, and where the feet are in it. A pose given a name is drawn once and kept. A pose is `{ lean, tilt, bob, legs: [[thigh, knee], [thigh, knee]], arms: [[shoulder, elbow], [shoulder, elbow]] }`, far limb first, with `under` and `over` to draw a held thing behind or in front of the near arm, given the joints.
+- **`PixFig.stand()`, `PixFig.walk(p)` and `PixFig.run(p)`** give poses, `p` the phase of a whole stride.
 
 ### play.js: games whose world is stepped
 A game that is steered, with a figure that runs and climbs where it is told, has a state that moves on step by step. Here it is stepped at a fixed rate from a log of what was pressed, so it is still a pure function of the presses and the time: `pix sheet` draws any moment of a recorded game, a turned phone can be told everything again, and the same presses always play the same game. The worked examples are Short Fuse (`~/Source/pixel-games/short-fuse`), one screen at a time, and Last Rocket (`~/Source/pixel-games/last-rocket`), a side-scroller with tile physics from `level.js` and light from `light.js`.

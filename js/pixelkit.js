@@ -173,6 +173,19 @@
     for (let y = 0; y < S.h; y++) for (let x = 0; x < S.w; x++) o.d[y * S.w + x] = S.d[y * S.w + S.w - 1 - x];
     return o;
   }
+  // A layer twice the size, by Scale2x (EPX): each pixel becomes four, and a corner takes its neighbours' colour where
+  // two of them that meet there agree, so diagonals come out smooth rather than as stairs of doubled pixels.
+  function scale2x(S) {
+    const o = layer(S.w * 2, S.h * 2), at = (x, y) => (x >= 0 && y >= 0 && x < S.w && y < S.h ? S.d[y * S.w + x] : 0);
+    for (let y = 0; y < S.h; y++) for (let x = 0; x < S.w; x++) {
+      const P = at(x, y), A = at(x, y - 1), B = at(x + 1, y), C = at(x - 1, y), D = at(x, y + 1), i = 2 * y * o.w + 2 * x;
+      o.d[i] = C === A && C !== D && A !== B ? A : P;
+      o.d[i + 1] = A === B && A !== C && B !== D ? B : P;
+      o.d[i + o.w] = D === C && D !== B && C !== A ? C : P;
+      o.d[i + o.w + 1] = B === D && B !== A && D !== C ? D : P;
+    }
+    return o;
+  }
   // a 1px outline around every opaque pixel (drawn only where the layer is empty)
   function outline(L, c, diagonal = false) {
     const out = layer(L.w + 2, L.h + 2);
@@ -366,7 +379,7 @@
   return {
     TAU, clamp, lerp, fract, seg, smooth, easeIn, easeOut, easeInOut, easeOutBack, hash, hash2, vnoise, vnoise2, rng,
     pack, unpack, palette, BAYER4, bayer, ditherIndex,
-    layer, put, get, fill, rect, poly, disc, line, ring, blit, blitWrap, blitScaled, flip, outline, tile, gradient,
+    layer, put, get, fill, rect, poly, disc, line, ring, blit, blitWrap, blitScaled, flip, scale2x, outline, tile, gradient,
     parseSprites, fromRows, spriteSet, fromPaths, svgPaths, FONTS, text, textWidth, screen,
   };
 });

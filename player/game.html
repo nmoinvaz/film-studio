@@ -180,8 +180,8 @@ function drawFrame(t) {
 const SOUNDS = /*@SOUNDS@*/;
 const A = { ctx: null, out: null, bufs: {}, last: null, muted: false, played: [] };
 // the settings a player has chosen, kept in the browser: the effects' volume and the music's, 0 to 1, and the
-// radio station, as its place in the config's list, or '' for none
-const SET = Object.assign({ fx: 1, music: 0.6, station: '' }, (GAME.settings && store.get('settings')) || {});
+// radio station, as its place in the config's list, or '' for none. "musicVolume" sets the music's to begin with.
+const SET = Object.assign({ fx: 1, music: GAME.musicVolume ?? 0.6, station: '' }, (GAME.settings && store.get('settings')) || {});
 const fxLevel = () => (A.muted ? 0 : (GAME.volume ?? 0.8) * SET.fx);
 // the sounds are made ready as the page loads, so the first press has only to let them through
 function unlock() {

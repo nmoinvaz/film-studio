@@ -620,7 +620,8 @@ if (GAME.scores && GAME.scores.url) {
   try { mark = sessionStorage.getItem('here') || ''; } catch (e) { /* storage blocked */ }
   if (!mark) { mark = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36); try { sessionStorage.setItem('here', mark); } catch (e) { /* storage blocked */ } }
   const here = () => {
-    if (document.hidden || C.fixed != null) return;
+    // a page opened from a file is no player's, and the server would not hear it
+    if (document.hidden || C.fixed != null || location.protocol === 'file:') return;
     fetch(api + '/here', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id: mark }) })
       .then(r => r.json()).then(b => { if (typeof b.playing === 'number') { BEST.playing = b.playing; show(); } }).catch(() => {});
   };

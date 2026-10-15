@@ -81,7 +81,7 @@
 <div class="stage"><canvas id="screen" tabindex="0" aria-label="/*@ALT@*/"></canvas></div>
 <div class="veil" id="veil" hidden><b>Paused</b><span id="veil-how"></span></div>
 <div class="corner" id="corner"><button class="full cup" id="cup" type="button" aria-label="Best scores" aria-expanded="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 2.4h6.8v3.4a3.4 3.4 0 0 1-6.8 0z"/><path d="M4.6 3.6H2.5v.8a2.5 2.5 0 0 0 2.6 2.5M11.4 3.6h2.1v.8a2.5 2.5 0 0 1-2.6 2.5M8 9.2v2.4M5.4 13.6h5.2M6.3 11.6h3.4v2"/></svg></button><button class="full next" id="next" type="button" aria-label="Next station" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.2 3.6l5.2 4.4-5.2 4.4zM8.4 3.6l5.2 4.4-5.2 4.4z"/></svg></button><button class="full gear" id="gear" type="button" aria-label="Settings" aria-expanded="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.3"/><path d="M8 1.6v2.1M8 12.3v2.1M1.6 8h2.1M12.3 8h2.1M3.5 3.5L5 5M11 11l1.5 1.5M3.5 12.5L5 11M11 5l1.5-1.5"/></svg></button><button class="full pause" id="pause" type="button" aria-label="Pause" aria-pressed="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="out" d="M5.2 3v10M10.8 3v10"/><path class="in" d="M5 3l8 5-8 5z"/></svg></button><button class="full" id="full" type="button" aria-label="Full screen" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button></div>
-<form class="settings" id="settings" autocomplete="off" hidden><b id="set-head">Sounds</b><div class="panel" id="set-panel"><label>Effects <input type="range" id="fx" min="0" max="100" step="1"></label><label id="voice-row" hidden>Characters <input type="range" id="vo" min="0" max="100" step="1"></label><label>Music <input type="range" id="mu" min="0" max="100" step="1"></label><label>Station <select id="station"><option value="">Off</option></select></label><p id="radio-says"></p><p id="radio-song"></p><p id="radio-credit"></p></div><label class="check"><input type="checkbox" id="speed"> Speed stats</label><button type="submit">Done</button></form>
+<form class="settings" id="settings" autocomplete="off" hidden><b id="set-head">Sounds</b><div class="panel" id="set-panel"><label>Effects <input type="range" id="fx" min="0" max="100" step="1"></label><label id="voice-row" hidden>Characters <input type="range" id="vo" min="0" max="100" step="1"></label><label>Music <input type="range" id="mu" min="0" max="100" step="1"></label><p id="music-note" hidden>On this phone the music plays at the phone’s own volume, so use its buttons. The slider at 0 turns it off.</p><label>Station <select id="station"><option value="">Off</option></select></label><p id="radio-says"></p><p id="radio-song"></p><p id="radio-credit"></p></div><label class="check"><input type="checkbox" id="speed"> Speed stats</label><button type="submit">Done</button></form>
 <p class="tuned" id="tuned" hidden aria-live="polite"></p>
 <form class="ask" id="ask" autocomplete="off" hidden><label id="ask-label" for="ask-text"></label><div><input id="ask-text" type="text" enterkeyhint="done" autocapitalize="words" spellcheck="false"><button type="submit">OK</button></div></form>
 <div class="home" id="update" hidden><p id="update-says"></p><div><button type="button" class="yes" id="update-go">Reload</button><button type="button" id="update-later">Later</button></div></div>
@@ -246,6 +246,7 @@ function speedStats(on) {
     STATS.out.textContent = `${STATS.frames} fps  draw ${(d[d.length >> 1] || 0).toFixed(1)} ms, most ${(d[d.length - 1] || 0).toFixed(1)}\n` +
       `stalls ${s.length}${s.length ? ', longest ' + Math.max(...s).toFixed(0) + ' ms' : ''}  heap ${heap}  sounds ${STATS.sounds}\n` +
       `world ${steps} steps, ${restarts} back  events ${w ? game.world.events.length : 0}  canvas ${cv.width}x${cv.height}\n` +
+      `music ${!R.el || R.el.paused ? 'off' : R.direct ? 'straight out, phone volume' : R.heard ? 'through the page' : R.gain ? 'listening' : 'straight out'}  sound ${A.ctx ? A.ctx.state : 'none'}\n` +
       `${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90)}`;
     STATS.frames = 0; STATS.sounds = 0;
   }, 1000);
@@ -432,13 +433,28 @@ if (GAME.pause) {
 // phone too, which takes no volume from a page's audio element itself. It stops while the game is paused. A
 // station that cannot be played from the page, as one that may not reach other sites, or one the station turns
 // away, says so, with a link to hear it in another tab.
-const R = { el: null, gain: null, tries: 0, failed: false, song: '', asking: null, later: false };
+const R = { el: null, gain: null, tap: null, heard: false, direct: false, tries: 0, failed: false, song: '', asking: null, later: false };
 // whether the settings card is open, or the world's best are up: the game stands still then, but the radio and
 // the page's sound go on
 const carding = () => (!!GAME.settings && !$('settings').hidden) || BEST.open;
 function level() {
   const v = A.muted ? 0 : SET.music;
-  if (R.gain) R.gain.gain.value = v; else if (R.el) R.el.volume = v;
+  if (R.gain && !R.direct) R.gain.gain.value = v;
+  else if (R.el) { R.el.volume = v; R.el.muted = v === 0; }
+}
+// Some phones, an iPhone among them, play a stream straight out, past the page's own sound, where the page cannot
+// set its volume. A listener on the stream's way through the page hears, a little after it starts playing, whether
+// any of it comes that way, and when three listens running hear nothing while it plays, the page says the phone's
+// own buttons set the music, and the slider at 0 turns it off.
+function hear(tries = 0) {
+  if (!R.tap || R.heard || R.direct || !R.el || R.el.paused || !A.ctx || A.ctx.state !== 'running') return;
+  const d = new Float32Array(R.tap.fftSize);
+  R.tap.getFloatTimeDomainData(d);
+  if (d.some(v => Math.abs(v) > 1e-4)) { R.heard = true; return; }
+  if (tries < 2) { setTimeout(() => hear(tries + 1), 2000); return; }
+  R.direct = true;
+  level();
+  $('music-note').hidden = false;
 }
 function radioSays(text, link) {
   const p = $('radio-says');
@@ -481,10 +497,15 @@ function tune(choice) {
   if (!R.el) {
     R.el = new Audio(); R.el.crossOrigin = 'anonymous'; R.el.preload = 'none';
     R.el.addEventListener('error', () => { if (SET.station !== '') failed(); });
-    R.el.addEventListener('playing', () => { const st = stationOf(SET.station); if (st) radioSays('Playing ' + st.name + '.'); nowPlaying(); });
+    R.el.addEventListener('playing', () => { const st = stationOf(SET.station); if (st) radioSays('Playing ' + st.name + '.'); nowPlaying(); setTimeout(hear, 2500); });
     R.el.addEventListener('pause', () => { clearTimeout(R.asking); });
     if (A.ctx && A.ctx.createMediaElementSource) {
-      try { R.gain = A.ctx.createGain(); A.ctx.createMediaElementSource(R.el).connect(R.gain); R.gain.connect(A.ctx.destination); } catch (e) { R.gain = null; }
+      try {
+        R.gain = A.ctx.createGain();
+        const src = A.ctx.createMediaElementSource(R.el);
+        src.connect(R.gain); R.gain.connect(A.ctx.destination);
+        R.tap = A.ctx.createAnalyser(); src.connect(R.tap);
+      } catch (e) { R.gain = null; R.tap = null; }
     }
   }
   level();

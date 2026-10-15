@@ -8,7 +8,9 @@
   .stage { position: fixed; inset: 0; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; touch-action: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
   #screen { display: block; image-rendering: pixelated; touch-action: none; outline: none; cursor: pointer; }
   #screen.smooth { image-rendering: auto; }
-  #screen:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  /* the picture takes the keys when it is pressed, and has no ring for it: the game hears its keys anywhere on the
+     page */
+  #screen:focus, #screen:focus-visible { outline: none; }
   .full { width: 40px; height: 40px; padding: 10px; border: 0; border-radius: 6px; background: var(--note-ground); color: var(--note); opacity: 0.5; cursor: pointer; touch-action: manipulation; }
   .full:hover, .full:focus-visible { opacity: 1; }
   /* the corner buttons stand together, in a row along the top or down the side, wherever the picture leaves room;

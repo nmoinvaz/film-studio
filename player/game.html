@@ -26,6 +26,8 @@
   /* the veil of a paused game blurs the picture under it, so a game against a clock cannot be studied while it
      stands still */
   .full.pause svg { stroke-width: 2.6; stroke-linecap: butt; stroke-linejoin: round; }
+  /* with "mute" a speaker among the corner buttons, crossed out while the sound is off */
+  .full.sound svg { stroke-width: 1.5; stroke-linejoin: round; }
   /* the settings: a gear among the corner buttons, and a card under them with the volumes and the radio */
   .full.gear svg { stroke-width: 1.5; }
   .settings { position: fixed; top: calc(56px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); box-sizing: border-box; width: min(380px, calc(100% - 16px)); display: grid; gap: 10px; margin: 0; padding: 14px; border-radius: 10px; background: var(--note-ground); color: var(--note); font: 14px/1.35 ui-sans-serif, system-ui, sans-serif; touch-action: manipulation; }
@@ -82,7 +84,7 @@
 </style>
 <div class="stage"><canvas id="screen" tabindex="0" aria-label="/*@ALT@*/"></canvas></div>
 <div class="veil" id="veil" hidden><b>Paused</b><span id="veil-how"></span></div>
-<div class="corner" id="corner"><button class="full cup" id="cup" type="button" aria-label="Best scores" aria-expanded="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 2.4h6.8v3.4a3.4 3.4 0 0 1-6.8 0z"/><path d="M4.6 3.6H2.5v.8a2.5 2.5 0 0 0 2.6 2.5M11.4 3.6h2.1v.8a2.5 2.5 0 0 1-2.6 2.5M8 9.2v2.4M5.4 13.6h5.2M6.3 11.6h3.4v2"/></svg></button><button class="full next" id="next" type="button" aria-label="Next station" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.2 3.6l5.2 4.4-5.2 4.4zM8.4 3.6l5.2 4.4-5.2 4.4z"/></svg></button><button class="full gear" id="gear" type="button" aria-label="Settings" aria-expanded="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.3"/><path d="M8 1.6v2.1M8 12.3v2.1M1.6 8h2.1M12.3 8h2.1M3.5 3.5L5 5M11 11l1.5 1.5M3.5 12.5L5 11M11 5l1.5-1.5"/></svg></button><button class="full pause" id="pause" type="button" aria-label="Pause" aria-pressed="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="out" d="M5.2 3v10M10.8 3v10"/><path class="in" d="M5 3l8 5-8 5z"/></svg></button><button class="full" id="full" type="button" aria-label="Full screen" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button></div>
+<div class="corner" id="corner"><button class="full cup" id="cup" type="button" aria-label="Best scores" aria-expanded="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 2.4h6.8v3.4a3.4 3.4 0 0 1-6.8 0z"/><path d="M4.6 3.6H2.5v.8a2.5 2.5 0 0 0 2.6 2.5M11.4 3.6h2.1v.8a2.5 2.5 0 0 1-2.6 2.5M8 9.2v2.4M5.4 13.6h5.2M6.3 11.6h3.4v2"/></svg></button><button class="full next" id="next" type="button" aria-label="Next station" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.2 3.6l5.2 4.4-5.2 4.4zM8.4 3.6l5.2 4.4-5.2 4.4z"/></svg></button><button class="full gear" id="gear" type="button" aria-label="Settings" aria-expanded="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.3"/><path d="M8 1.6v2.1M8 12.3v2.1M1.6 8h2.1M12.3 8h2.1M3.5 3.5L5 5M11 11l1.5 1.5M3.5 12.5L5 11M11 5l1.5-1.5"/></svg></button><button class="full sound" id="sound" type="button" aria-label="Mute" aria-pressed="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h2.6l3.6-3v10l-3.6-3H2z"/><path class="out" d="M10.6 5.8a3.2 3.2 0 0 1 0 4.4M12.4 4a5.8 5.8 0 0 1 0 8"/><path class="in" d="M10.6 6.2l3.6 3.6M14.2 6.2l-3.6 3.6"/></svg></button><button class="full pause" id="pause" type="button" aria-label="Pause" aria-pressed="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="out" d="M5.2 3v10M10.8 3v10"/><path class="in" d="M5 3l8 5-8 5z"/></svg></button><button class="full" id="full" type="button" aria-label="Full screen" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg></button></div>
 <form class="settings" id="settings" autocomplete="off" hidden><b id="set-head">Sounds</b><div class="panel" id="set-panel"><label>Effects <input type="range" id="fx" min="0" max="100" step="1"></label><label id="voice-row" hidden>Characters <input type="range" id="vo" min="0" max="100" step="1"></label><label>Music <input type="range" id="mu" min="0" max="100" step="1"></label><p id="music-note" hidden>On this phone the music plays at the phone’s own volume, so use its buttons. The slider at 0 turns it off.</p><label>Station <select id="station"><option value="">Off</option></select></label><p id="radio-says"></p><p id="radio-song"></p><p id="radio-credit"></p></div><label class="check"><input type="checkbox" id="speed"> Speed stats</label><button type="submit">Done</button></form>
 <p class="tuned" id="tuned" hidden aria-live="polite"></p>
 <form class="ask" id="ask" autocomplete="off" hidden><label id="ask-label" for="ask-text"></label><div><input id="ask-text" type="text" enterkeyhint="done" autocapitalize="words" spellcheck="false"><button type="submit">OK</button></div></form>
@@ -256,7 +258,8 @@ function speedStats(on) {
 // ---------- sound: the game says what sounded since the last frame, and the page plays it ----------
 // The sounds are in the page by name. The game's sounds(from, to) gives { t, name, gain, rate, pan } for each
 // that began between two times, and the config's ambience loops under them. Nothing sounds before the first press,
-// which is when browsers allow it. M mutes. A sound may be a line for the browser's own voice to say instead,
+// which is when browsers allow it. M mutes, and with "mute" a speaker among the corner buttons does the same and
+// is kept in the browser. A sound may be a line for the browser's own voice to say instead,
 // as { t, say, rate, pitch, gain }, where the browser has one.
 const SOUNDS = /*@SOUNDS@*/;
 const A = { ctx: null, out: null, bufs: {}, last: null, muted: false, played: [] };
@@ -443,6 +446,25 @@ function level() {
   const v = A.muted ? 0 : SET.music;
   if (R.gain && !R.direct) R.gain.gain.value = v;
   else if (R.el) { R.el.volume = v; R.el.muted = v === 0; }
+}
+// the sound off or on: the effects, the voices and the music
+function mute(on) {
+  A.muted = on;
+  if (A.out) A.out.gain.value = fxLevel();
+  if (A.voice) A.voice.gain.value = voiceLevel();
+  level();
+  if (!GAME.mute) return;
+  store.set('muted', on);
+  const button = $('sound');
+  button.classList.toggle('on', on);
+  button.setAttribute('aria-pressed', String(on));
+  button.setAttribute('aria-label', on ? 'Sound on' : 'Mute');
+}
+if (GAME.mute) {
+  const button = $('sound');
+  button.hidden = false;
+  button.addEventListener('click', () => { mute(!A.muted); button.blur(); });
+  if (store.get('muted')) mute(true);
 }
 // Some phones, an iPhone among them, play a stream straight out, past the page's own sound, where the page cannot
 // set its volume. A listener on the stream's way through the page hears, a little after it starts playing, whether
@@ -700,7 +722,7 @@ document.addEventListener('keydown', e => {
   if (GAME.pause && e.code === 'KeyP' && !KEYS.KeyP && !e.repeat) { pause(!C.paused); return; }
   if (C.paused) return;
   if (e.code === 'KeyF' && !KEYS.KeyF && !e.repeat) { toggleFullscreen(); return; }
-  if (e.code === 'KeyM' && !KEYS.KeyM && !e.repeat) { A.muted = !A.muted; if (A.out) A.out.gain.value = fxLevel(); if (A.voice) A.voice.gain.value = voiceLevel(); level(); return; }
+  if (e.code === 'KeyM' && !KEYS.KeyM && !e.repeat) { mute(!A.muted); return; }
   const key = KEYS[e.code];
   if (!key || e.metaKey || e.ctrlKey || e.altKey) return;
   e.preventDefault();

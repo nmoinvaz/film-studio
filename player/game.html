@@ -183,11 +183,13 @@ function start(size) {
   art = mk(W, H); ag = art.getContext('2d');
   try {
     // touch says the page is on a touch screen, so the game can say tap where it would name a key, scores
-    // that the page posts a game's scores to the world's board, and colorblind that the player asked in the
-    // settings for colours that can be told apart without full colour vision
+    // that the page posts a game's scores to the world's board, colorblind that the player asked in the
+    // settings for colours that can be told apart without full colour vision, and modes which of the game's
+    // own boxes in the settings are ticked, by id
     const touch = matchMedia('(pointer: coarse)').matches, scores = !!(GAME.scores && GAME.scores.url);
-    const colorblind = !!(GAME.colorblind && GAME.settings && (store.get('chosen') || {}).colorblind);
-    game = window.__FILM__.create({ makeCanvas: mk, Path2D: window.Path2D, width: W, height: H, store, touch, ask, scores, colorblind });
+    const chosen = (GAME.settings && store.get('chosen')) || {}, colorblind = !!(GAME.colorblind && chosen.colorblind);
+    const modes = Object.fromEntries((GAME.modes || []).map(m => [m.id, !!(chosen.modes || {})[m.id]]));
+    game = window.__FILM__.create({ makeCanvas: mk, Path2D: window.Path2D, width: W, height: H, store, touch, ask, scores, colorblind, modes });
     if (BEST.open && game.showBest) game.showBest(BEST.rows || [], P.mine, BEST.playing);
     if (game.input) for (const e of pressed) game.input(e);
   } catch (e) {
@@ -573,6 +575,15 @@ if (GAME.settings) {
   if (GAME.colorblind) {
     $('colorblind-row').hidden = false; blind.checked = !!SET.colorblind;
     blind.addEventListener('change', () => { choose('colorblind', blind.checked); start({ width: W, height: H }); });
+  }
+  // With "modes", boxes of the game's own as { id, label }, such as one that dresses the whole game in another
+  // look. Each is kept with the player's settings, and the game is made again when one changes.
+  for (const m of GAME.modes || []) {
+    const row = document.createElement('label'), box = document.createElement('input');
+    row.className = 'check'; box.type = 'checkbox'; box.checked = !!(SET.modes || {})[m.id];
+    row.append(box, ' ' + m.label);
+    $('colorblind-row').before(row);
+    box.addEventListener('change', () => { choose('modes', { ...SET.modes, [m.id]: box.checked }); start({ width: W, height: H }); });
   }
   // The next station: a button beside the gear that tunes in the station after the one playing, or the first when
   // none is, and says its name a while under the corner buttons.

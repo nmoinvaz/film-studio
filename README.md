@@ -42,6 +42,7 @@ film-studio/
 │   ├── dance.js         fifty dance moves as keyed body elements on the beat, solo or with a partner in hold
 │   ├── charcoal.js      drawn films: charcoal on toothy paper, smudged tone, pressure strokes, the eraser
 │   ├── ink.js           drawn films: pen and ink, tones hatched and crosshatched, brick and stone, a paper grain
+│   ├── pencil.js        drawn stills: graphite on toothy paper, hatched along a model in the round and lit by lamps
 │   ├── beads.js         drawn films: strung in glass seed beads, like Maasai beadwork, with a scene light and relief
 │   ├── paint.js         films painted in oil: three.js scenes, or flat drawings lit as solids, in layered brushstrokes
 │   ├── oil.js           drawn films: painted in oil on a plain canvas, each sheet painted once, quick enough for a game
@@ -477,6 +478,14 @@ For films drawn in pen and ink, as the Lightning film is (`~/Source/pixel-films/
 - **Boil:** set **`boil`** each frame to redraw the lines with fresh jitter and step the hatching through three hand-drawn variants. Set **`still`** while drawing what should hold still, such as a backdrop.
 - **`layer(w, h, draw)`** draws something once on its own sheet, and **`sprite`** places it. **`text`** sets type, in Baskerville unless told otherwise.
 
+### pencil.js: drawing in graphite
+For a still or a backdrop drawn in pencil from a model in the round, as the rose is (`~/Source/pixel-films/rose`). A subject is built as surfaces, seen from a view and lit by a rig of lamps, which gives the tone each part of the sheet should reach and the way the form runs there. Strokes follow the form and are pressed into the paper's tooth, so a light touch is grey and grainy and hard pressure fills the valleys. Sizes are in 960-wide logical units, scaled to the canvas. Nothing is live: a sheet of 2400 x 3000 takes about 30 seconds, so draw it once and keep it.
+- **The model:** **`Pencil.surface(nu, nv, at, o)`** makes a grid of points from `at(u, v)`. `o` takes `albedo`, `tint(u, v)` (a multiple of it, for veins and creases), `tau` (light let through a thin sheet) and `flow` (`[du, dv]`, the way the strokes run). **`Pencil.view(dir, up, s, cx, cy)`** looks from `dir` at `s` units to a model unit. **`Pencil.rig({ key, soft, keys, keyWeight, dome, domeWeight, bounce })`** gives a soft key lamp and a dome of sky, as a list of `{ dir, w }` you can add to.
+- **Seeing it:** **`Pencil.create(env, { paper, graphite, dark, grain, seed })`** makes the sheet. **`model(list, view, lamps)`** sees and lights the surfaces, and **`shade({ hi, gamma, crease, ceil })`** turns light into the tone to reach, in `G.tone`, which a film may change before drawing, as the rose's stem fades. **`plate(ctx, field)`** shows a field in plain grey, for judging form and tone before any pencil goes on.
+- **Drawing it, in this order:** **`ground(amount, soft)`** lays soft tone with the side of the lead, **`hatch(passes)`** lays strokes along the form, **`settle(amount)`** rubs in what the sheet still lacks, **`edges({ w, weight, lead })`** draws round every edge with a line that swells and thins, **`smudge(radius, amount, mask)`** rubs with a stump, and **`press(ctx)`** gives the sheet. **`line(pts, w, lead)`** draws a line of your own through `[x, y, pressure]` points.
+- **A pass of `hatch`** is `{ gap, len, w, twist, across, from, see, lead, press, hand }`: strokes `gap` apart and up to `len` each way from a seed, `w` wide, turned by `twist` from the form's way, or from across it with `across`, wherever the tone is over `from` and the sheet seen from `see` units is still too pale. A stroke that meets an edge stops there at full pressure.
+- **What makes it read as pencil:** let the ground give under half of the tone, or the strokes have nothing left to do and the sheet looks like a grainy photograph. Keep each pass's `twist` within about 40 degrees of the others, since strokes crossing square read as a wire mesh. Judge the marks from crops at full size, for a sheet seen small hides them.
+
 ### klimt.js: gold leaf and ornament
 For films and games in the manner of Gustav Klimt's golden pictures, as the Gold Gondola film is (`~/Source/pixel-films/klimt-garden`). Flat shapes edged in fine ink sit on gold leaf, and what is cloth, ground or sky is ornament.
 - **`Klimt.create(env, { width, height })`** makes the kit, with its colours in **`C`**. **`layer(w, h, draw)`** draws something once on its own sheet and **`sprite`** places it.
@@ -768,4 +777,5 @@ The previews it renders are uploaded as a build artifact.
 - **Pick a native size and stay with it.** 480x270 and 320x180 scale by whole pixels to 1080p. The player and `pix video` use whole-pixel scaling.
 - **Make the film and the music the same length.** Loop length is bars × 4 × 60 / BPM, so 20 bars at 120 BPM is 40 s.
 - **Build static layers once in `create`** (skies, strips, sprites) and only draw what moves in `draw`.
+- **Keep your own copy of what a hot loop takes from `Math`.** `pix` runs a film in a vm, where each lookup of the global `Math` costs about 120 ns, which took 30 million calls of `Math.sin` from 1.5 s to 5 s. Write `const { sin, floor } = Math;` at the top of the script.
 - **Keep deliberate discontinuities out of sight.** A seed that re-rolls or a scroll that doesn't wrap should happen behind a cut, an iris or a flash, or be chosen so that it wraps exactly at the loop.

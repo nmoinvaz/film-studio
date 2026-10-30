@@ -290,23 +290,30 @@
     const take = (q, t) => q * (0.34 + 0.66 * smooth((t - 0.8 + q * 1.5) / 0.9));
     // a stroke goes on, a soft lead laying more of it. Graphite builds up layer on layer and never
     // reaches black.
-    function lift(lead) {
+    function lift(lead, into = D) {
       for (let k = 0; k < nt; k++) {
         const i = touched[k];
-        D[i] = 1 - (1 - D[i]) * (1 - take(cov[i], tooth[i]) * lead);
+        into[i] = 1 - (1 - into[i]) * (1 - take(cov[i], tooth[i]) * lead);
         cov[i] = 0;
       }
       nt = 0;
     }
+    // a coloured pencil keeps a layer of its own over the graphite, out of the stump's reach
+    const tints = new Map();
+    function tint(rgb) {
+      const key = rgb.join();
+      if (!tints.has(key)) tints.set(key, { rgb, d: new Float32Array(N) });
+      return tints.get(key).d;
+    }
     // a line through [[x, y, q], ...] in logical units; w its width, q its pressure, lead how soft
-    // the pencil is
-    function line(pts, w = 1.1, lead = 0.8) {
+    // the pencil is, colour [r, g, b] for a coloured pencil
+    function line(pts, w = 1.1, lead = 0.8, colour) {
       const r = w * S / 2;
       for (let i = 0; i + 1 < pts.length; i++) {
         const a = pts[i], b = pts[i + 1], n = max(1, ceil(hypot(b[0] - a[0], b[1] - a[1]) * S));
         for (let k = 0; k < n; k++) { const u = k / n; dab(lerp(a[0], b[0], u) * S, lerp(a[1], b[1], u) * S, r, lerp(a[2], b[2], u)); }
       }
-      lift(lead);
+      lift(lead, colour ? tint(colour) : D);
     }
     // a soft even tone from the side of the lead, up to amount of the tone
     function ground(amount = 0.3, soft = 2) {
@@ -426,6 +433,10 @@
         }
         if (out.length >= (op.min ?? 8) * S) chains.push(out);
       }
+      // with space, the longest lines go first, and a line gives way where it would run within that
+      // many units of one already drawn
+      const taken = op.space ? new Uint8Array(N) : null, sp = round((op.space || 0) * S);
+      if (taken) chains.sort((a, b) => b.length - a.length);
       // each chain is smoothed, cut into runs of a hand's reach, and each run drawn with its own
       // pressure wave
       for (const c of chains) {
@@ -433,16 +444,22 @@
         for (let i = 0; i < n; i++) { xs[i] = (c[i] % PW) + 0.5; ys[i] = ((c[i] / PW) | 0) + 0.5; }
         const sm = f => { const t = new Float32Array(n); for (let p = 0; p < 2; p++) { for (let i = 0; i < n; i++) { let a = 0, m = 0; for (let j = max(0, i - k); j <= min(n - 1, i + k); j++) { a += f[j]; m++; } t[i] = a / m; } f.set(t); } };
         sm(xs); sm(ys);
+        const free = new Float32Array(n).fill(1);
+        if (taken) { for (let i = 0; i < n; i++) free[i] = taken[c[i]] ? 0 : 1; sm(free); }
         const reach = round((op.reach ?? 70) * S);
         for (let a = 0; a < n;) {
           const m = round(reach * (0.6 + 0.8 * r())), b = min(n, a + m), ph = r() * TAU, off = (r() - 0.5) * 0.5 * S, pts = [];
           for (let i = a; i < b; i += 2) {
             const u = (i - a) / max(1, b - a), t = pow(clamp(min(u, 1 - u) * 6), 0.6), wave = 0.82 + 0.18 * sin(u * 7 + ph);
-            const q = op.weight(c[i], e[c[i]]) * t * wave;
+            const q = op.weight(c[i], e[c[i]]) * t * wave * free[i];
             pts.push([(xs[i] + off) / S, (ys[i] + off) / S, q]);
           }
-          if (pts.length > 1) line(pts, op.w ?? 1.1, op.lead ?? 0.85);
+          if (pts.length > 1) line(pts, op.w ?? 1.1, op.lead ?? 0.85, op.colour);
           a = b - round(reach * 0.12) > a ? b - round(reach * 0.12) : b;
+        }
+        if (taken) for (let i = 0; i < n; i += 2) {
+          const cx = xs[i] | 0, cy = ys[i] | 0;
+          for (let y = max(0, cy - sp); y <= min(PH - 1, cy + sp); y++) for (let x = max(0, cx - sp); x <= min(PW - 1, cx + sp); x++) taken[y * PW + x] = 1;
         }
       }
     }
@@ -455,10 +472,15 @@
     // ---------- the sheet ----------
     function press(ctx, op = {}) {
       const img = ctx.createImageData(PW, PH), q = img.data, tilt = op.mottle ?? 0.5;
-      const [pr, pg, pb] = PAPER, [lr, lg, lb] = LEAD;
+      const [pr, pg, pb] = PAPER, [lr, lg, lb] = LEAD, layers = [...tints.values()];
       for (let i = 0, p = 0; i < N; i++, p += 4) {
         const m = base[i] * tilt + (tooth[i] - 0.5) * 3, a = clamp(D[i]) * DARK;
-        q[p] = (pr + m) * (1 - a) + lr * a; q[p + 1] = (pg + m) * (1 - a) + lg * a; q[p + 2] = (pb + m - 1) * (1 - a) + lb * a;
+        let r = (pr + m) * (1 - a) + lr * a, g = (pg + m) * (1 - a) + lg * a, b = (pb + m - 1) * (1 - a) + lb * a;
+        for (const L of layers) {
+          const c = clamp(L.d[i]);
+          r += (L.rgb[0] - r) * c; g += (L.rgb[1] - g) * c; b += (L.rgb[2] - b) * c;
+        }
+        q[p] = r; q[p + 1] = g; q[p + 2] = b;
         q[p + 3] = 255;
       }
       ctx.putImageData(img, 0, 0);

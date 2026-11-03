@@ -27,6 +27,9 @@ Config (paths are relative to the config file):
                 "background": "#e9e4d8",       pressed (see the README); loop is then only where pix check looks;
                 "fullscreen": true },          fullscreen adds a button for the full screen
       "sounds": { "step": "sfx/step.wav" },    a game's sound effects by name, put into the page
+      "page": "page.html",                     a game's own page in place of player/game.html, with the same
+                                               /*@SOUNDS@*/ and <!--@SCRIPTS@--> marks, for one that needs more
+                                               than the picture and the keys
       "accent": "#ff6600",
       "icon": "icon.png",                      a standalone page's icon, for its tab and a phone's Home Screen,
                                                copied beside the page
@@ -139,7 +142,8 @@ def main():
     if audio:
         page_cfg['audio'] = {'src': os.path.basename(audio['src'])}
 
-    html = open(os.path.join(HERE, 'game.html' if cfg.get('game') else 'template.html')).read()
+    page = rel(cfg['page']) if cfg.get('page') else os.path.join(HERE, 'game.html' if cfg.get('game') else 'template.html')
+    html = open(page).read()
     html = (html.replace('/*@TITLE@*/', cfg['title'])
                 .replace('/*@ALT@*/', cfg.get('alt', cfg['title']).replace('"', '&quot;'))
                 .replace('/*@ACCENT@*/', cfg.get('accent', '#ff6600'))

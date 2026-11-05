@@ -645,7 +645,7 @@ py/audioreport.py score.flac --sections intro=0:4,drop=20:30 --json
 It reports integrated loudness (BS.1770 with gating), true peak, clipping, DC offset and stereo width. It also gives each section's level and tonal balance (sub, low, mid, high, air), lists silences, and runs a click check across the loop point, with warnings for anything out of range. Use it when nobody can listen yet.
 
 ### Sound effects in the public domain
-Recordings beat the synth for anything that strikes something, such as a footstep, a landing or a blow. These packs are public domain (Creative Commons Zero), so they can go into a film or a published game with no credit owed. Each licence below was read from the pack's own page on 2026-10-03.
+Recordings beat the synth for anything that strikes something, such as a footstep, a landing or a blow. These packs are public domain (Creative Commons Zero), so they can go into a film or a published game with no credit owed. Each licence below was read from the pack's own page on 2026-10-03, or on 2026-11-04 for the firearm, medieval, cannon and RTS packs.
 
 | Pack | What is in it |
 |---|---|
@@ -663,6 +663,10 @@ Recordings beat the synth for anything that strikes something, such as a footste
 | [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack) | 13 short swishes of air, for a leap, a swing or a throw |
 | [40 CC0 water / splash / slime SFX](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | water and splashes |
 | [25 CC0 bang / firework SFX](https://opengameart.org/content/25-cc0-bang-firework-sfx) | bangs and fireworks |
+| [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) | 20 real firearms at near and mid distance, single shots and bursts: AK-47, AR-15, PPSh, Springfield 1917, shotguns and more (194 MB) |
+| [Medieval sound effects, weapon impacts](https://opengameart.org/node/146863) and [weapon textures](https://opengameart.org/content/medieval-sound-effects-weapon-textures) | blades, hafts and maces striking each other, and bows, longbows and crossbows drawn and shot, swords drawn and swung |
+| [Cannon fire](https://opengameart.org/content/cannon-fire) and [Cannon hit wall](https://opengameart.org/content/cannon-hit-wall) | one heavy cannon shot, and a ball striking a wall |
+| [Sci-Fi RTS War Unit Sounds](https://opengameart.org/content/sci-fi-rts-war-unit-sounds) | artillery, a destroyer, a helicopter and factories for a strategy game (CC0 since 2024-08-28) |
 | [80 CC0 creature SFX](https://opengameart.org/content/80-cc0-creature-sfx) | creatures |
 | [50 CC0 retro / synth SFX](https://opengameart.org/content/50-cc0-retro-synth-sfx) | synth blips and sweeps |
 | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | assorted sounds for a role-playing game |

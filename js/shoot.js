@@ -119,7 +119,8 @@ ${scripts}
   fs.writeFileSync(pagePath, html);
   const browser = await puppeteer.launch({
     executablePath: CHROME, headless: true,
-    args: ['--allow-file-access-from-files', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=metal', '--enable-webgl', '--hide-scrollbars'],
+    args: ['--allow-file-access-from-files', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=metal', '--enable-webgl', '--hide-scrollbars',
+      '--mute-audio', '--disable-speech-api', '--disable-speech-synthesis-api'],
   });
   const page = await browser.newPage();
   const errors = [];

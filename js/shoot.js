@@ -110,7 +110,8 @@ ${scripts}
   const ctx = cv.getContext('2d');
   const film = ${cfg.film.global || 'Film'}.create({ makeCanvas: (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; },
     Path2D, width: ${W}, height: ${H} });
-  window.shoot = (t, type) => { film.draw(ctx, t); return cv.toDataURL(type || 'image/png'); };
+  // draw may return a promise, for a frame built over many passes, such as a path-traced one
+  window.shoot = async (t, type) => { await film.draw(ctx, t); return cv.toDataURL(type || 'image/png'); };
   window.probe = ts => ts.map(t => ({ t, ...(film.probe ? film.probe(t) : {}) }));
   // a film that loads models or textures first gives a ready promise, and nothing is drawn until it settles
   Promise.resolve(film.ready).then(() => { window.ready = true; }, e => { console.error(String(e && e.stack || e)); window.ready = true; });
@@ -119,6 +120,8 @@ ${scripts}
   fs.writeFileSync(pagePath, html);
   const browser = await puppeteer.launch({
     executablePath: CHROME, headless: true,
+    // a path-traced frame can take minutes, past puppeteer's default of three
+    protocolTimeout: 2 * 3600 * 1000,
     args: ['--allow-file-access-from-files', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=metal', '--enable-webgl', '--hide-scrollbars',
       '--mute-audio', '--disable-speech-api', '--disable-speech-synthesis-api'],
   });

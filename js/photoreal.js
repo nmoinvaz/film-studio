@@ -14,6 +14,7 @@
 //   studio(THREE, { boxes })      a dark studio lit by soft boxes, for reflections in metal and glass
 //   M = materials(THREE)          marble, metal, wood, velvet, paper, paint, glass, wax, flame, with textures
 //
+// render(..., { raster: true }) draws with three.js's own renderer instead, for checking a film's timing quickly.
 // render(..., { denoise: true }) denoises each frame with Open Image Denoise through shoot.js (js/oidn.js), so a moving
 // shot can take a few dozen samples a frame where a still takes hundreds.
 //
@@ -230,10 +231,12 @@
     // Renders the scene to the given samples, then develops it onto the canvas. A new scene is built into the tracer;
     // the same scene with changed objects needs { rebuild: true }, changed materials { materials: true }.
     async function render(scene, camera, o = {}) {
+      if (o.raster) return raster(scene, camera, o.lens || {});
       const samples = o.samples ?? 256;
       tracer(o.textureSize || opts.textureSize || 2048);
       pt.bounces = o.bounces ?? opts.bounces ?? 8;
       camera.updateMatrixWorld();
+      const tSet = performance.now();
       if (scene !== current || o.rebuild) { split(THREE, scene); pt.setScene(scene, camera); current = scene; currentCam = camera; camKey = keyOf(camera); }
       else {
         if (o.materials) pt.updateMaterials();
@@ -243,6 +246,7 @@
         if (camera !== currentCam || k !== camKey) { pt.setCamera(camera); currentCam = camera; camKey = k; }
         else pt.reset();
       }
+      stats.setupMs = performance.now() - tSet;
       const gl = renderer.getContext(), t0 = performance.now(), px = new Float32Array(4);
       // Reading back one pixel waits until the GPU has done its queue. gl.finish does not wait on Metal, so without
       // this the samples pile up until Chrome's watchdog loses the context and the frame comes out black.
@@ -268,15 +272,32 @@
       // denoise: true uses shoot.js's Open Image Denoise, or a function (rgb, w, h) gives the denoised floats
       const dn = denoiser(o.denoise ?? opts.denoise);
       const t1 = performance.now();
-      develop(o.lens || {}, dn ? await denoised(dn, o.lens || {}) : null);
+      last = dn ? await denoised(dn, o.lens || {}) : null;
+      develop(o.lens || {}, last);
       sync();
       stats.denoiseMs = dn ? performance.now() - t1 : 0;
       return stats;
     }
+    // A quick look for timing: three.js's own renderer draws the scene straight to the canvas, without the tracer
+    // or the lens, so a whole film can be checked for its moves in minutes.
+    function raster(scene, camera, lens) {
+      const t0 = performance.now(), keep = [renderer.toneMapping, renderer.toneMappingExposure, renderer.outputColorSpace];
+      renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = lens.exposure ?? 1; renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.setRenderTarget(null);
+      renderer.render(scene, camera);
+      [renderer.toneMapping, renderer.toneMappingExposure, renderer.outputColorSpace] = keep;
+      current = null;
+      stats.samples = 0; stats.ms = performance.now() - t0; stats.denoiseMs = 0;
+      return stats;
+    }
+    // Develops the last rendered frame again, through another lens or with a new seed for its grain, for a frame
+    // where nothing in the picture moved.
+    let last = null;
+    function again(lens = {}) { develop(lens, last); renderer.readRenderTargetPixels(pt.target, 0, 0, 1, 1, new Float32Array(4)); }
     const stats = { samples: 0, ms: 0 };
 
     return {
-      renderer, canvas, stats, render,
+      renderer, canvas, stats, render, again,
       get tracer() { return pt; },
       // copies the developed picture into a 2D context
       present(ctx) { ctx.drawImage(canvas, 0, 0, ctx.canvas.width, ctx.canvas.height); },
@@ -527,11 +548,14 @@
         bg.putImageData(img, 0, 0);
         const c = canvas(res, res), g = c.getContext('2d');
         g.imageSmoothingQuality = 'high';
-        g.drawImage(bc, 0, 0, res, res);
-        if (ink) ink(g, res, res);
+        const paint = fn => { g.drawImage(bc, 0, 0, res, res); if (fn) fn(g, res, res); };
+        paint(ink);
         const map = texture(THREE, c, true);
         const nmap = normals(THREE, 512, (u, v) => fbm(u * 60, v * 60, seed + 3, 4, 60) * 0.5 + fbm(u * 6, v * 6, seed + 4, 3, 6) * 0.5, 1.5);
-        return P({ map, roughness, normalMap: nmap, normalScale: new THREE.Vector2(0.25, 0.25), side: THREE.DoubleSide, sheen: 0.3, sheenColor: new THREE.Color('#fff3dd'), sheenRoughness: 0.8 });
+        const m = P({ map, roughness, normalMap: nmap, normalScale: new THREE.Vector2(0.25, 0.25), side: THREE.DoubleSide, sheen: 0.3, sheenColor: new THREE.Color('#fff3dd'), sheenRoughness: 0.8 });
+        // writes the sheet again with other ink, for writing that comes or goes; render with { materials: true } after
+        m.userData.repaint = fn => { paint(fn); map.needsUpdate = true; };
+        return m;
       },
       // matte or satin paint, as on a model; vertexColors to colour it per vertex
       paint({ color = '#ffffff', roughness = 0.62, vertexColors = false } = {}) {

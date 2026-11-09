@@ -47,6 +47,7 @@ film-studio/
 │   ├── paint.js         films painted in oil: three.js scenes, or flat drawings lit as solids, in layered brushstrokes
 │   ├── oil.js           drawn films: painted in oil on a plain canvas, each sheet painted once, quick enough for a game
 │   ├── photoreal.js     photographed films: three.js scenes path traced, a lens, materials, miniature figures
+│   ├── oidn.js          denoises a path-traced frame with Open Image Denoise, handed to shoot.js pages
 │   ├── starry.js        drawn films: in the manner of The Starry Night, dashes along currents, rings round lights, whorls
 │   ├── klimt.js         drawn films: gold leaf, spirals, patterned robes and flower meadows, in the manner of Klimt
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
@@ -530,6 +531,7 @@ For three.js scenes that should look like photographs: product shots, still life
 - **`environment(THREE, fn)`** makes an HDR sky from a function of direction, sampled by importance, so a sun or soft box in it lights without noise. **`studio(THREE, { boxes })`** is a dark studio lit by soft boxes, each `{ dir, size, power, color, aspect }`.
 - **`materials(THREE)`** gives `marble`, `metal` (brass, gold, silver, iron, steel, copper, bronze, pewter), `wood` (oak, walnut, mahogany, pine), `velvet`, `paper` with an `ink(g, w, h)` callback that writes on it, `paint`, `glass`, `wax` and `flame`, each with textures painted from noise.
 - **`figure(THREE, opts)`** is a painted miniature person at true proportions, coloured per vertex, in a pose (`stand`, `walk`, `wait`, `case`, `phone`, `sign`), with `detail` for one seen close. **`person(seed)`** picks an everyday person's colours, and **`crowd(THREE, list, material)`** merges thousands into one mesh.
+- **Moving shots** take a few dozen samples a frame. `render(..., { denoise: true })` hands the frame, after the firefly pass, to Open Image Denoise (`brew install open-image-denoise`), which `shoot.js` gives the page as `window.oidnDenoise` through `js/oidn.js`. At 1080p it takes one to four seconds on the CPU, and 64 samples denoised came out cleaner than 448 without, with fine handwriting kept. Pass `rebuild: true` when objects moved, `materials: true` when a material or texture changed, and `lights: true` for lights. A rebuild costs well under a second for a tabletop scene but about 5 s for the Capitol model with its crowd.
 - The tracer's WebGL path draws clearcoat black and drops RGB vertex colours, so the materials avoid clearcoat and the figures carry RGBA. A mesh with an array of materials, such as a CSG result, is split into one mesh per material before tracing.
 
 ### oil.js: painting in oil on a plain canvas

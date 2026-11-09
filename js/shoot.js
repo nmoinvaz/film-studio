@@ -35,6 +35,7 @@
 //
 // The page loads the film's scripts and texts exactly as the player does, waits for the film's ready promise if it
 // has one, then draws each requested time.
+// With oidnDenoise on the path, the page can denoise a path-traced frame through window.oidnDenoise (js/oidn.js).
 // Set CHROME to Chrome's path if it isn't in /Applications.
 'use strict';
 const fs = require('fs');
@@ -42,6 +43,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const puppeteer = require('puppeteer-core');
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
+const oidn = require('./oidn');
 let SIZE = null;
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
@@ -126,6 +128,15 @@ ${scripts}
       '--mute-audio', '--disable-speech-api', '--disable-speech-synthesis-api'],
   });
   const page = await browser.newPage();
+  // With Open Image Denoise installed, the page gets window.oidnDenoise(w, h, color, albedo, normal): each image is
+  // linear RGB floats in base64, and the promise gives the denoised colour the same way.
+  if (oidn.available()) {
+    const f32 = b => (b ? new Float32Array(new Uint8Array(Buffer.from(b, 'base64')).buffer) : null);
+    await page.exposeFunction('oidnDenoise', async (width, height, color, albedo, normal) => {
+      const out = await oidn.denoise({ width, height, color: f32(color), albedo: f32(albedo), normal: f32(normal) });
+      return Buffer.from(out.buffer, out.byteOffset, out.byteLength).toString('base64');
+    });
+  }
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warn' || process.env.SHOOT_LOG) console.error('[page]', m.text()); });

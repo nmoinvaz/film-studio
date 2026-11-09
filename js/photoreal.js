@@ -14,6 +14,9 @@
 //   studio(THREE, { boxes })      a dark studio lit by soft boxes, for reflections in metal and glass
 //   M = materials(THREE)          marble, metal, wood, velvet, paper, paint, glass, wax, flame, with textures
 //
+// render(..., { denoise: true }) denoises each frame with Open Image Denoise through shoot.js (js/oidn.js), so a moving
+// shot can take a few dozen samples a frame where a still takes hundreds.
+//
 // The tracer's WebGL path renders clearcoat black, so no material here uses it, and its merge drops vertex colours
 // of three components, so figures carry RGBA.
 //   figure(THREE, opts)           a painted miniature person at true proportions, coloured per vertex
@@ -103,6 +106,26 @@
       gl_FragColor = vec4(col, 1.0);
     }`;
 
+  // linear floats to base64 and back, for handing a frame to shoot.js's denoiser
+  const toB64 = a => new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(fr.result.slice(fr.result.indexOf(',') + 1));
+    fr.onerror = reject;
+    fr.readAsDataURL(new Blob([a]));
+  });
+  const fromB64 = async s => new Float32Array(await (await fetch('data:application/octet-stream;base64,' + s)).arrayBuffer());
+  let warned = false;
+  // the denoise option as a function, or null
+  function denoiser(d) {
+    if (typeof d === 'function') return d;
+    if (!d) return null;
+    if (typeof self !== 'undefined' && typeof self.oidnDenoise === 'function') {
+      return async (rgb, w, h) => fromB64(await self.oidnDenoise(w, h, await toB64(rgb)));
+    }
+    if (!warned) { warned = true; console.warn('Photoreal: denoise needs oidnDenoise from shoot.js, so frames are not denoised'); }
+    return null;
+  }
+
   function create(THREE, opts = {}) {
     const W = opts.width || 1920, H = opts.height || 1080;
     const canvas = opts.canvas || document.createElement('canvas');
@@ -152,12 +175,17 @@
     });
     const pass = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(qscene, qcam); };
 
-    function develop(lens) {
+    // develops the tracer's frame, or a cleaned frame given as src, onto the canvas
+    function develop(lens, src) {
       const L = { ...LENS, ...lens };
-      mFire.uniforms.tSrc.value = pt.target.texture;
-      mFire.uniforms.k.value = L.firefly;
-      pass(mFire, clean);
-      let src = clean.texture, sw = W, sh = H;
+      if (!src) {
+        mFire.uniforms.tSrc.value = pt.target.texture;
+        mFire.uniforms.k.value = L.firefly;
+        pass(mFire, clean);
+        src = clean.texture;
+      }
+      mFinal.uniforms.tSrc.value = src;
+      let sw = W, sh = H;
       for (const lv of levels) { mDown.uniforms.tSrc.value = src; mDown.uniforms.px.value.set(1 / sw, 1 / sh); pass(mDown, lv.down); src = lv.down.texture; sw = lv.w; sh = lv.h; }
       // up the pyramid, each level added onto the one above
       let acc = levels[levels.length - 1].down.texture;
@@ -171,6 +199,26 @@
       for (const k of Object.keys(LENS)) if (u[k]) u[k].value = L[k];
       u.seed.value = (L.seed ?? 1) % 1000;
       pass(mFinal, null);
+    }
+    // The denoiser takes the frame after the firefly pass, at full float, since it would spread a firefly into a blot,
+    // and gives it back as a texture for the rest of the lens.
+    let cleanF = null, dnData = null, dnTex = null;
+    async function denoised(fn, lens) {
+      if (!cleanF) {
+        cleanF = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+        dnData = new Float32Array(W * H * 4);
+        dnTex = new THREE.DataTexture(dnData, W, H, THREE.RGBAFormat, THREE.FloatType);
+      }
+      mFire.uniforms.tSrc.value = pt.target.texture;
+      mFire.uniforms.k.value = { ...LENS, ...lens }.firefly;
+      pass(mFire, cleanF);
+      const rgba = new Float32Array(W * H * 4), rgb = new Float32Array(W * H * 3);
+      renderer.readRenderTargetPixels(cleanF, 0, 0, W, H, rgba);
+      for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) { rgb[j] = rgba[i]; rgb[j + 1] = rgba[i + 1]; rgb[j + 2] = rgba[i + 2]; }
+      const out = await fn(rgb, W, H);
+      for (let i = 0, j = 0; i < dnData.length; i += 4, j += 3) { dnData[i] = out[j]; dnData[i + 1] = out[j + 1]; dnData[i + 2] = out[j + 2]; dnData[i + 3] = 1; }
+      dnTex.needsUpdate = true;
+      return dnTex;
     }
     // the pyramid's sum is levels times the image, so the final pass divides it back down
     mFinal.fragmentShader = mFinal.fragmentShader.replace('texture2D(tBloom, uv).rgb', `texture2D(tBloom, uv).rgb / ${levels.length.toFixed(1)}`);
@@ -217,8 +265,12 @@
         for (let i = 0; i < buf.length; i += 4) if (!Number.isFinite(buf[i] + buf[i + 1] + buf[i + 2])) { nan++; if (first < 0) first = i / 4; }
         stats.nan = nan; stats.firstNan = first < 0 ? null : [first % tg.width, tg.height - 1 - Math.floor(first / tg.width)];
       }
-      develop(o.lens || {});
+      // denoise: true uses shoot.js's Open Image Denoise, or a function (rgb, w, h) gives the denoised floats
+      const dn = denoiser(o.denoise ?? opts.denoise);
+      const t1 = performance.now();
+      develop(o.lens || {}, dn ? await denoised(dn, o.lens || {}) : null);
       sync();
+      stats.denoiseMs = dn ? performance.now() - t1 : 0;
       return stats;
     }
     const stats = { samples: 0, ms: 0 };

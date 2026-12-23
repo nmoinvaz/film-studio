@@ -114,6 +114,15 @@ ${scripts}
     Path2D, width: ${W}, height: ${H} });
   // draw may return a promise, for a frame built over many passes, such as a path-traced one
   window.shoot = async (t, type) => { await film.draw(ctx, t); return cv.toDataURL(type || 'image/png'); };
+  // the same picture, packed by a worker while the next frame draws
+  const PACKER = 'onmessage = async e => { const { bmp, type, id } = e.data, c = new OffscreenCanvas(bmp.width, bmp.height); c.getContext("2d").drawImage(bmp, 0, 0); bmp.close(); postMessage({ id, url: new FileReaderSync().readAsDataURL(await c.convertToBlob({ type })) }); }';
+  const packers = [], waiting = new Map(); let turn = Promise.resolve(), asked = 0;
+  window.shootAhead = (t, type) => {
+    if (!packers.length) for (let i = 0; i < 2; i++) { const w = new Worker(URL.createObjectURL(new Blob([PACKER]))); w.onmessage = e => { waiting.get(e.data.id)(e.data.url); waiting.delete(e.data.id); }; packers.push(w); }
+    const drawn = turn.then(async () => { await film.draw(ctx, t); return createImageBitmap(cv); });
+    turn = drawn.catch(() => {});
+    return drawn.then(bmp => new Promise(done => { const id = asked++; waiting.set(id, done); packers[id % packers.length].postMessage({ bmp, type, id }, [bmp]); }));
+  };
   window.probe = ts => ts.map(t => ({ t, ...(film.probe ? film.probe(t) : {}) }));
   // a film that loads models or textures first gives a ready promise, and nothing is drawn until it settles
   Promise.resolve(film.ready).then(() => { window.ready = true; }, e => { console.error(String(e && e.stack || e)); window.ready = true; });
@@ -144,13 +153,14 @@ ${scripts}
   await page.goto('file://' + pagePath);
   await page.waitForFunction('window.ready === true', { timeout: 120000 }).catch(() => {});
   if (errors.length) { console.error(errors.join('\n')); await browser.close(); process.exit(1); }
-  const shoot = async (t, type) => {
-    const url = await page.evaluate((t, type) => window.shoot(t, type), t, type);
+  const take = name => async (t, type) => {
+    const url = await page.evaluate((name, t, type) => window[name](t, type), name, t, type);
     if (errors.length) throw new Error(errors.join('\n'));
     return Buffer.from(url.split(',')[1], 'base64');
   };
+  const shoot = take('shoot'), shootAhead = take('shootAhead');
   const map = songMap(cfg, base);
-  return { cfg, base, W, H, shoot, browser, page, pagePath, map, time: v => seconds(v, map) };
+  return { cfg, base, W, H, shoot, shootAhead, browser, page, pagePath, map, time: v => seconds(v, map) };
 }
 
 async function sheet(o) {
@@ -280,8 +290,11 @@ async function videoRange(o) {
   ff.push('-c:v', 'libx264', '-preset', o.preset || 'slow', '-crf', String(o.crf || 14), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file);
   const proc = spawn('ffmpeg', ff, { stdio: ['pipe', 'inherit', 'inherit'] });
   const n = Math.round((to - from) * fps), start = Date.now();
-  for (let i = 0; i < n; i++) {
-    const buf = await F.shoot(from + i / fps, o.jpeg ? 'image/jpeg' : 'image/png');
+  const ahead = [], type = o.jpeg ? 'image/jpeg' : 'image/png';
+  for (let i = 0, next = 0; i < n; i++) {
+    // three frames are on the go at once, one drawing and two being packed
+    while (ahead.length < 3 && next < n) { const p = F.shootAhead(from + next++ / fps, type); p.catch(() => {}); ahead.push(p); }
+    const buf = await ahead.shift();
     if (!proc.stdin.write(buf)) await new Promise(r => proc.stdin.once('drain', r));
     if (i % 30 === 0) {
       const el = (Date.now() - start) / 1000, eta = el / (i + 1) * (n - i - 1);

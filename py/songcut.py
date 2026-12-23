@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Cut an edit of a song, and its stems the same way, from whole bars: each chunk is a span of song bars,
-joined end to end with a short crossfade. Each join is nudged by up to 25 ms so its downbeat lines up, sample
+joined end to end with a short crossfade. Each join is nudged by up to 25 ms so its beat lines up, sample
 for sample, with the music it replaces, and the edit starts exactly on bar `a` of the first chunk. Bar k starts
-at offset + k * bar (take --bpm and --offset from py/songmap.py). Pick the chunks with py/songjumps.py.
+at offset + k * bar (take --bpm and --offset from py/songmap.py). Pick the chunks with py/songjumps.py. Where a sung line
+runs across a join, move both sides of it back to the gap before that line (28-71.5 111.5-148).
 
     py/songcut.py song.wav stems/htdemucs_6s/song --bpm 108.329 --offset 2.0273 --chunks 0-38 110-138 --out edit
 
@@ -55,11 +56,11 @@ def main():
     ap.add_argument('stems')
     ap.add_argument('--bpm', type=float, required=True)
     ap.add_argument('--offset', type=float, required=True, help='time of bar 0')
-    ap.add_argument('--chunks', nargs='+', required=True, help='song bar spans, a-b with b exclusive')
+    ap.add_argument('--chunks', nargs='+', required=True, help='song bar spans, a-b with b exclusive, parts of a bar allowed (28-71.5)')
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
     bar = 240 / a.bpm
-    spans = [tuple(int(v) for v in c.split('-')) for c in a.chunks]
+    spans = [tuple(float(v) for v in c.split('-')) for c in a.chunks]
     starts = [(a.offset + s * bar, a.offset + e * bar) for s, e in spans]
     os.makedirs(os.path.join(a.out, 'stems'), exist_ok=True)
     starts = align(wavfile.read(a.song)[1].astype(np.float64), wavfile.read(a.song)[0], starts)
@@ -68,7 +69,7 @@ def main():
         y = cut(x, sr, starts, bar)
         wavfile.write(dst, sr, np.clip(y, -32768, 32767).astype(np.int16))
     total = sum(e - s for s, e in spans)
-    print(f'{a.out}: {total} bars, {total * bar:.2f} s, from song bars ' + ', '.join(a.chunks))
+    print(f'{a.out}: {total:g} bars, {total * bar:.2f} s, from song bars ' + ', '.join(a.chunks))
 
 
 if __name__ == '__main__':

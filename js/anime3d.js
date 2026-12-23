@@ -336,6 +336,93 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
       return M;
     }
 
+    // ---------- people ----------
+    // A posable person for full figures and crowds, facing +z with the feet on y 0, in metres. look:
+    //   body            bone lengths over the defaults, in People's units, 175 to a tall man; broad (1) the girth, tall (1)
+    //   hair            'crop', 'long', 'bald' or 'cap'; helmet true wears one, 'hip' carries it on the right hip
+    //   vest, coat      a flying vest, a long open coat; bare true leaves the head off, to draw one with Anime.head
+    //   paints          paint names for suit, skin, hair, eyes, helmet, stripe, visor, vest, coat, boot and glove, each its own
+    //                   name by default
+    // pose(p) takes a pose in the terms of People, Walk and the other movement modules: lean, tilt, bob, dy, legs, arms,
+    // feet, legOut, armOut, seated and seat, with index 0 the left side and 1 the right. An arm may be { to: [x, y, z],
+    // pole, hand } in metres from the feet, pole the way its elbow points and hand the way its fingers do. nod, turn and roll move the head, twist the chest.
+    // face() is where Anime.head goes for the last camera: { x, y, s, yaw, pitch, depth }
+    function person(look = {}) {
+      const B = { hip: 90, torso: 54, thigh: 43, shin: 42, up: 29, fore: 27, ...look.body }, wide = look.broad || 1, unit = 0.0102 * (look.tall || 1), N = 12, node = parent => { const n = new THREE.Group(); parent.add(n); return n; };
+      const paintOf = k => look.paints?.[k] || k, SUIT = paintOf('suit'), TOP = look.coat ? paintOf('coat') : SUIT;
+      // level slices [y, half width, front, back], or an open run of one that leaves the front bare
+      const slice = ([y, w, f, b], from = 0, to = Math.PI * 2, n = N) => Array.from({ length: n }, (_, i) => { const a = from + (to - from) * i / (to - from > 6.2 ? n : n - 1), s = Math.sin(a), c = Math.cos(a); return [s * w, y, c * (c > 0 ? f : b)]; });
+      const stack = (rows, o = {}, ...arc) => loft(rows.map(r => slice(r, ...arc)), { smooth: 0.2, ...o }), limb = rows => stack(rows.map(([y, r, r2 = r]) => [y, r, r2, r2]));
+      const root = new THREE.Group(), hips = node(root), chest = node(hips), head = node(chest), made = [];
+      const wear = (n, f) => { const m = model(); f(m); const g = m.mesh(); n.add(g); made.push(g); return g; };
+      const G2 = wide, part = () => partNo++;
+      wear(hips, m => { m.add(stack([[-9, 9 * G2, 9, 10], [-3, 14.4 * G2, 10.4, 12], [5, 15 * G2, 10.4, 11.4], [13, 13.6 * G2, 10, 9.6]]), SUIT); if (look.belt !== false) m.add(stack([[9.6, 14.6 * G2, 11, 10.8], [13.6, 14.2 * G2, 10.8, 10.4]]), paintOf('boot')); });
+      wear(chest, m => {
+        m.add(stack([[10, 13.6 * G2, 10, 9.6], [22, 15 * G2, 11.6, 10.4], [36, 18.4 * G2, 13, 11.8], [46, 19.4 * G2, 11.4, 11], [52, 14.6 * G2, 8.4, 8.6], [56, 7.4, 6.6, 6.8]]), TOP);
+        m.add(stack([[52, 7.4, 7.6, 7.4], [58.6, 6.4, 6.6, 7]]), look.vest ? paintOf('glove') : TOP); m.add(stack([[56, 4.8, 5, 5.4], [66, 4.6, 5, 5.2]]), paintOf('skin'));
+        if (look.vest) { const p = part(); for (const s of [-1, 1]) m.add(stack([[18, 6.2 * G2, 3.4, 3], [32, 7.2 * G2, 4.4, 3], [45, 6 * G2, 3.4, 3], [52, 4 * G2, 2, 2.4]]), paintOf('vest'), { at: [s * 9 * G2, 0, 9.4], part: p + s }); m.add(stack([[19, 16.4 * G2, 10, 11.6], [27, 17.4 * G2, 10.6, 12.2]]), paintOf('vest')); partNo++; }
+        if (look.coat) for (const s of [-1, 1]) m.add(loft([[[s * 2, 48, 12], [s * 13, 50, 10.6], [s * 9, 30, 14]], [[s * 2.2, 47, 13.4], [s * 14, 49, 12], [s * 9, 29, 15.4]]]), TOP);
+      });
+      // the coat's skirt, in two halves that follow the legs
+      const skirt = look.coat ? [1, -1].map(s => { const n = node(hips); n.position.set(0, 10, 0); wear(n, m => m.add(loft([[16, 12.4, 0], [20.6, 16, -22], [24.6, 19, -50]].map(([w, d, y]) => Array.from({ length: 9 }, (_, i) => { const a = 0.3 + (Math.PI - 0.3) * i / 8; return [s * Math.sin(a) * w * G2, y, Math.cos(a) * d]; })), { open: true, caps: false, smooth: 0.2 }), TOP)); return n; }) : [];
+      const arms = [1, -1].map(s => {
+        const up = node(chest), lo = node(up), hand = node(lo), p = part(); up.position.set(s * 18.4 * G2, 48, 0); lo.position.y = -B.up; hand.position.y = -B.fore;
+        wear(up, m => { m.add(limb([[4.6, 3.4], [2.6, 5.8], [-3, 6.8], [-14, 5.9], [-B.up, 5.1], [-B.up - 3.6, 3.2]]), TOP, { part: p }); });
+        wear(lo, m => { m.add(limb([[3, 3.6], [0, 5.1], [-9, 5.3], [-B.fore + 3, 4]]), TOP, { part: p }); m.add(limb([[-B.fore + 5, 4.5], [-B.fore + 1.6, 4.3]]), paintOf('glove'), {}); });
+        wear(hand, m => { const q = part(); m.add(limb([[1, 2.6, 3.2], [-4, 2.5, 4.4], [-9, 2.3, 4.5], [-14, 2, 3.6], [-17, 1.2, 2.2]]), paintOf('glove'), { part: q }); m.add(bar([0, -3, 3], [-s * 1.6, -10.4, 6.6], 1.6, 1.2), paintOf('glove'), { part: q }); });
+        return { up, lo, hand, s };
+      });
+      const legs = [1, -1].map(s => {
+        const up = node(hips), lo = node(up), foot = node(lo), p = part(); up.position.set(s * 7.6 * G2, 0, 0); lo.position.y = -B.thigh; foot.position.y = -B.shin;
+        wear(up, m => { m.add(limb([[5, 6], [0, 9.6], [-8, 10.2], [-26, 8.4], [-B.thigh, 6.6], [-B.thigh - 4, 4.6]]), SUIT, { part: p }); if (look.vest) m.add(limb([[-15, 10.2], [-18.6, 9.9]]), paintOf('boot')); });
+        wear(lo, m => { m.add(limb([[4, 4.6], [0, 6.7], [-11, 7.2], [-24, 6]]), SUIT, { part: p }); m.add(limb([[-20, 6.8], [-25, 6.6], [-B.shin + 3, 5], [-B.shin - 2, 5.2]]), paintOf('boot')); });
+        wear(foot, m => m.add(loft([[-7.4, 3.6, 3], [-5.6, 4.6, 5], [2, 4.8, 5.4], [10, 5, 1.4], [17, 4.4, -1], [19.8, 2.4, -2.6]].map(([z, w, y]) => [[-w, -5, z], [-w * 0.9, (y - 5) / 2, z], [-w * 0.5, y, z], [w * 0.5, y, z], [w * 0.9, (y - 5) / 2, z], [w, -5, z]]), { smooth: 0.4 }), paintOf('boot')));
+        return { up, lo, foot, s };
+      });
+      // the head in Anime.head's slices, a hundredth of the head to a unit
+      const h = 0.23, R = (y, w, f, b) => [-y * h, w * h, f * h, b * h], bare = 0.95, full = [bare, Math.PI * 2 - bare, 14];
+      head.position.set(0, 72, 3);
+      const cover = (m, paint, k, low, o = {}) => { m.add(stack([[-24, 34, 37, 38], [-42, 29, 31, 35], [-54, 18, 20, 24], [-60, 5, 6, 8]].map(([y, w, f, b]) => R(y * (1 + (k - 1) * 0.7), w * k, f * k, b * k))), paintOf(paint), { part: o.part }); m.add(stack([[-24, 34, 37, 38], [-8, 35, 36, 38], [low * 0.5, 33.5, 34, 33], [low, 30, 30, 24]].map(([y, w, f, b]) => R(y, w * k, f * k, b * k)), { open: true, caps: false }, ...full), paintOf(paint), { part: o.part }); };
+      const lidOf = (m, k = 1.22) => { const p = part(); cover(m, 'helmet', k, 34, { part: p }); m.add(loft([-1, 1].map(s => Array.from({ length: 9 }, (_, i) => { const a = -0.15 + i / 8 * 2.6; return [s * 6 * h, 14 * h + Math.sin(a) * 60 * h * k * 0.94, Math.cos(a) * 39.4 * h * k]; })), { open: true, caps: false }), paintOf('stripe')); m.add(stack([R(-30, 34 * k, 39 * k, 30), R(-14, 35.6 * k, 41 * k, 30), R(4, 34 * k, 40 * k, 30)], { open: true, caps: false }, -1.12, 1.12, 9), paintOf('visor')); };
+      if (!look.bare) wear(head, m => {
+        m.add(stack([[-52, 14, 16, 22], [-40, 25, 23, 31], [-28, 30.5, 31, 34], [-12, 32.8, 35, 34], [9, 31.6, 33.5, 20], [30, 25.2, 33.5, 12], [45, 13.6, 33, 0], [51, 5, 30, -14]].map(r => R(...r))), paintOf('skin'));
+        for (const s of [-1, 1]) { if (look.helmet !== true) m.add(box(8 * h, 5.6 * h, 2 * h), paintOf('eyes'), { at: [s * 13.4 * h, -2.6 * h, 32 * h], turn: [0, s * 0.34, 0] }); if (look.helmet !== true) m.add(box(12 * h, 2 * h, 2 * h), paintOf('hair'), { at: [s * 13.6 * h, 7.4 * h, 33 * h], turn: [0, s * 0.34, s * -0.08] }); }
+        if (look.helmet === true) lidOf(m); else if (look.hair !== 'bald') { cover(m, 'hair', 1.06, look.hair === 'long' ? 70 : 12); if (look.hair === 'cap') m.add(stack([R(-30, 38, 58, 40), R(-34, 37, 40, 39), R(-52, 42, 44, 44), R(-60, 30, 34, 34)]), paintOf('coat')); }
+      });
+      const held = look.helmet === 'hip' ? node(hips) : null; if (held) { held.position.set(-21 * G2, 14, 5); held.rotation.set(0.2, -0.5, -0.5); wear(held, m => lidOf(m)); }
+      root.scale.setScalar(unit);
+
+      const down = new THREE.Vector3(0, -1, 0), a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), c3 = new THREE.Vector3(), q3 = new THREE.Quaternion(), q4 = new THREE.Quaternion();
+      // turns a bone, whose child hangs along -y, to lie along a direction given in the figure's own frame
+      const lay = (n, dir) => { n.parent.getWorldQuaternion(q3); root.getWorldQuaternion(q4); n.quaternion.copy(q3.invert().multiply(q4)).multiply(new THREE.Quaternion().setFromUnitVectors(down, dir.normalize())); n.updateMatrixWorld(true); };
+      function pose(p = {}) {
+        const L = p.legs || [[0.03, 0.03], [-0.03, 0.03]], lean = p.lean || 0, drop = L.map(([a, b]) => Math.cos(a) * B.thigh + Math.cos(a - b) * B.shin);
+        hips.position.set(0, (p.seated ? p.seat ?? B.hip * 0.52 : Math.max(...drop) + 5) - (p.dy || 0) - (p.bob || 0), 0); hips.rotation.set(0, p.hipTurn || 0, 0);
+        chest.rotation.set(lean, p.twist || 0, p.side || 0, 'YXZ'); head.rotation.set((p.nod || 0) - lean * 0.7 + (p.tilt || 0) * 0.3, p.turn || 0, p.roll || 0, 'YXZ');
+        legs.forEach((g, i) => { const [a, b] = L[i], out = p.legOut?.[i] || 0; g.up.rotation.set(-a, 0, g.s * out, 'ZXY'); g.lo.rotation.set(b, 0, 0); g.foot.rotation.set(p.feet?.[i] == null ? 0 : p.feet[i] + a - b, 0, 0); });
+        skirt.forEach((n, i) => { n.rotation.x = -clamp1(L[i][0] * 0.7, -0.7, 1.1); });
+        root.updateMatrixWorld(true);
+        arms.forEach((g, i) => {
+          const q = p.arms?.[i] || [0.05, 0.25], out = p.armOut?.[i] ?? 0.12;
+          if (Array.isArray(q)) { g.up.rotation.set(-q[0] - lean, (p.armRoll?.[i] || 0) * -g.s, g.s * out, 'ZXY'); g.lo.rotation.set(-q[1], 0, 0); }
+          else {
+            // two bones to a point, the elbow kept to the pole's side
+            const from = root.worldToLocal(g.up.getWorldPosition(a3)).clone(), to = b3.set(...q.to).divideScalar(unit).sub(from), far = Math.min(to.length(), (B.up + B.fore) * 0.998), dir = to.clone().normalize(), k = (B.up ** 2 + far ** 2 - B.fore ** 2) / (2 * far), rise = Math.sqrt(Math.max(0, B.up ** 2 - k ** 2));
+            const pole = c3.set(...(q.pole || [g.s * 0.6, -1, -0.4])); pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+            const el = dir.clone().multiplyScalar(k).addScaledVector(pole, rise); lay(g.up, el.clone()); lay(g.lo, dir.multiplyScalar(far).sub(el));
+          }
+          if (q.hand) lay(g.hand, new THREE.Vector3(...q.hand)); else g.hand.rotation.set(p.wrist?.[i] || 0, 0, 0);
+        });
+        root.updateMatrixWorld(true);
+        return api;
+      }
+      const clamp1 = (v, a, b) => Math.min(b, Math.max(a, v));
+      const face = (camera = last) => { const at = head.getWorldPosition(new THREE.Vector3()), s = project(at.toArray(), camera), f = new THREE.Vector3(0, 0, 1).applyQuaternion(head.getWorldQuaternion(q3)), v = camera.position.clone().sub(at), r = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), t = Math.atan2(f.dot(r), f.dot(v.clone().normalize())), flat = Math.hypot(v.x, v.z); return { x: s[0], y: s[1], s: h * unit * scaleAt(s[2], camera), yaw: t, pitch: Math.atan2(-v.y, flat) + Math.asin(clamp1(f.y, -1, 1)) * Math.cos(t), depth: s[2] }; };
+      const api = { mesh: root, pose, face, hand: i => arms[i].hand.getWorldPosition(new THREE.Vector3()).toArray(), foot: i => legs[i].foot.getWorldPosition(new THREE.Vector3()).toArray(), unit };
+      pose();
+      return api;
+    }
+
     // ---------- the palette ----------
     // a paint is its colour, or { base, shade, dark, rim, hot, gloss, glow }: shade and dark default to the look's tint
     // of the base, rim is what the second light leaves on it (null for none), hot the highlight with gloss its size, and
@@ -438,7 +525,7 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
     // how many px one unit covers at a depth
     const scaleAt = (depth, camera = last) => H / 2 / (Math.tan(camera.fov * Math.PI / 360) / camera.zoom * Math.max(depth, 1e-3));
 
-    return { renderer, canvas: renderer.domElement, faces, loft, soften, box, plate, ring, bar, model, render, lights, sheet: sheetOf, project, scaleAt, paints };
+    return { renderer, canvas: renderer.domElement, faces, loft, soften, box, plate, ring, bar, model, person, render, lights, sheet: sheetOf, project, scaleAt, paints };
   }
   return { create };
 });

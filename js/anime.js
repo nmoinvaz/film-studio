@@ -281,6 +281,8 @@ void main() {
     //   x, y, s, yaw, pitch, roll   where, how large (px a unit), and turned how far, in radians, + toward the right
     //   light (-1 left, 1 right), side (0 to 1, how much of the face is in shade), under true for light from below
     //   look [x, y], blink, wide, mouth (0 shut to 1 open), smile, grit (teeth set), brow (-1 worried to 1 angry), sweat
+    //   laugh 0 to 1                a laugh, the eyes shut in arcs and the mouth wide, in front of any beard
+    //   back false                  leaves out hair behind the shoulders, for a head over a body already drawn
     //   rim { side, color }         a second light on one edge; glint 0 to 1 a flash over the glasses
     //   wind [x, y], t              what blows the hair, and the time its drawings come from
     function head(g, who, p) {
@@ -298,7 +300,7 @@ void main() {
       const sty = HAIR[who.style] || HAIR.crop, wind = p.wind || [0, 0];
       const H3 = { P, F, E, line, g, s, w, ink, look, who, p, L, wind, edge, half, ca, sa, wave: (i, k = 1) => (wind[0] || wind[1] ? k * (0.6 + 0.4 * Math.sin((p.t || 0) * 9 + i * 1.3)) : 0) };
 
-      if (sty.back) sty.back(H3);
+      if (sty.back && p.back !== false) sty.back(H3);
       // the neck, with the jaw's shadow across it
       if (p.neck !== 0) {
         const nw = (who.neck || 1) * 15.5, n0 = P(-nw, 34, -4), n1 = P(nw, 34, -4), n2 = P(nw + 3, 74, -10), n3 = P(-nw - 3, 74, -10), neck = shape([[...n0, 1], [...n1, 1], [...P(nw - 0.5, 56, -6)], [...n2, 1], [...n3, 1], [...P(-nw + 0.5, 56, -6)]]);
@@ -348,8 +350,9 @@ void main() {
         if (sg * sa < -0.92) continue;
         const Q = (x, y) => F(sg * (gap + x), 1.5 + y - tilt * (x / ew) * 0.9), ty = -eh * open, squint = 0.6 * Math.max(0, bt) * eh * 0.4;
         const top = [Q(-ew, 1.6), Q(-ew * 0.62, lerp(1.5, ty * 0.72 + squint, open)), Q(-ew * 0.05, lerp(1.7, ty + squint * 0.6, open)), Q(ew * 0.6, lerp(1.4, ty * 0.78, open)), Q(ew, 0.2)], lo = 0.55 + 0.45 * (ey.h || 1), bot = [Q(ew, 0.2), Q(ew * 0.62, 2 * lo), Q(0, 2.7 * lo), Q(-ew * 0.6, 2.5 * lo), Q(-ew, 1.6)];
+        if (p.laugh > 0.5) { line([Q(-ew * 1.02, 2.4), Q(-ew * 0.56, -0.7), Q(0, -1.9), Q(ew * 0.58, -0.6), Q(ew * 1.12, 2.2)], 2.7 * (ey.lid || 1), { in: 0.3, out: 0.3 }); line([Q(-ew * 0.7, 5), Q(0, 4), Q(ew * 0.8, 5.2)], 0.7, { color: soft, in: 0.5, out: 0.5 }); if (who.lash) line([Q(ew * 0.95, 1.6), Q(ew * 1.5, 0.4)], 1.4, { in: 0, out: 0.9 }); }
         const eye = shape([[...top[0], 1], top[1], top[2], top[3], [...top[4], 1], bot[1], bot[2], bot[3]]);
-        if (bl < 0.9) {
+        if (bl < 0.9 && !(p.laugh > 0.5)) {
           g.fillStyle = who.white || '#eceaf0'; g.fill(eye);
           g.save(); g.clip(eye);
           const [ix, iy] = Q(sg * lk[0] * 3.4 + 0.2, lk[1] * 2.2 - 0.4), ir = (ey.iris || 1) * 3.7 * s, sq = lerp(1, 0.72, clamp(Math.abs(sa - sg * 0.18) * 1.1)), iris = who.iris || '#4a5a78';
@@ -365,10 +368,12 @@ void main() {
           g.restore();
         }
         // the upper lid is the heaviest line in the face; the lower barely there
+        if (!(p.laugh > 0.5)) {
         line(top, 2.5 * (ey.lid || 1), { in: 0.25, out: 0.12 }); line([top[3], top[4], Q(ew * 1.18, who.lash ? -1.6 : 1)], 1.8, { in: 0.2, out: 0.8 });
         if (who.lash) for (const [u, v] of [[0.72, -3.2], [0.95, -2.8]]) line([Q(ew * u, ty * 0.6), Q(ew * (u + 0.34), ty * 0.6 + v)], 1.2, { in: 0, out: 0.9 });
         line([bot[1], bot[2], bot[3]], 0.7, { color: soft, in: 0.5, out: 0.5 });
         line([Q(-ew * 0.8, ty * 1.1 - 1.2), Q(0, ty - 2.4 + squint), Q(ew * 0.85, ty * 0.6 - 1.8)], 0.6, { color: soft, in: 0.5, out: 0.3 });
+        }
         if (who.lines) { line([Q(-ew * 0.9, 3.6), Q(-ew * 0.1, 6 + who.lines), Q(ew * 0.7, 4.8)], 0.6 * who.lines + 0.2, { color: soft, in: 0.4, out: 0.6 }); if (who.lines > 0.6) for (const v of [1.4, 3.4]) line([Q(ew * 1.25, v), Q(ew * 1.75, v * 1.5)], 0.5, { color: soft }); }
         // the brow: a tapered shape, low and knit when angry
         const by = -7.4 + (br.low || 0) * 2, bh = (br.thick || 1) * 2.7, B = (x, y) => F(sg * (gap + x), by + y + (ew - x) / (2 * ew) * 3.6 * bt - (x / ew) * 1.2 * (br.tilt ?? 1), 1);
@@ -386,7 +391,7 @@ void main() {
       // the mouth
       const mo = who.mouth || {}, mw = (mo.w || 1) * 9.6, my = 33, om = p.mouth || 0, sm = (p.smile || 0) - (mo.down ?? 0.3);
       const M = (x, y) => F(x, my + y - sm * 1.1 * (Math.abs(x) / mw) ** 2, 1.5);
-      if (om > 0.05 || p.grit) {
+      if (p.laugh) { /* drawn below, over the beard */ } else if (om > 0.05 || p.grit) {
         const oh = p.grit ? 2.6 : 7.5 * om, narrow = 1 - 0.22 * om, hole = [[...M(-mw * narrow, 0), 1], M(-mw * 0.5, -1.2 - om), M(0, -1.4 - om * 0.7), M(mw * 0.5, -1.2 - om), [...M(mw * narrow, 0), 1], M(mw * 0.55, oh * 0.8), M(0, oh), M(-mw * 0.55, oh * 0.8)];
         const pa = shape(hole);
         g.fillStyle = who.lip || '#4a1418'; g.fill(pa); g.save(); g.clip(pa);
@@ -409,6 +414,14 @@ void main() {
         if (q > 0.7) for (const [y, x] of [[-20, 15], [-25, 12]]) line([F(-x, y), F(-3, y + 1.2), F(x, y - 0.4)], 0.55, { color: soft, in: 0.5, out: 0.5 });
       }
       if (who.beard === 'full' || who.beard === 'white') HAIR.beard(H3);
+      if (p.laugh) {
+        const q = p.laugh, v = mw * lerp(1.05, 1.3, q), oh = 2 + 8.4 * q, J = (x, y) => F(x * v, 32.4 + y - 2.6 * q * Math.abs(x) ** 2, 2.4), hole = [[...J(-1, 0), 1], J(-0.5, 0.5), J(0, 0.7), J(0.5, 0.5), [...J(1, 0), 1], J(0.76, oh * 0.68), J(0.34, oh), J(-0.34, oh), J(-0.76, oh * 0.68)], pa = shape(hole);
+        g.fillStyle = who.lip || '#4a1418'; g.fill(pa); g.save(); g.clip(pa);
+        g.fillStyle = '#b4524c'; g.fill(shape([J(-0.6, oh * 1.1), J(-0.3, oh * 0.68), J(0.3, oh * 0.68), J(0.6, oh * 1.1), J(0, oh * 1.5)]));
+        g.fillStyle = '#f2eee8'; g.fill(shape([[...J(-1.1, -3), 1], [...J(1.1, -3), 1], [...J(0.9, 1.6 + q), 1], J(0, 2.6 + 1.4 * q), [...J(-0.9, 1.6 + q), 1]]));
+        g.restore(); stroke(g, hole, w * 1.05, { color: ink, closed: true });
+        for (const sg of [-1, 1]) line([F(sg * 8, 20.5), F(sg * (v + 3), 25.5), F(sg * (v + 4.4), 32)], 0.9, { color: soft, in: 0.3, out: 0.6 });
+      }
       if (sty.front) sty.front(H3);
       if (sty.ears) ears();
       if (who.glasses) glasses(H3, F, P);
@@ -622,6 +635,29 @@ void main() {
         for (const q of [g, glow]) if (q && u < 0.85) stroke(q, l, r * 0.034 * (1 - u) + 1.5 * K, { color: q === g ? '#fff0c0' : '#a85a20', in: 0.9, out: 0.1 });
       }
     }
+    // a column of water thrown up by a shell, standing on y and h tall, at u from 0 to 1: it leaps, hangs and falls back
+    // as spray. tones run dark to light
+    function splash(g, x, y, h, { u = 0.5, seed = 1, wide = 0.2, tones = ['#5c6484', '#9aa2c0', '#dfe4f4'], light = [0.4, -0.75] } = {}) {
+      if (u <= 0 || u >= 1) return;
+      // the whole column rises and sinks as one, narrow at the neck and torn at the crown, so it stays a body of water
+      const up = 1 - (1 - Math.min(1, u * 2.6)) ** 3, down = clamp((u - 0.4) / 0.6), tall = h * up * (1 - down ** 1.6), lobes = [];
+      for (let i = 0; i < 34; i++) {
+        const v = (i + hash(i * 3.1 + seed)) / 34, q = hash(i * 7.7 + seed * 3), out = (hash(i * 5.3 + seed) - 0.5) * h * wide * (0.9 - 0.5 * v + 0.9 * down);
+        lobes.push({ x: x + out, y: y - v * tall, r: h * wide * (0.56 - 0.34 * v) * (0.75 + 0.5 * q) * Math.min(1, u * 9) * (1 - 0.85 * down ** 2.4), z: q - v * 0.5, seed: i + seed * 11 });
+      }
+      g.save(); g.beginPath(); g.rect(x - h * 2, y - h * 3, h * 4, h * 3); g.ellipse(x, y, h * wide * 0.9, h * 0.05, 0, 0, TAU); g.clip();
+      billow(g, lobes, tones, { light });
+      // drops thrown clear, each a short stroke along its fall
+      for (let i = 0; i < 26; i++) {
+        const a = (hash(i * 4.3 + seed) - 0.5) * 1.5, v = 0.7 + 0.7 * hash(i * 9.1 + seed), at = q => [x + Math.sin(a) * h * v * q * 0.9, y - h * v * (2.1 * q - 1.9 * q * q)], p = at(u), b = at(Math.max(0, u - 0.05));
+        if (p[1] < y) stroke(g, [b, p], h * 0.018 * (1 - 0.6 * u) + 1.2 * K, { color: tones[tones.length - 1], in: 0.8, out: 0.1 });
+      }
+      g.restore();
+      // foam round its foot, where it leaves the water
+      const foot = [], ring = h * wide * (0.7 + 0.7 * u);
+      for (let i = 0; i < 15; i++) { const a = i / 15 * TAU + hash(i + seed), q = hash(i * 3.7 + seed); if (Math.sin(a) > -0.3) foot.push({ x: x + Math.cos(a) * ring, y: y + Math.sin(a) * h * 0.045, r: h * wide * (0.12 + 0.14 * q) * Math.min(1, u * 9) * (1 - down ** 2), z: Math.sin(a), seed: i + seed * 5 }); }
+      billow(g, foot, tones, { light });
+    }
     // missiles that fan out, corkscrew and close on a target. For each of n it gives its path at u: { at: [x, y, z],
     // trail: [[x, y, z]...], live, hit }. from and to are functions of time that give a point, so they can move
     function circus({ n = 16, seed = 1, from, to, spread = 40, wind = 1, time = 2.2, stagger = 0.03, tail = 0.9, points = 26 }, t) {
@@ -755,7 +791,7 @@ void main() {
       g.drawImage(GL.draw(prog, u), 0, 0);
     }
 
-    return { W, H, K, shape, sample, stroke, cel, shadeOf, darkOf, head, HAIR, lock, billow, bank, fireball, circus, trail, debris, beam, flare, bolt, focus, streaks, smear, sky, foam, finish };
+    return { W, H, K, shape, sample, stroke, cel, shadeOf, darkOf, head, HAIR, lock, billow, bank, fireball, splash, circus, trail, debris, beam, flare, bolt, focus, streaks, smear, sky, foam, finish };
   }
 
   return { create, LOOKS, FINISH, koma, frameNo, modulate, blink, lips, shake, triple, wave, hash, mix, times, rgba, ease, clamp, lerp, FPS };

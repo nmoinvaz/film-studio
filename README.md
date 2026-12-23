@@ -50,7 +50,8 @@ film-studio/
 │   ├── oidn.js          denoises a path-traced frame with Open Image Denoise, handed to shoot.js pages
 │   ├── warp.js          bends a whole three.js scene, with its shadows, into one point, or curls its ground up
 │   ├── cinema.js        finishes real-time three.js films: HDR, light shafts through haze, bloom, motion blur, a lens
-│   ├── grip.js          a phone held properly in a rigged three.js figure's hand, with the arm least strained
+│   ├── grip.js          a phone held properly in a rigged three.js figure's hand, or the hand closed round anything
+│   ├── plant.js         a rigged three.js figure's feet laid flat on the ground under them, heels and toes lifting
 │   ├── anime.js         drawn films: Japanese cel animation of eight kinds, faces, drawn effects, held timing, film
 │   ├── anime3d.js       three.js models inked and painted as anime cels, over a drawn sea, to go with anime.js
 │   ├── starry.js        drawn films: in the manner of The Starry Night, dashes along currents, rings round lights, whorls
@@ -561,6 +562,13 @@ For three.js films with a rigged figure who holds a phone. A hand posed by eye a
 - **`Grip.create(THREE, rig, { side, size, lean })`** fits the hand to the phone once: its back on the skin of the palm, the fingers behind it and round the far edge, the thumb over the near one.
 - **`hold({ at, normal, up, pole, roll, give })`** brings the hand there and returns where the phone now is. It swings the elbow and turns the phone a little, up to `roll` and `give`, to bend the wrist least. Give more of both when nobody is reading the screen. `strain` is the wrist's bend, and past about 50 degrees it looks broken.
 - **`check(held)`** measures the fit: tips off the phone, fingers sunk into it, the wrist and how far short the arm fell. Return it from the film's `probe(t)` to scan every shot. In Sucked In that scan found holds bent up to 167 degrees.
+- **`Grip.wrap(THREE, rig, side, dist, { flesh, most, spread })`** closes a hand already in place round anything else, such as the back of a couch or a ledge. `dist(p)` is how far a point is outside the thing, and each finger bends until it touches.
+
+### plant.js: a rigged figure's feet on the ground
+For three.js films with a rigged figure who stands, walks, runs, lands or sits. Reaching an ankle to a height leaves the foot turned with the shin, so a bent knee tips him onto his heels and a wide stance rolls his feet onto their edges. `ground.js` is for drawn figures, and this is for a skinned model in the round. It needs a rig with `bones`, `meshes`, `reset()`, `place()` and `step()`. The worked example is `~/Source/pixel-films/sucked-in`.
+- **`Plant.create(THREE, rig, { shoe })`** measures the soles from the shoes, once.
+- **`set(side, { at, normal, toe, pole, pitch, contact, free, point })`** lays a sole flat at `at`, on ground whose up is `normal`, the toes along `toe`. `pitch` lifts the heel about the ball of the foot and leaves the toes flat, or lifts the toes when it is below 0. Ease `contact` to 0 as the foot leaves the ground. It returns how far short the leg fell, so the hips can come down by that much.
+- **`check(side, ground)`** measures sink, hover and tilt against the ground's height. Return it from the film's `probe(t)`, and cast rays down on the scene for the real height. A pose can stand flat on a ground that isn't where the picture has it: that found a rider half a meter over his wave and a street 5 cm too low.
 
 ### anime.js: films drawn as Japanese animation
 For films that look like anime, made in the same stages: cels inked and painted flat with hard shadows, effects drawn by hand, drawings held for two or three frames of 24, and a camera stage that shoots it all with light from behind. Everything but the camera stage draws on a plain 2D canvas. `finish` needs `gl.js` and `shoot.js`. The worked example is `~/Source/pixel-films/anime-carrier`.

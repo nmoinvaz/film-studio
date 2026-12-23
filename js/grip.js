@@ -19,6 +19,11 @@
 //   check(p)   the fit and the hold p in centimetres and degrees: fingertip (the worst tip off the thing), sunk (the deepest
 //     a finger goes into it), wrist and miss. Over about 50 degrees of wrist looks broken. On things 64 to
 //     84 mm wide the worst tip stands 1.4 cm off and none goes in past 2.5 mm.
+//
+//   Grip.wrap(THREE, rig, side, dist, o)   closes a hand already in place round anything: the back of a couch, a ledge, a rail,
+//     a knee. dist(p) is how far a point in the world is outside it, below 0 within. Each joint in turn, from the knuckle
+//     out, bends toward the palm until the finger touches, and bends back first if it starts inside. o takes flesh (half a
+//     finger's thickness, 0.009), most (the most each joint may bend, [1.3, 1.6, 1.0]) and spread (0 together to 1).
 const Grip = (function () {
   'use strict';
   const FINGERS = ['index', 'middle', 'ring', 'pinky'], clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -86,5 +91,19 @@ const Grip = (function () {
     const check = p => { const f = [...FINGERS, 'thumb'].map(k => report[k]); return { fingertip: Math.max(...f.map(x => Math.abs(x.off))) / 10, sunk: Math.max(...f.map(x => x.sunk)), ...(p ? { wrist: p.strain, miss: +(100 * p.miss).toFixed(2) } : {}) }; };
     rig.reset(); return { hold, check, report };
   }
-  return { create };
+  function wrap(THREE, rig, side, dist, { flesh = 0.009, most = [1.3, 1.6, 1.0], spread = 0.3 } = {}) {
+    const B = rig.bones, V = () => new THREE.Vector3(), wp = n => B[`${n}_${side}`].getWorldPosition(V()), wq = b => b.getWorldQuaternion(new THREE.Quaternion());
+    const turn = (bone, axis, a) => { const w = wq(bone); bone.quaternion.copy(wq(bone.parent).invert().multiply(new THREE.Quaternion().setFromAxisAngle(axis, a).multiply(w))); bone.updateMatrixWorld(true); };
+    rig.fingers(side, { index: 0, thumb: 0, close: 1 - spread });
+    const palm = wp('middle_01').sub(wp('hand')).normalize().cross(wp('index_01').sub(wp('pinky_01'))).normalize(); if (side === 'r') palm.negate();
+    for (const k of [...FINGERS, 'thumb']) {
+      const thumb = k === 'thumb', bs = [1, 2, 3].map(j => B[`${k}_0${j}_${side}`]), d = wp(`${k}_02`).sub(wp(`${k}_01`)).normalize(), axis = d.cross(palm).normalize(), lim = thumb ? [0.3, 0.5, 0.7] : most;
+      const clear = j => { const b = wp(`${k}_02`), c = wp(`${k}_03`), ps = [wp(`${k}_01`), b, c, c.clone().add(c.clone().sub(b).multiplyScalar(0.9))]; let m = Infinity; for (let i = j; i < 3; i++) for (let q = 1; q <= 4; q++) m = Math.min(m, dist(ps[i].clone().lerp(ps[i + 1], q / 4))); return m - flesh; };
+      for (let j = 0; j < 3; j++) {
+        let a = 0; if (clear(j) < 0) while (a > -0.5 && clear(j) < 0) { turn(bs[j], axis, -0.06); a -= 0.06; }
+        for (let step = 0.16; step > 0.01; step /= 2) while (a + step <= lim[j]) { turn(bs[j], axis, step); if (clear(j) < 0) { turn(bs[j], axis, -step); break; } a += step; }
+      }
+    }
+  }
+  return { create, wrap };
 })();

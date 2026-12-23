@@ -53,6 +53,8 @@ film-studio/
 │   ├── cinema.js        finishes real-time three.js films: HDR, light shafts through haze, bloom, motion blur, a lens
 │   ├── grip.js          a phone held properly in a rigged three.js figure's hand, or the hand closed round anything
 │   ├── plant.js         a rigged three.js figure's feet laid flat on the ground under them, heels and toes lifting
+│   ├── reach.js         a rigged three.js figure's arm moved from the shoulder blade, its elbow bending its own way
+│   ├── mocap.js         real people's recorded movement on a rigged three.js figure, whole or laid over a pose
 │   ├── anime.js         drawn films: Japanese cel animation of nine kinds, faces, drawn effects, held timing, film
 │   ├── anime3d.js       three.js models inked and painted as anime cels, over a drawn sea, to go with anime.js
 │   ├── animefx.js       pop anime effects: sound lettering, splinters, bursts, dots, speed lines, fireworks, puffs
@@ -77,6 +79,7 @@ film-studio/
 │   ├── songjumps.py     where a song can be cut without it being heard, the best edits to a length, short trims
 │   ├── songcut.py       a song and its stems cut to whole bars, with sample-aligned joins
 │   ├── band.py          per-instrument envelopes, onsets and bar levels from Demucs stems
+│   ├── mocap.py         motion capture (BVH) cut into small clips for mocap.js: loops, strides, jumps
 │   ├── mouth.py         lip shapes (open, round, wide) at 30 fps from a vocal stem
 │   ├── lyricmatch.py    where a song's words fit a film's idea, by time and bar, never printing a lyric
 │   ├── filmcheck.py     a finished video against its film: frames, black and still stretches, sound against the song
@@ -580,6 +583,18 @@ For three.js films with a rigged figure who stands, walks, runs, lands or sits. 
 - **`Plant.create(THREE, rig, { shoe })`** measures the soles from the shoes, once.
 - **`set(side, { at, normal, toe, pole, pitch, contact, free, point })`** lays a sole flat at `at`, on ground whose up is `normal`, the toes along `toe`. `pitch` lifts the heel about the ball of the foot and leaves the toes flat, or lifts the toes when it is below 0. Ease `contact` to 0 as the foot leaves the ground. It returns how far short the leg fell, so the hips can come down by that much.
 - **`check(side, ground)`** measures sink, hover and tilt against the ground's height. Return it from the film's `probe(t)`, and cast rays down on the scene for the real height. A pose can stand flat on a ground that isn't where the picture has it: that found a rider half a meter over his wave and a street 5 cm too low.
+
+### reach.js: an arm that moves from the shoulder
+For three.js films with a rigged figure. Solving only the elbow leaves the shoulder where it rests, so a raised arm looks pinned on and an arm held back looks bent the wrong way. The worked example is `~/Source/pixel-films/sucked-in`.
+- **`Reach.create(THREE, rig, { lift, fore, back, turn })`** returns **`reach(side, wrist, pole)`**. Set `rig.reach` to it and everything that reaches, `grip.js` too, does it this way.
+- **`wring(side, k)`** shares the hand's turning over with the forearm, and **`bent(side)`** measures the elbow and the wrist.
+
+### mocap.js: moving as real people do
+For three.js films with a rigged figure who runs, jumps, lands or waits. Poses blended from numbers read as a stick figure, however carefully each is made. `py/mocap.py` turns BVH recordings, such as the free Carnegie Mellon library, into small clips. The worked example is `~/Source/pixel-films/sucked-in`.
+- **`Mocap.create(THREE, rig, clips)`** gives **`frame(name, t, { mirror, pong })`**, **`at(name, u)`** by share of the clip and **`mix(a, b, k)`** between two.
+- **`under(f, at, yaw)`** is where to put the root, and **`apply(f, { k, only })`** lays the frame on the rig, or part of it over a pose already made: someone really waiting, under an arm that holds a phone.
+- Put the feet back on the film's own ground with `plant.js`, using the frame's `down`. Return the toes to rest by the same amount first, or they dip into the ground. Keep a hand that holds something at least 35 cm in front of its shoulder: a recorded landing swings it behind him, and the wrist flips.
+- Time a jump by the clip's own moments (down, off, highest, touching, deepest, up), so that the feet leave and land on the beat.
 
 ### anime.js: films drawn as Japanese animation
 For films that look like anime, made in the same stages: cels inked and painted flat with hard shadows, effects drawn by hand, drawings held for two or three frames of 24, and a camera stage that shoots it all with light from behind. Everything but the camera stage draws on a plain 2D canvas. `finish` needs `gl.js` and `shoot.js`. The worked example is `~/Source/pixel-films/anime-carrier`.

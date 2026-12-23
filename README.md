@@ -73,12 +73,14 @@ film-studio/
 │   ├── sampled.py       real instruments for synth songs: parts rendered through a SoundFont with FluidSynth
 │   ├── voicelike.py     a recorded line said again in the synth's own voice: its tune, timing and words, none of its sound
 │   ├── audioreport.py   loudness (LUFS), true peak, balance per section, silences, loop clicks
-│   ├── songmap.py       an existing song's tempo, first downbeat, bar levels and sections
+│   ├── songmap.py       an existing song's tempo, first downbeat, bar levels and sections, fitted to its drums
 │   ├── songjumps.py     where a song can be cut without it being heard, the best edits to a length, short trims
 │   ├── songcut.py       a song and its stems cut to whole bars, with sample-aligned joins
 │   ├── band.py          per-instrument envelopes, onsets and bar levels from Demucs stems
 │   ├── mouth.py         lip shapes (open, round, wide) at 30 fps from a vocal stem
 │   ├── lyricmatch.py    where a song's words fit a film's idea, by time and bar, never printing a lyric
+│   ├── filmcheck.py     a finished video against its film: frames, black and still stretches, sound against the song
+│   ├── framediff.py     two renders of the same frames compared, to prove a change left a film as it was
 │   ├── photo2pixel.py   photo or crop to pixel art, with palette fitting, dithering and outlines
 │   ├── portrait.py      face-aware pixel portraits: skin ramps, feature lines, rim light
 │   ├── palette.py       palettes from a website, CSS or image; hue-shifted ramps; contrast checks
@@ -712,14 +714,17 @@ curl -L -o soundfonts/GeneralUser-GS.sf2 https://raw.githubusercontent.com/mrbum
 A film can follow a real song instead of a score written for it. Map the song, cut it to the film's length where nobody will hear the join, split it into stems, and let each instrument move its own part of the picture.
 
 ```sh
-uv run --with scipy --with numpy py/songmap.py song.wav --bpm 108 --out songmap.json --report
-uv run --project ~/Source/ACE-Step-1.5 --with demucs python -m demucs -n htdemucs_6s -o stems song.wav
+uv run --no-project --python 3.11 --with demucs --with 'torch==2.7.1' --with 'torchaudio==2.7.1' --with soundfile --with 'numpy<2' \
+  python -m demucs -n htdemucs_6s -d mps -o stems song.wav
+uv run --with scipy --with numpy py/songmap.py song.wav --bpm 108 --fit stems/htdemucs_6s/song/drums.wav --out songmap.json --report
 uv run --with librosa --with soundfile py/songjumps.py song.wav stems/htdemucs_6s/song --songmap songmap.json --bars 66
 uv run --with scipy --with numpy py/songcut.py song.wav stems/htdemucs_6s/song --bpm 108.329 --offset 2.0273 --chunks 0-38 110-138 --out edit
 uv run --with scipy --with numpy py/band.py edit/stems band.json --bpm 108.329 --bars 66
 uv run --with librosa --with soundfile py/mouth.py edit/stems/vocals.wav mouth.json
 uv run --with sentence-transformers py/lyricmatch.py lyrics.json --songmap songmap.json --bars 17 --idea "waiting=I have waited a long time for you"
 ```
+
+`songmap.py --fit` lays the beat grid through the drum stem, good to a few milliseconds, and says how far the beats miss it. Without it the first downbeat can come out a beat late. `--levels` prints each bar's lows, mids and highs, and the lows and highs by sixteenth, for seeing where a kick drops out or a fill starts.
 
 `songjumps.py` scores every possible cut by how alike the bars on either side sound. Songs repeat themselves, so the best cut usually jumps from one pass of a passage to a later pass of the same one, and scores above 0.95 are inaudible. Cutting on phrase lines between different sections is what sounds clipped. To trim a finished film a few bars at a time, `--skips 2,4,8 --min 0.9` lists every short cut that scores that well. `band.json` and `mouth.json` go to the film as text globals. `band.py --fold` prints which 32nds of the bar each part's hits fall on, and with `--mix song.wav` the whole mix's lows and highs too, for placing action on a kick or a clap the onset lists missed. `lyricmatch.py` finds the passage whose words fit the film's idea. It scores each sung line of a Whisper transcription (`--transcribe` writes one from the vocal stem) against the idea put in your own words, lists the best windows of `--bars` bars, and with `--gist` names what each line is about. It prints times, bars and scores, never a lyric. The Claude Code skill in `.claude/skills/music-video` walks through the whole process.
 
@@ -839,6 +844,8 @@ Each key is one character, and `.` is always transparent. Draw sprites by hand i
 | `player/build.py film.json` | The player page; `--artifact` for a Claude artifact |
 | `pix check page.html --phone` | A pass/fail report, desktop screenshots, and phone shots with `--phone` |
 | `js/shoot.js film.json video --fps 60` | The same for three.js and WebGL films, which `pix` can't draw, rendered in 30 s chunks two at a time: also `sheet`, `still`, `crops` (one region of each frame at full size), `check` (every frame drawn small, listing any that throw), `pops` (every frame that jumps beside its neighbours, away from the cuts) and `probe`. `crops --at 45.5b:0.5:0.4:600` gives each time a region of its own, and `--jobs 3` shares a sheet, crops, a check or a scan between that many Chromes. Times can be in bars, as `45.5b`. `--reuse film-v3.mp4 --only 147b-151b` renders only the chunks that touch the changed times and copies the rest from the earlier render |
+| `py/filmcheck.py film.json film-v1.mp4` | A pass/fail report on a finished video: missing frames, sound against the song in ms, and any black, still or silent stretches. `--hits 16,48` says how far from those bars the picture changes |
+| `py/framediff.py before.png after.png --cells 4x4` | Which frames of two sheets differ, by how many pixels and how much |
 
 `pix check` reports whether the film started, blank frames, the loop seam, the time per frame, the audio length against the loop, and page errors. It exits non-zero on problems.
 

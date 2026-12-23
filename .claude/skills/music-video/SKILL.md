@@ -16,16 +16,18 @@ All commands run from `~/Source/film-studio`, with paths to the film's own folde
 ```sh
 ffmpeg -i song.mp3 -ar 44100 -c:a pcm_s16le film/song/song.wav
 uv run --with librosa --with soundfile python -c "import librosa; y, sr = librosa.load('film/song/song.wav'); print(librosa.beat.beat_track(y=y, sr=sr)[0])"
-uv run --with scipy --with numpy py/songmap.py film/song/song.wav --bpm <that tempo> --out film/song/songmap.json --report
-uv run --project ~/Source/ACE-Step-1.5 --with demucs python -m demucs -n htdemucs_6s -o film/song/stems film/song/song.wav
+uv run --no-project --python 3.11 --with demucs --with 'torch==2.7.1' --with 'torchaudio==2.7.1' --with soundfile --with 'numpy<2' \
+  python -m demucs -n htdemucs_6s -d mps -o film/song/stems film/song/song.wav
+uv run --with scipy --with numpy py/songmap.py film/song/song.wav --bpm <that tempo> --fit film/song/stems/htdemucs_6s/song/drums.wav --out film/song/songmap.json --report
 ```
 
 - Check that the beat grid holds. Compare the drum stem's strongest hit near a few downbeats (early, middle, late)
   with `offset + k * bar`. Within 20 ms everywhere means the song is on a steady grid and can be cut by bars.
-- If Demucs won't run through the ACE-Step project, `uvx --with numpy --with soundfile --with torchcodec demucs`
-  runs it on its own.
-- A steady grid can be confirmed more tightly by fitting a line to the kick onsets. A median miss of a few
-  milliseconds means the bar grid can be trusted from start to end.
+- Keep Demucs on the pinned torch above. The ACE-Step project's torch can't run it on the GPU, and the CPU was only half
+  done after 13 minutes.
+- `songmap.py --fit` fits the grid to the drum stem's attacks and prints the median miss. A few milliseconds means the
+  bar grid can be trusted from start to end. Always use it: without the fit, "Mine Tonight" got its first downbeat a
+  whole beat late. `--levels` shows where a kick drops out or a fill starts, bar by bar.
 - A live band drifts. Barry White's band ran from 129 to 132 BPM, so no single grid held. Track every beat (librosa
   on the drums plus bass) into a tempo map (`song/tempo.json`), and drive the film from bars through `barAt(t)` and
   `timeAt(b)`. A streaming "Edit" that sits on a dead-steady tempo has usually been time-stretched onto a grid, and
@@ -369,9 +371,11 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
   fixed scream through a whole study read as "the guy's mouth is stuck open lol".
 - Hang a loose shirt's hem from the hips, not the thighs. Weighted to the thighs it rides up as he sits or runs, and
   the user saw it at once.
-- Look for pops before the full render. Render the film small (`--size 480x270`, one exposure a frame, in four parallel
-  ranges), then list every frame that differs from the last by more than twice its neighbors' usual change, away from
-  the cuts. It takes about two minutes, and found a bubble flying through the lens that no contact sheet had shown.
+- Look for pops before the full render with `node js/shoot.js film/film.json pops --jobs 3`. It lists every frame that
+  differs from the last by more than twice its neighbors' usual change. Return `cuts` and `hits` from the film
+  (`Anime.reel` gives them), or every cut is listed too. Such a scan found a bubble flying through the lens that no
+  contact sheet had shown. Look at the frame either side of each one it lists.
+- Add `--jobs 3` to `sheet`, `crops`, `check` and `pops`, but not while a render is running.
 - Keep film grain off, because it doubles the bitrate.
 - `--define KEY=value` sets `self.KEY` in the page, so one render can try a variant without editing the film. A
   value can hold commas, so a list or JSON works.
@@ -388,7 +392,8 @@ CROP=900:560:510:300 .claude/skills/music-video/crops.sh film/film.json /tmp/pos
   elbows, hand shapes, props in hands and food at mouths. Fix what's wrong, then render.
 - Before changing how a character looks or moves (new moves, hands, outfits), make a study, like a side-by-side
   sheet or a short video on the song's beat. Show it to the user, and let them pick.
-- Before refactoring working code, render a sheet, refactor, render it again, and `cmp` the two PNGs.
+- Before refactoring working code, render a sheet, refactor, render it again, and `cmp` the two PNGs. For a `shoot.js`
+  film use `py/framediff.py`, since the GPU itself changes a few pixels by a level from run to run.
 - When adding an option to a drawing module, keep its `save`, `clip` and `restore` inside the option's own branch.
   One extra `save` and `restore` round the old path changed pixels under napi-rs, and the `cmp` against the module's
   study caught it.
@@ -447,7 +452,9 @@ python3 player/build.py film/film.json && node js/pix.js check film/dist/film.ht
 - When a render is stopped to restart it with a change, delete its partial `-vN.mp4` so the next one reuses the
   number.
   Do the same with a finished draft the user never saw, so the numbers match what they watched.
-- Check the finished file itself with `.claude/skills/music-video/frames.sh film-v3.mp4 /tmp/v3.png 29.97 30 33.2`,
+- Run `.venv/bin/python py/filmcheck.py film/film.json film-v3.mp4` on every finished file. It fails on missing frames
+  or sound that is off the song, and lists black, still and silent stretches to judge.
+- Look at the finished file itself with `.claude/skills/music-video/frames.sh film-v3.mp4 /tmp/v3.png 29.97 30 33.2`,
   which pulls those frames out of the video and tiles them: the join between reused chunks, the last frames before a
   fade. `CROP=w:h:x:y` looks at one region.
 - Before changing a film after a draft, copy all its source files to `versions/vN/`, named for the draft they made.

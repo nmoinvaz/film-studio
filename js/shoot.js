@@ -7,15 +7,24 @@
 //                           [--chunk 30] [--jobs 2] [--single] [--reuse film-v3.mp4 --only 147b-151b,186b-188b]
 //   shoot <film.json> probe [--from 0] [--to <loop>] [--step 0.05] [--out probe.json]
 //   shoot <film.json> crops --times 3,20,40 --crop 760:380:420:320 [--cols 2] [--zoom 1] [--out crops.png]
+//   shoot <film.json> crops --at 45.5b:0.5:0.4:600,46b:0.3:0.6:400 [--cols 2] [--out crops.png]
 //   shoot <film.json> check [--from 0] [--to <loop>] [--fps 30] [--size 480x270]
+//   shoot <film.json> pops [--from 0] [--to <loop>] [--fps 24] [--size 480x270]
 //
 // Any time can be given in bars of the song with a b on the end (--times 45.5b,46b, --from 37b), from the song map
 // among the film's texts (a JSON text with an offset and a bar length or bpm). Sheets and crops label each frame with
 // its time and its bar.
 //
 // crops renders each time at full size and tiles the same region of each (W:H:X:Y), for checking hands, faces and
-// poses at the size the film shows them. check draws every frame without reading any back, small, and lists each
+// poses at the size the film shows them. With --at each time has a region of its own, 16:9: its middle as shares of the
+// frame and its width in px. check draws every frame without reading any back, small, and lists each
 // frame that throws with its time and bar, so a crash is found in seconds rather than partway through a render.
+//
+// pops draws every frame small and lists those that change far more than the frames beside them, such as a figure
+// that jumps or a thing that flies through the lens. A film that returns cuts and hits beside its draw, in seconds (as
+// Anime.reel gives them), has its cuts left out and its planned hits marked.
+//
+// sheet, crops, check and pops take --jobs 3 to share the frames out between that many Chrome sessions at once.
 //
 // Every command takes --size 960x540 to render smaller, and --define KEY=value,KEY2=value to set self.KEY in the
 // page before the film loads, so one render can try a variant without editing the film. A value can hold commas. probe writes the film's
@@ -98,6 +107,34 @@ function seconds(v, map) {
 // a frame's label: its time, and its bar when there is a song map
 const stamp = (t, map) => `${t.toFixed(2)}s${map ? `  bar ${((t - map.offset) / map.bar).toFixed(2)}` : ''}`;
 
+// what a command needs to know of the film before any Chrome is open
+function config(o) {
+  const cfg = JSON.parse(fs.readFileSync(o._[0], 'utf8')), base = path.dirname(path.resolve(o._[0])), map = songMap(cfg, base);
+  const [W, H] = SIZE || [cfg.art.width, cfg.art.height];
+  return { cfg, base, map, W, H, time: v => seconds(v, map) };
+}
+
+// Hands a list out to --jobs Chrome sessions, each taking the next one left. With fresh, every item gets a new session.
+async function share(o, list, work, fresh = false) {
+  const jobs = Math.min(Math.max(1, Math.floor(Number(o.jobs) || 1)), list.length);
+  let next = 0;
+  async function worker() {
+    let F = null;
+    try {
+      while (next < list.length) {
+        const i = next++;
+        if (F && fresh) { await shut(F); F = null; }
+        if (!F) F = await open(o._[0], defines(o));
+        await work(F, list[i], i);
+      }
+    } finally { if (F) await shut(F); }
+  }
+  await Promise.all(Array.from({ length: jobs }, worker));
+}
+
+const pages = new Set();
+process.on('exit', () => pages.forEach(p => fs.rmSync(p, { force: true })));
+let opened = 0;
 // A server on this machine that the page's workers post frames to. A frame returned through puppeteer instead is
 // base64 inside a message, slow at both ends.
 async function inbox() {
@@ -142,7 +179,9 @@ ${scripts}
   // a film that loads models or textures first gives a ready promise, and nothing is drawn until it settles
   Promise.resolve(film.ready).then(() => { window.ready = true; }, e => { console.error(String(e && e.stack || e)); window.ready = true; });
 </script></body></html>`;
-  const pagePath = path.join(base, `.shoot-${process.pid}.html`);
+  const pagePath = path.join(base, `.shoot-${process.pid}${opened ? `-${opened}` : ''}.html`);
+  opened++;
+  pages.add(pagePath);
   fs.writeFileSync(pagePath, html);
   const browser = await puppeteer.launch({
     executablePath: CHROME, headless: true,
@@ -186,24 +225,24 @@ ${scripts}
 }
 
 async function sheet(o) {
-  const F = await open(o._[0], defines(o));
-  const ts = String(o.times || '1').split(',').map(F.time), zoom = Number(o.zoom || 0.5);
-  const cols = Number(o.cols || Math.min(3, ts.length)), rows = Math.ceil(ts.length / cols), pad = 6;
-  const w = Math.round(F.W * zoom), h = Math.round(F.H * zoom);
-  const out = createCanvas(cols * (w + pad) - pad, rows * (h + pad) - pad), g = out.getContext('2d');
+  const C = config(o), ts = String(o.times || '1').split(',').map(C.time), zoom = Number(o.zoom || 0.5);
+  await tile(o, C, ts.map(t => ({ t, from: [0, 0, C.W, C.H] })), Math.round(C.W * zoom), Math.round(C.H * zoom), Number(o.cols || Math.min(3, ts.length)), 'sheet.png');
+}
+
+// draws a region of each frame into a grid of tiles w by h, labelled, and writes it
+async function tile(o, C, cells, w, h, cols, name) {
+  const rows = Math.ceil(cells.length / cols), pad = 6, out = createCanvas(cols * (w + pad) - pad, rows * (h + pad) - pad), g = out.getContext('2d');
   g.fillStyle = '#000';
   g.fillRect(0, 0, out.width, out.height);
-  for (let i = 0; i < ts.length; i++) {
-    const a = Date.now(), img = await loadImage(await F.shoot(ts[i]));
-    const x = (i % cols) * (w + pad), y = Math.floor(i / cols) * (h + pad);
-    g.drawImage(img, x, y, w, h);
-    label(g, stamp(ts[i], F.map), x, y);
-    if (o.verbose) console.error(`${ts[i]}: ${Date.now() - a} ms`);
-  }
-  const file = o.out || path.join(F.base, 'sheet.png');
+  await share(o, cells, async (F, { t, from }, i) => {
+    const a = Date.now(), img = await loadImage(await F.shoot(t)), x = (i % cols) * (w + pad), y = Math.floor(i / cols) * (h + pad);
+    g.drawImage(img, ...from, x, y, w, h);
+    label(g, stamp(t, C.map), x, y);
+    if (o.verbose) console.error(`${t}: ${Date.now() - a} ms`);
+  });
+  const file = o.out || path.join(C.base, name);
   fs.writeFileSync(file, out.toBuffer('image/png'));
   console.log(file);
-  await shut(F);
 }
 
 function label(g, text, x, y) {
@@ -214,51 +253,96 @@ function label(g, text, x, y) {
   g.fillText(text, x + 6, y + 16);
 }
 
-// crops: the same region of each frame, at full size, tiled
+// crops: a region of each frame at full size, tiled: the same one of each, or with --at one for each time
 async function crops(o) {
-  const F = await open(o._[0], defines(o));
-  const ts = String(o.times || '1').split(',').map(F.time);
-  const [cw, ch, cx, cy] = String(o.crop || `${F.W}:${F.H}:0:0`).split(':').map(Number), zoom = Number(o.zoom || 1);
-  const cols = Number(o.cols || Math.min(2, ts.length)), rows = Math.ceil(ts.length / cols), pad = 6;
-  const w = Math.round(cw * zoom), h = Math.round(ch * zoom);
-  const out = createCanvas(cols * (w + pad) - pad, rows * (h + pad) - pad), g = out.getContext('2d');
-  g.fillStyle = '#000';
-  g.fillRect(0, 0, out.width, out.height);
-  for (let i = 0; i < ts.length; i++) {
-    const img = await loadImage(await F.shoot(ts[i]));
-    const x = (i % cols) * (w + pad), y = Math.floor(i / cols) * (h + pad);
-    g.drawImage(img, cx, cy, cw, ch, x, y, w, h);
-    label(g, stamp(ts[i], F.map), x, y);
+  const C = config(o);
+  if (o.at) {
+    const list = String(o.at).split(',').map(a => a.split(':')), cols = Number(o.cols || Math.min(2, list.length)), w = Math.floor(1980 / cols);
+    const hold = (v, max) => Math.round(Math.min(Math.max(0, v), max));
+    const cells = list.map(([t, cx = 0.5, cy = 0.5, width = C.W]) => {
+      const cw = Math.min(Number(width), C.W, C.H * 16 / 9), ch = cw * 9 / 16;
+      return { t: C.time(t), from: [hold(cx * C.W - cw / 2, C.W - cw), hold(cy * C.H - ch / 2, C.H - ch), cw, ch] };
+    });
+    return tile(o, C, cells, w, Math.round(w * 9 / 16), cols, 'crops.png');
   }
-  const file = o.out || path.join(F.base, 'crops.png');
-  fs.writeFileSync(file, out.toBuffer('image/png'));
-  console.log(file);
-  await shut(F);
+  const ts = String(o.times || '1').split(',').map(C.time);
+  const [cw, ch, cx, cy] = String(o.crop || `${C.W}:${C.H}:0:0`).split(':').map(Number), zoom = Number(o.zoom || 1);
+  return tile(o, C, ts.map(t => ({ t, from: [cx, cy, cw, ch] })), Math.round(cw * zoom), Math.round(ch * zoom), Number(o.cols || Math.min(2, ts.length)), 'crops.png');
+}
+
+// Every frame from --from to --to, small unless --size says, in runs of at most per frames: work(F, times, first) takes
+// 60 at a time, first being the index of the first one, and may return a note for the progress line. Each run starts
+// lead frames early, for work that compares.
+async function every(o, fps, per, prepare, work, lead = 0) {
+  if (!o.size) SIZE = [480, 270];
+  const C = config(o), from = C.time(o.from || 0), to = C.time(o.to || C.cfg.loop), n = Math.round((to - from) * fps), start = Date.now(), runs = [];
+  const size = Math.max(1, Math.min(per, Math.ceil(n / Math.max(1, Number(o.jobs) || 1))));
+  for (let a = 0; a < n; a += size) runs.push([a, Math.min(n, a + size)]);
+  let done = 0;
+  await share(o, runs, async (F, [a, b]) => {
+    await F.page.evaluate(prepare);
+    for (let i = Math.max(0, a - lead); i < b; i += 60) {
+      const ts = [];
+      for (let j = i; j < Math.min(b, i + 60); j++) ts.push(from + j / fps);
+      const note = await work(F, ts, i);
+      done = Math.min(n, done + ts.length);
+      const el = (Date.now() - start) / 1000;
+      process.stderr.write(`\r${done}/${n} frames, ${el.toFixed(0)} s, ${(el / done * (n - done)).toFixed(0)} s left${note ? `, ${note}` : ''}   `);
+    }
+  }, true);
+  process.stderr.write('\n');
+  return { ...C, from, n };
+}
+
+// pops: every frame that changes more than twice as much as the three either side of it, away from the cuts
+async function pops(o) {
+  const fps = Number(o.fps || 24), change = [];
+  let marks = null;
+  const { map, from, n } = await every(o, fps, 1200, () => {
+    const small = document.createElement('canvas'), g = small.getContext('2d', { willReadFrequently: true });
+    small.width = 240; small.height = 135;
+    let last = null;
+    window.change = async ts => {
+      const out = [];
+      for (const t of ts) {
+        await film.draw(ctx, t);
+        g.drawImage(cv, 0, 0, 240, 135);
+        const d = g.getImageData(0, 0, 240, 135).data;
+        let sum = 0;
+        if (last) for (let i = 0; i < d.length; i++) sum += Math.abs(d[i] - last[i]);
+        out.push(last ? sum / (240 * 135 * 3) : null);
+        last = d;
+      }
+      return out;
+    };
+  }, async (F, ts, i) => {
+    if (!marks) marks = await F.page.evaluate(() => ({ cuts: film.cuts || [], hits: film.hits || [] }));
+    (await F.page.evaluate(ts => window.change(ts), ts)).forEach((v, j) => { if (v !== null) change[i + j] = v; });
+  }, 1);
+  const at = i => from + i / fps, near = (list, t, before, after) => list.some(c => t > c - before / fps && t < c + after / fps);
+  let found = 0;
+  for (let i = 1; i < n; i++) {
+    const beside = [i - 3, i - 2, i - 1, i + 1, i + 2, i + 3].filter(j => j > 0 && j < n).map(j => change[j]).sort((a, b) => a - b);
+    if (!beside.length || near(marks.cuts, at(i), 0.5, 1.5)) continue;
+    const usual = (beside[Math.floor((beside.length - 1) / 2)] + beside[Math.ceil((beside.length - 1) / 2)]) / 2;
+    if (change[i] <= 2.4 * usual + 3) continue;
+    found++;
+    console.log(`${stamp(at(i), map)}  changes ${change[i].toFixed(1)}, beside ${usual.toFixed(1)}${near(marks.hits, at(i), 1.5, 8) ? '  (at a planned hit)' : ''}`);
+  }
+  console.log(`${found} of ${n} frames jump, ${marks.cuts.length ? `with ${marks.cuts.length} cuts left out` : 'cuts among them, since the film gives none'}`);
 }
 
 // check: draws every frame from --from to --to, small and without encoding, in fresh Chrome sessions of a few
 // thousand frames, and lists every frame that throws. Exits non-zero if any did.
 async function check(o) {
-  if (!o.size) SIZE = [480, 270];
-  const cfg = JSON.parse(fs.readFileSync(o._[0], 'utf8')), map = songMap(cfg, path.dirname(path.resolve(o._[0])));
-  const fps = Number(o.fps || 30), from = seconds(o.from || 0, map), to = seconds(o.to || cfg.loop, map);
-  const n = Math.round((to - from) * fps), per = 2400, bad = [], start = Date.now();
-  for (let a = 0; a < n; a += per) {
-    const F = await open(o._[0], defines(o));
-    await F.page.evaluate(() => {
-      window.tryDraw = ts => ts.map(t => { try { film.draw(ctx, t); return null; } catch (e) { return String((e && e.stack) || e).split('\n').filter(l => !l.includes('pptr:')).slice(0, 2).join(' | '); } });
-    });
-    for (let i = a; i < Math.min(n, a + per); i += 60) {
-      const ts = [];
-      for (let j = i; j < Math.min(n, a + per, i + 60); j++) ts.push(from + j / fps);
-      const res = await F.page.evaluate(ts => window.tryDraw(ts), ts);
-      res.forEach((e, j) => { if (e) bad.push([ts[j], e]); });
-      const el = (Date.now() - start) / 1000, done = Math.min(n, i + 60);
-      process.stderr.write(`\r${done}/${n} frames, ${el.toFixed(0)} s, ${(el / done * (n - done)).toFixed(0)} s left, ${bad.length} failed   `);
-    }
-    await shut(F);
-  }
-  process.stderr.write('\n');
+  const fps = Number(o.fps || 30), bad = [];
+  const { map, n } = await every(o, fps, 2400, () => {
+    window.tryDraw = ts => ts.map(t => { try { film.draw(ctx, t); return null; } catch (e) { return String((e && e.stack) || e).split('\n').filter(l => !l.includes('pptr:')).slice(0, 2).join(' | '); } });
+  }, async (F, ts) => {
+    (await F.page.evaluate(ts => window.tryDraw(ts), ts)).forEach((e, j) => { if (e) bad.push([ts[j], e]); });
+    return `${bad.length} failed`;
+  });
+  bad.sort((p, q) => p[0] - q[0]);
   if (!bad.length) { console.log(`all ${n} frames drew`); return; }
   // one line per run of failing frames with the same error
   const runs = [];
@@ -459,5 +543,5 @@ async function video(o) {
 const o = args(process.argv.slice(2));
 SIZE = o.size ? String(o.size).split('x').map(Number) : null;
 const cmd = o._.splice(1, 1)[0];
-({ sheet, still, crops, check, video, probe: probeCmd }[cmd] || (() => { console.error('usage: shoot.js film.json sheet|still|crops|check|video|probe ...'); process.exit(2); }))(o)
+({ sheet, still, crops, check, pops, video, probe: probeCmd }[cmd] || (() => { console.error('usage: shoot.js film.json sheet|still|crops|check|pops|video|probe ...'); process.exit(2); }))(o)
   .then(() => process.exit(0), e => { console.error(e); process.exit(1); });

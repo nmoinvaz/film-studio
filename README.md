@@ -65,7 +65,7 @@ film-studio/
 │   │                    craft, textile, screens, digital, scans, mineral, anime
 │   ├── pix.js           CLI: new, dev, sheet, frames, video, cues, check, svg, audition
 │   ├── movecheck.js     CLI: runs every movement module's own checks and fails on a missed contact
-│   └── shoot.js         three.js films in headless Chrome: sheet, still, video, probe
+│   └── shoot.js         three.js films in headless Chrome: sheet, still, crops, check, pops, video, probe
 ├── py/
 │   ├── synth.py         seamless-loop music: instruments, buses, effects, mastering, encoding, report
 │   ├── styles.py        chord symbols and progressions, generated melodies, seven genre starting points
@@ -836,7 +836,7 @@ Each key is one character, and `.` is always transparent. Draw sprites by hand i
 | `pix video film.json --scale 4 --loops 2` | An MP4 at whole-pixel scale with the soundtrack, through ffmpeg |
 | `player/build.py film.json` | The player page; `--artifact` for a Claude artifact |
 | `pix check page.html --phone` | A pass/fail report, desktop screenshots, and phone shots with `--phone` |
-| `js/shoot.js film.json video --fps 60` | The same for three.js and WebGL films, which `pix` can't draw, rendered in 30 s chunks two at a time: also `sheet`, `still`, `crops` (one region of each frame at full size), `check` (every frame drawn small, listing any that throw) and `probe`. Times can be in bars, as `45.5b`. `--reuse film-v3.mp4 --only 147b-151b` renders only the chunks that touch the changed times and copies the rest from the earlier render |
+| `js/shoot.js film.json video --fps 60` | The same for three.js and WebGL films, which `pix` can't draw, rendered in 30 s chunks two at a time: also `sheet`, `still`, `crops` (one region of each frame at full size), `check` (every frame drawn small, listing any that throw), `pops` (every frame that jumps beside its neighbours, away from the cuts) and `probe`. `crops --at 45.5b:0.5:0.4:600` gives each time a region of its own, and `--jobs 3` shares a sheet, crops, a check or a scan between that many Chromes. Times can be in bars, as `45.5b`. `--reuse film-v3.mp4 --only 147b-151b` renders only the chunks that touch the changed times and copies the rest from the earlier render |
 
 `pix check` reports whether the film started, blank frames, the loop seam, the time per frame, the audio length against the loop, and page errors. It exits non-zero on problems.
 

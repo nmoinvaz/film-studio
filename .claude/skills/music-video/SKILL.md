@@ -350,6 +350,16 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - To change a finished film's length, keep the longer edit's `band.json`, trim the audio with ffmpeg and give the
   film its length in bars (`bars` in its `song.json`). Every earlier frame is then the same, and `--reuse` copies
   those chunks even though the film ends sooner.
+- Bend a room, a street or a man into a phone, a drain or a portal with `js/warp.js`, and finish real-time 3D with
+  `js/cinema.js` (light shafts, haze, bloom, motion blur). The worked example is `~/Source/pixel-films/sucked-in`. The
+  user called its first study "awesome" and asked only for more of it.
+- Give a rigged 3D figure a face that plays over time, a few named expressions keyed to the bars of each shot. One
+  fixed scream through a whole study read as "the guy's mouth is stuck open lol".
+- Hang a loose shirt's hem from the hips, not the thighs. Weighted to the thighs it rides up as he sits or runs, and
+  the user saw it at once.
+- Look for pops before the full render. Render the film small (`--size 480x270`, one exposure a frame, in four parallel
+  ranges), then list every frame that differs from the last by more than twice its neighbors' usual change, away from
+  the cuts. It takes about two minutes, and found a bubble flying through the lens that no contact sheet had shown.
 - Keep film grain off, because it doubles the bitrate.
 - `--define KEY=value` sets `self.KEY` in the page, so one render can try a variant without editing the film. A
   value can hold commas, so a list or JSON works.

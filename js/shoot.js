@@ -147,12 +147,12 @@ ${scripts}
     });
   }
   const errors = [];
-  page.on('pageerror', e => errors.push(String(e)));
+  const threw = new Promise(done => page.on('pageerror', e => { errors.push(String(e)); done(); }));
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warn' || process.env.SHOOT_LOG) console.error('[page]', m.text()); });
   await page.setViewport({ width: W, height: H });
   await page.goto('file://' + pagePath);
-  await page.waitForFunction('window.ready === true', { timeout: 120000 }).catch(() => {});
-  if (errors.length) { console.error(errors.join('\n')); await browser.close(); process.exit(1); }
+  await Promise.race([page.waitForFunction('window.ready === true', { timeout: 120000 }).catch(() => {}), threw]);
+  if (errors.length) { console.error(errors.join('\n')); await browser.close(); fs.rmSync(pagePath, { force: true }); process.exit(1); }
   const take = name => async (t, type) => {
     const url = await page.evaluate((name, t, type) => window[name](t, type), name, t, type);
     if (errors.length) throw new Error(errors.join('\n'));

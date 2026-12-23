@@ -62,6 +62,8 @@ uv run --with scipy --with numpy py/songcut.py film/song/song.wav film/song/stem
   a downbeat, so film time 0 is bar 0.
 - Check a join by comparing the audio after it with what the uncut song plays at that point. A correlation of
   0.95 or more, with the same level, is inaudible.
+- Check each join on the vocal stem too. A join that matched the mix at 0.98 still cut a sung line in two, and the user
+  heard it as a skip. Put the join in a gap in both vocals. `--chunks 28-71.5 111.5-148` moves it by half a bar.
 - If the user wants something the best cut drops, like a breakdown, show them the trade-off with its score.
 - Put a cut where the picture changes anyway, like a bridge or a new scene.
 
@@ -350,6 +352,11 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - To change a finished film's length, keep the longer edit's `band.json`, trim the audio with ffmpeg and give the
   film its length in bars (`bars` in its `song.json`). Every earlier frame is then the same, and `--reuse` copies
   those chunks even though the film ends sooner.
+- Hold a phone in a rigged figure's hand with `js/grip.js`, and scan every shot's wrist through the film's `probe(t)`.
+- When a story turns on opening an app, show the finger press its icon in close-up, on the beat, right before the world
+  changes. A tap three seconds early went unseen. Give each app's world some of its icon's color.
+- Keep a flying figure's face to the lens and loose things out of the way between them. A tile over his head read as his
+  head disappearing. Hang a shirt's hem across the lap when the thighs are raised, or it reads as a diaper.
 - Bend a room, a street or a man into a phone, a drain or a portal with `js/warp.js`, and finish real-time 3D with
   `js/cinema.js` (light shafts, haze, bloom, motion blur). The worked example is `~/Source/pixel-films/sucked-in`. The
   user called its first study "awesome" and asked only for more of it.

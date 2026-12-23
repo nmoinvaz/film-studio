@@ -50,6 +50,7 @@ film-studio/
 │   ├── oidn.js          denoises a path-traced frame with Open Image Denoise, handed to shoot.js pages
 │   ├── warp.js          bends a whole three.js scene, with its shadows, into one point, or curls its ground up
 │   ├── cinema.js        finishes real-time three.js films: HDR, light shafts through haze, bloom, motion blur, a lens
+│   ├── grip.js          a phone held properly in a rigged three.js figure's hand, with the arm least strained
 │   ├── anime.js         drawn films: Japanese cel animation of eight kinds, faces, drawn effects, held timing, film
 │   ├── anime3d.js       three.js models inked and painted as anime cels, over a drawn sea, to go with anime.js
 │   ├── starry.js        drawn films: in the manner of The Starry Night, dashes along currents, rings round lights, whorls
@@ -554,6 +555,12 @@ For three.js films drawn in real time that should still look shot: strong colore
 - **`Cinema.create(THREE, renderer, W, H)`** makes the pipeline, and **`render(scene, camera, { beams, haze, bloom, exposure, ao, vignette, sat, aberration, t })`** draws a frame to the renderer's canvas. `beams` is up to three `SpotLight`s that cast shadows. Their light is marched through drifting haze against their own shadow maps, so anything in front of a lamp cuts a shaft, and the first can throw a picture from its `map`.
 - **Motion blur** is many short exposures: `gather` the scene at each moment, `expose(1 / n, i === 0)` it onto the film, then `finish(o)` once. About 14 a frame does for a moving figure and 28 for a fast dive. Lower `steps` as the count goes up, and give each its own `seed`.
 - **`gather(scene, camera, o, target)`** into a **`plate()`** gives a picture to put on a screen inside the next scene, with its highlights intact.
+
+### grip.js: a phone in a rigged hand
+For three.js films with a rigged figure who holds a phone. A hand posed by eye and a phone placed beside it reads as a paddle with a phone stuck on. `grasp.js` is for drawn figures seen from the side, and this is for a skinned model in the round. It needs a rig with `bones`, `meshes`, `reset()`, `fingers()` and `reach()`. The worked example is `~/Source/pixel-films/sucked-in`.
+- **`Grip.create(THREE, rig, { side, size, lean })`** fits the hand to the phone once: its back on the skin of the palm, the fingers behind it and round the far edge, the thumb over the near one.
+- **`hold({ at, normal, up, pole, roll, give })`** brings the hand there and returns where the phone now is. It swings the elbow and turns the phone a little, up to `roll` and `give`, to bend the wrist least. Give more of both when nobody is reading the screen. `strain` is the wrist's bend, and past about 50 degrees it looks broken.
+- **`check(held)`** measures the fit: tips off the phone, fingers sunk into it, the wrist and how far short the arm fell. Return it from the film's `probe(t)` to scan every shot. In Sucked In that scan found holds bent up to 167 degrees.
 
 ### anime.js: films drawn as Japanese animation
 For films that look like anime, made in the same stages: cels inked and painted flat with hard shadows, effects drawn by hand, drawings held for two or three frames of 24, and a camera stage that shoots it all with light from behind. Everything but the camera stage draws on a plain 2D canvas. `finish` needs `gl.js` and `shoot.js`. The worked example is `~/Source/pixel-films/anime-carrier`.

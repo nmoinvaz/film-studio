@@ -12,8 +12,9 @@
 // is drawn round to the side the normal faces, so it all goes in through the front. bend is how strongly.
 //
 // A mesh's userData.warp scales the reach for it (1), warpSharp the power and warpTwist the twist, and userData.still
-// leaves it out, as for a sky. amount(root, a) changes warp later. A vertex attribute aHold (0 to 1) holds part of a
-// mesh back while hold is 1.
+// leaves it out, as for a sky. userData.warpFold 0 keeps it out of the fold and the ring, for a figure standing where the
+// ground is still flat, who would be squashed with it. amount(root, a) changes warp later. A vertex attribute aHold
+// (0 to 1) holds part of a mesh back while hold is 1.
 //
 // fold ({ at, start, k }) curls the ground up round a point like the inside of a ball of radius 1/k, from start metres
 // out, before anything is drawn in. ring ({ r, high, wide }) sends a swell out along it. null takes either away.
@@ -21,9 +22,9 @@
 const Warp = (function () {
   'use strict';
   const GLSL = `
-    uniform vec3 wC, wN; uniform float wR, wTw, wPow, wBend, wAmt, wSh, wSp, wHold; uniform vec3 wF, wRing; uniform vec2 wFk;
+    uniform vec3 wC, wN; uniform float wR, wTw, wPow, wBend, wAmt, wSh, wSp, wHold; uniform vec3 wF, wRing; uniform vec2 wFk; uniform float wFa;
     vec3 foldAt(vec3 p) {
-      if (wFk.y < 1e-4 && wRing.y < 1e-4) return p;
+      if (wFa < 0.5 || (wFk.y < 1e-4 && wRing.y < 1e-4)) return p;
       vec2 o = p.xz - wF.xz; float h = length(o) + 1e-5; o /= h; float y = p.y - wF.y;
       y += wRing.y * exp(-pow((h - wRing.x) / wRing.z, 2.0)) * (0.35 + y);
       if (wFk.y > 1e-4) { float k = wFk.y, far = max(0.0, h - wFk.x), a = 2.7 * tanh(k * far / 2.7); y /= 1.0 + 0.8 * max(0.0, y) * k; h = min(h, wFk.x) + (1.0 / k - y) * sin(a); y = 1.0 / k - (1.0 / k - y) * cos(a); }
@@ -44,12 +45,12 @@ const Warp = (function () {
   function create(THREE) {
     const U = { wC: { value: new THREE.Vector3() }, wN: { value: new THREE.Vector3(0, 0, 1) }, wR: { value: 0 }, wTw: { value: 0 }, wPow: { value: 2.4 }, wBend: { value: 0.8 }, wHold: { value: 1 }, wF: { value: new THREE.Vector3() }, wFk: { value: new THREE.Vector2() }, wRing: { value: new THREE.Vector3(0, 0, 1) } };
     function patch(mat, mesh, lit) {
-      const amt = { value: mesh.userData.warp ?? 1 }, sh1 = { value: mesh.userData.warpSharp ?? 1 }, sp1 = { value: mesh.userData.warpTwist ?? 1 }, held = !!mesh.geometry.attributes.aHold;
+      const amt = { value: mesh.userData.warp ?? 1 }, sh1 = { value: mesh.userData.warpSharp ?? 1 }, sp1 = { value: mesh.userData.warpTwist ?? 1 }, fold1 = { value: mesh.userData.warpFold ?? 1 }, held = !!mesh.geometry.attributes.aHold;
       (mesh.userData.warpU = mesh.userData.warpU || []).push(amt);
       const before = mat.onBeforeCompile, key = mat.customProgramCacheKey ? mat.customProgramCacheKey.call(mat) : '';
       mat.onBeforeCompile = (sh, r) => {
         if (before) before.call(mat, sh, r);
-        Object.assign(sh.uniforms, U, { wAmt: amt, wSh: sh1, wSp: sp1 });
+        Object.assign(sh.uniforms, U, { wAmt: amt, wSh: sh1, wSp: sp1, wFa: fold1 });
         const hold = held ? 'wAmt * (1.0 - aHold * wHold)' : 'wAmt';
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + (held ? 'attribute float aHold;\n' : '') + GLSL)
           .replace('#include <project_vertex>', `

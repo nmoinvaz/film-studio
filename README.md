@@ -50,6 +50,8 @@ film-studio/
 │   ├── oidn.js          denoises a path-traced frame with Open Image Denoise, handed to shoot.js pages
 │   ├── warp.js          bends a whole three.js scene, with its shadows, into one point, or curls its ground up
 │   ├── cinema.js        finishes real-time three.js films: HDR, light shafts through haze, bloom, motion blur, a lens
+│   ├── anime.js         drawn films: Japanese cel animation of eight kinds, faces, drawn effects, held timing, film
+│   ├── anime3d.js       three.js models inked and painted as anime cels, over a drawn sea, to go with anime.js
 │   ├── starry.js        drawn films: in the manner of The Starry Night, dashes along currents, rings round lights, whorls
 │   ├── klimt.js         drawn films: gold leaf, spirals, patterned robes and flower meadows, in the manner of Klimt
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
@@ -552,6 +554,23 @@ For three.js films drawn in real time that should still look shot: strong colore
 - **`Cinema.create(THREE, renderer, W, H)`** makes the pipeline, and **`render(scene, camera, { beams, haze, bloom, exposure, ao, vignette, sat, aberration, t })`** draws a frame to the renderer's canvas. `beams` is up to three `SpotLight`s that cast shadows. Their light is marched through drifting haze against their own shadow maps, so anything in front of a lamp cuts a shaft, and the first can throw a picture from its `map`.
 - **Motion blur** is many short exposures: `gather` the scene at each moment, `expose(1 / n, i === 0)` it onto the film, then `finish(o)` once. About 14 a frame does for a moving figure and 28 for a fast dive. Lower `steps` as the count goes up, and give each its own `seed`.
 - **`gather(scene, camera, o, target)`** into a **`plate()`** gives a picture to put on a screen inside the next scene, with its highlights intact.
+
+### anime.js: films drawn as Japanese animation
+For films that look like anime, made in the same stages: cels inked and painted flat with hard shadows, effects drawn by hand, drawings held for two or three frames of 24, and a camera stage that shoots it all with light from behind. Everything but the camera stage draws on a plain 2D canvas. `finish` needs `gl.js` and `shoot.js`. The worked example is `~/Source/pixel-films/anime-carrier`.
+- **`Anime.LOOKS`** has eight kinds: `tv` (1970s television), `ova` (1980s video animation), `film` (1990s film), `digital` (the first digital years), `feature` (the modern feature), `flat` (no shadows and no line), `genga` (a key animator's pencil sheet) and `memory` (a held frame painted over in chalk). Each sets the line, how many tones a form gets, how shadow is tinted and how it is filmed. A copy with changes works as a look of its own.
+- **Drawing.** **`Anime.create(env)`** makes the kit. **`shape(points)`** makes a path where `[x, y]` is smooth and `[x, y, 1]` is a corner. **`cel(g, path, paint, { shade, dark, light, rim, w })`** paints it, its shadow shapes cut to it, and inks it. **`stroke`** is a line that swells and tapers.
+- **Faces.** **`head(g, who, { x, y, s, yaw, pitch, roll, look, blink, mouth, smile, brow, grit, sweat, glint, rim, wind, t, style })`** draws a head that turns in the round. `who` gives the skin, eyes, jaw, hair (`slick`, `crop`, `mane`, `long`, or `none` under a helmet), beard, stubble, lines and glasses. It returns the head's own points, for a helmet or a hood.
+- **Fire and smoke.** **`bank`** is a wall of fire or cloud on a horizon, **`fireball`** an explosion from flash to smoke, **`billow`** any heap of lobes, **`debris`** flying blocks or slivers, and **`foam`** white water. **`circus({ n, from, to, spread, wind, time }, t)`** flies a swarm of missiles that fan out, corkscrew and close, in 3D, and **`trail`** draws their smoke.
+- **Light and speed.** **`beam`**, **`flare`** and **`bolt`** draw into the picture and into a glow canvas at once. **`focus`**, **`streaks`** and **`smear`** are the lines of speed.
+- **Timing.** **`koma(t, n)`** holds each drawing for `n` frames, **`frameNo`** numbers the drawings for seeds, and **`modulate`** snaps between key poses at an uneven rate. **`blink`**, **`lips`**, **`shake`** and **`triple`**, a pan made three times over, are ready made.
+- **`finish(g, frame, glow, look, t, o)`** is the camera stage. `glow` holds only what gives light, on clear. `o` overrides the look's film settings and adds `impact` with two `inks` for an impact frame, `invert`, `flash`, `jolt`, `sun` and `para`, a graded shade.
+
+### anime3d.js: 3D models as cels
+For ships, aircraft and machines that must turn in space and still look drawn. Each surface is one flat colour with a hard shadow, a black and a rim from a second light. Lines are drawn from the shapes, heavy outside and fine inside, with panel lines on the plates. Needs three.js and renders with `shoot.js`.
+- **`Anime3D.create(THREE, env, { ss, shadow })`** makes the renderer. **`model()`** collects parts with **`add(shape, paint, { at, turn, plates, mirror })`**, and **`mesh({ flip })`** gives the mesh. **`loft`**, **`plate`**, **`box`**, **`bar`** and **`ring`** make the shapes.
+- **`render(scene, camera, { palette, key, rim, ink, width, tones, sea, fog, center, radius })`** returns a canvas that is clear where there is nothing. A palette names each paint's `base`, `shade`, `dark`, `rim` and `glow`, so one model is recoloured for night, dawn or another era. `sea` draws the water at y 0 in inked wavelets, with fires reflected in it.
+- **`lights()`** gives the last render's lights alone, for `finish`'s glow canvas. Both share one canvas, so draw the picture out first.
+- **`project(point)`** and **`scaleAt(depth)`** say where to draw foam, smoke and fire over the models, and how big.
 
 ### oil.js: painting in oil on a plain canvas
 For films and games that look painted in oil, as `paint.js` paints them, with no WebGL: they render with `pix` and run in any page. A flat drawing is painted over in brushstrokes laid coarse to fine. Broad strokes sweep one way over the big masses, medium ones cover the forms and small ones go only at the edges. Each takes its colour from the drawing under it, a little off its neighbours', with bristle streaks and a tail that runs dry. Drawing is in 960 x 540 logical units, scaled to the canvas, and strokes are the films' size on any screen.

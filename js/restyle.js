@@ -153,8 +153,8 @@ float vignette(vec2 p, float a) { vec2 v = p / res - .5; return 1. - a * dot(v, 
 `;
 
   // ---------- the styles ----------
-  // A style is { name, title, family, defaults, palette, post, uniforms, textures, paint, backdrop, box, under, dress,
-  // places }:
+  // A style is { name, title, family, defaults, palette, post, uniforms, textures, paint, backdrop, box, under, finish,
+  // dress, places }:
   //   defaults  its own options, overridden by the set and then by set[name]
   //   palette   up to sixteen hex colours, for nearest() in the shader
   //   post      the shader body after Gl.LIB and Restyle.LIB, or a list of them run in turn, each reading the last
@@ -167,6 +167,7 @@ float vignette(vec2 p, float a) { vec2 v = p / res - .5; return 1. - a * dot(v, 
   //   backdrop(f, t, o, ctx, m) draws the style's world flat, and its lights and heat into the masks m when given
   //   box(ctx, o) gives [x, y, w, h] in px where the finished frame goes, under(g, t, o, ctx) draws behind it and
   //   dress(g, t, o, ctx) over it
+  //   finish(g, t, o, ctx, light) works on the finished picture, whatever frame is set to, with the light mask's canvas
   //   places(o, ctx) gives where things are in its backdrop, in px, for a film to set its figures there
   const STYLES = {};
   function add(def) {
@@ -345,6 +346,7 @@ float vignette(vec2 p, float a) { vec2 v = p / res - .5; return 1. - a * dot(v, 
       if (dressed && d.under) d.under(g, t, o, ctx);
       const [bx, by, bw, bh] = boxOf(name, set);
       g.drawImage(out, 0, 0, W, H, bx, by, bw, bh);
+      if (d.finish) d.finish(g, t, o, ctx, LITE.c);
       if (dressed && d.dress) d.dress(g, t, o, ctx);
       g.restore();
     }

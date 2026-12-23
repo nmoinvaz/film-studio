@@ -48,6 +48,8 @@ film-studio/
 │   ├── oil.js           drawn films: painted in oil on a plain canvas, each sheet painted once, quick enough for a game
 │   ├── photoreal.js     photographed films: three.js scenes path traced, a lens, materials, miniature figures
 │   ├── oidn.js          denoises a path-traced frame with Open Image Denoise, handed to shoot.js pages
+│   ├── warp.js          bends a whole three.js scene, with its shadows, into one point, or curls its ground up
+│   ├── cinema.js        finishes real-time three.js films: HDR, light shafts through haze, bloom, motion blur, a lens
 │   ├── starry.js        drawn films: in the manner of The Starry Night, dashes along currents, rings round lights, whorls
 │   ├── klimt.js         drawn films: gold leaf, spirals, patterned robes and flower meadows, in the manner of Klimt
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
@@ -537,6 +539,19 @@ For three.js scenes that should look like photographs: product shots, still life
 - **`paper(...).userData.repaint(ink)`** writes a sheet again with other ink, for writing that comes or goes.
 - Render a film shot by shot, each in its own `shoot.js video --from --to` runs, then join the shots with ffmpeg. A scene switched inside one Chrome session can lose the GPU. The People's House film's `render.sh` does this.
 - The tracer's WebGL path draws clearcoat black and drops RGB vertex colours, so the materials avoid clearcoat and the figures carry RGBA. A mesh with an array of materials, such as a CSG result, is split into one mesh per material before tracing.
+
+### warp.js: a scene bent into a point
+For three.js films where a room, a street or a crowd is drawn into something: a phone, a drain, a black hole. Every mesh added bends by the same field in world space, and so do its shadows, so a figure and his furniture stretch and twist in together. Renders with `shoot.js`. The worked example is `~/Source/pixel-films/sucked-in`.
+- **`Warp.create(THREE)`** makes a field. **`add(root)`** gives every mesh under `root` materials that follow it, keeping any `onBeforeCompile` they had, and **`set({ at, normal, reach, twist, power, bend, hold })`** moves it. `reach` is how far out things have come half way in, and 0 is a scene at rest.
+- **`point(p)`** is where a point goes, by the same sum as the shader, for a lamp or a camera that has to travel with what holds it. **`amount(root, a)`** scales the field for one thing, so a figure can hold on while his room goes.
+- **`fold: { at, start, k }`** curls the ground up round a point like the inside of a ball, and **`ring: { r, high, wide }`** sends a swell out along it.
+- Cut walls, floors and furniture into about a vertex every 3 cm near the point, or they bend in flat facets.
+
+### cinema.js: real-time 3D finished like film
+For three.js films drawn in real time that should still look shot: strong colored lamps, haze and motion blur, at a few frames a second instead of a path tracer's minutes. Renders with `shoot.js`. The worked example is `~/Source/pixel-films/sucked-in`, whose `film.js` lights and exposes every shot through it.
+- **`Cinema.create(THREE, renderer, W, H)`** makes the pipeline, and **`render(scene, camera, { beams, haze, bloom, exposure, ao, vignette, sat, aberration, t })`** draws a frame to the renderer's canvas. `beams` is up to three `SpotLight`s that cast shadows. Their light is marched through drifting haze against their own shadow maps, so anything in front of a lamp cuts a shaft, and the first can throw a picture from its `map`.
+- **Motion blur** is many short exposures: `gather` the scene at each moment, `expose(1 / n, i === 0)` it onto the film, then `finish(o)` once. About 14 a frame does for a moving figure and 28 for a fast dive. Lower `steps` as the count goes up, and give each its own `seed`.
+- **`gather(scene, camera, o, target)`** into a **`plate()`** gives a picture to put on a screen inside the next scene, with its highlights intact.
 
 ### oil.js: painting in oil on a plain canvas
 For films and games that look painted in oil, as `paint.js` paints them, with no WebGL: they render with `pix` and run in any page. A flat drawing is painted over in brushstrokes laid coarse to fine. Broad strokes sweep one way over the big masses, medium ones cover the forms and small ones go only at the edges. Each takes its colour from the drawing under it, a little off its neighbours', with bristle streaks and a tail that runs dry. Drawing is in 960 x 540 logical units, scaled to the canvas, and strokes are the films' size on any screen.

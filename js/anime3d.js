@@ -623,7 +623,60 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
     // how many px one unit covers at a depth
     const scaleAt = (depth, camera = last) => H / 2 / (Math.tan(camera.fov * Math.PI / 360) / camera.zoom * Math.max(depth, 1e-3));
 
-    return { renderer, canvas: renderer.domElement, atlas, skin, panel, ball, faces, loft, soften, box, plate, ring, bar, model, GRIPS, fingers, person, render, lights, sheet: sheetOf, project, scaleAt, paints };
+    // where a direction of the sky lands: az in degrees from +z toward +x, el in degrees up
+    function heaven(az, el, camera = last) {
+      const a = az * Math.PI / 180, e = el * Math.PI / 180, c = camera.position;
+      return project([c.x + Math.sin(a) * Math.cos(e) * 2000, c.y + Math.sin(e) * 2000, c.z + Math.cos(a) * Math.cos(e) * 2000], camera);
+    }
+    // the horizon in the frame: a point on it, its tilt, the azimuth the camera looks along and the px to a degree
+    function horizon(camera = last) {
+      const e = camera.matrixWorld.elements, az = Math.atan2(-e[8], -e[10]) * 180 / Math.PI, p = heaven(az + 8, 0, camera), q = heaven(az - 8, 0, camera);
+      return { x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2, turn: Math.atan2(p[1] - q[1], p[0] - q[0]) + (p[0] < q[0] ? Math.PI : 0), az, deg: H / 2 / Math.tan(camera.fov * Math.PI / 360) * Math.PI / 180 };
+    }
+    // Paints wet ground at y 0 from the horizon down, with the scene upside down in it, torn into strips that sway.
+    // glow is finish's glow canvas, or null. look is what render takes, or a function that gives it for a camera. Paint
+    // the sky first, and render the scene itself over this.
+    let pool = null;
+    function wet(g, glow, scene, camera, look = {}, { t = 0, alpha = 0.62, wobble = 1, color = ['#2a1470', '#12083c'], strips = 60 } = {}) {
+      const e = camera.matrixWorld.elements, V = (x, y, z) => new THREE.Vector3(x, y, z), low = camera.clone(), k = H / 1080, L = W * 2;
+      low.position.set(e[12], -e[13], e[14]); low.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(e[0], -e[1], e[2]), V(-e[4], e[5], -e[6]), V(e[8], -e[9], e[10])));
+      low.updateMatrixWorld(true); low.updateProjectionMatrix();
+      if (!pool) { const c = env.makeCanvas(W, H); pool = { c, g: c.getContext('2d') }; }
+      const c = render(scene, low, { ...(typeof look === 'function' ? look(low) : look), width: 0 });
+      pool.g.clearRect(0, 0, W, H); pool.g.drawImage(c, 0, 0); last = camera;
+      const h = horizon(camera), cos = Math.cos(h.turn), sin = Math.sin(h.turn), y0 = Math.max(0, Math.floor(h.y - Math.abs(sin) * W)), step = (H - y0) / strips;
+      if (step <= 0) return;
+      for (const q of glow ? [g, glow] : [g]) {
+        q.save(); q.beginPath(); q.moveTo(h.x - cos * L, h.y - sin * L); q.lineTo(h.x + cos * L, h.y + sin * L); q.lineTo(h.x + (cos - sin) * L, h.y + (sin + cos) * L); q.lineTo(h.x - (cos + sin) * L, h.y - (sin - cos) * L); q.closePath(); q.clip();
+        if (q === g) { const f = g.createLinearGradient(0, Math.max(0, h.y), 0, H); f.addColorStop(0, color[0]); f.addColorStop(1, color[1]); g.fillStyle = f; g.fillRect(0, 0, W, H); } else q.clearRect(0, 0, W, H);
+        q.globalAlpha = q === g ? alpha : alpha * 0.4;
+        for (let i = 0; i < strips; i++) {
+          const y = y0 + i * step, dx = wobble * (Math.sin(i * 0.8 + t * 4.4) + 0.6 * Math.sin(i * 0.31 - t * 2.7)) * (1 + 13 * i / strips) * k;
+          q.save(); q.beginPath(); q.rect(0, y, W, step + 0.6); q.clip(); q.setTransform(1, 0, 0, -1, dx, H); q.drawImage(pool.c, 0, 0); q.restore();
+        }
+        q.restore();
+      }
+    }
+
+    return { renderer, canvas: renderer.domElement, atlas, skin, panel, ball, faces, loft, soften, box, plate, ring, bar, model, GRIPS, fingers, person, render, lights, sheet: sheetOf, project, scaleAt, heaven, horizon, wet, paints };
   }
-  return { create };
+
+  // Packs a film's drawings onto one canvas for atlas(), each with clear space round it. put(name, w, h, draw) finds a
+  // place w by h px and calls draw(g, w, h) there, and cell(name) is that place as skin and panel take it, with its aspect.
+  function decals(env, { width = 4096, height = 4096 } = {}) {
+    const canvas = env.makeCanvas(width, height), g = canvas.getContext('2d'), cells = {};
+    let x = 0, y = 0, row = 0;
+    function put(name, w, h, draw) {
+      if (x + w + 8 > width) { x = 0; y += row + 8; row = 0; }
+      if (w + 8 > width || y + h > height) throw new Error(`no room for ${name} on the decal sheet`);
+      g.save(); g.translate(x, y); g.beginPath(); g.rect(0, 0, w, h); g.clip(); draw(g, w, h); g.restore();
+      cells[name] = Object.assign([x / width, y / height, w / width, h / height], { aspect: w / h });
+      x += w + 8; row = Math.max(row, h);
+      return cells[name];
+    }
+    const cell = name => { if (!cells[name]) throw new Error(`no decal called ${name}`); return cells[name]; };
+    return { canvas, cells, put, cell };
+  }
+
+  return { create, decals };
 });

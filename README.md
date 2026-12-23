@@ -49,11 +49,13 @@ film-studio/
 │   ├── photoreal.js     photographed films: three.js scenes path traced, a lens, materials, miniature figures
 │   ├── oidn.js          denoises a path-traced frame with Open Image Denoise, handed to shoot.js pages
 │   ├── warp.js          bends a whole three.js scene, with its shadows, into one point, or curls its ground up
+│   ├── clouds.js        real clouds round a clearing in a three.js scene, marched as a volume, and forked lightning
 │   ├── cinema.js        finishes real-time three.js films: HDR, light shafts through haze, bloom, motion blur, a lens
 │   ├── grip.js          a phone held properly in a rigged three.js figure's hand, or the hand closed round anything
 │   ├── plant.js         a rigged three.js figure's feet laid flat on the ground under them, heels and toes lifting
-│   ├── anime.js         drawn films: Japanese cel animation of eight kinds, faces, drawn effects, held timing, film
+│   ├── anime.js         drawn films: Japanese cel animation of nine kinds, faces, drawn effects, held timing, film
 │   ├── anime3d.js       three.js models inked and painted as anime cels, over a drawn sea, to go with anime.js
+│   ├── animefx.js       pop anime effects: sound lettering, splinters, bursts, dots, speed lines, fireworks, puffs
 │   ├── starry.js        drawn films: in the manner of The Starry Night, dashes along currents, rings round lights, whorls
 │   ├── klimt.js         drawn films: gold leaf, spirals, patterned robes and flower meadows, in the manner of Klimt
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
@@ -548,8 +550,15 @@ For three.js scenes that should look like photographs: product shots, still life
 For three.js films where a room, a street or a crowd is drawn into something: a phone, a drain, a black hole. Every mesh added bends by the same field in world space, and so do its shadows, so a figure and his furniture stretch and twist in together. Renders with `shoot.js`. The worked example is `~/Source/pixel-films/sucked-in`.
 - **`Warp.create(THREE)`** makes a field. **`add(root)`** gives every mesh under `root` materials that follow it, keeping any `onBeforeCompile` they had, and **`set({ at, normal, reach, twist, power, bend, hold })`** moves it. `reach` is how far out things have come half way in, and 0 is a scene at rest.
 - **`point(p)`** is where a point goes, by the same sum as the shader, for a lamp or a camera that has to travel with what holds it. **`amount(root, a)`** scales the field for one thing, so a figure can hold on while his room goes.
-- **`fold: { at, start, k }`** curls the ground up round a point like the inside of a ball, and **`ring: { r, high, wide }`** sends a swell out along it.
+- **`fold: { at, start, k }`** curls the ground up round a point like the inside of a ball, and **`ring: { r, high, wide }`** sends a swell out along it. The curl flattens what stands near its middle, so give a figure there `userData.warpFold = 0`.
 - Cut walls, floors and furniture into about a vertex every 3 cm near the point, or they bend in flat facets.
+
+### clouds.js: clouds you can stand among
+For three.js films set in the sky. Clouds built from balls read as rocks or grapes however they are shaded. These are marched as a volume, so they billow, fray at the edges, shade themselves and glow from inside. Needs WebGL 2, and renders with `shoot.js`. The worked example is the storm in `~/Source/pixel-films/sucked-in`.
+- **`Clouds.create(THREE, { clear, floor, top, centre, head, far, steps, seed })`** makes a ring of cloud round open air. Add its **`mesh`** to the scene. `head: [x, y, z, radius]` is one more cloud in the clearing for a figure to stand on. Lay a small solid cap where his feet go, so his shadow has something to fall on.
+- **`set({ sun, light, low, high, haze })`** gives the light's way and colour, the ambient below and above, and the colour of the distance. Light from one side shows the billows, and light from behind gives bright rims on dark fronts. **`flash(i, [x, y, z], power)`** is up to three bolts glowing inside.
+- **`expo`** is which of a frame's exposures this is, `(k + 0.5) / n`. The march starts at another depth in each, so a frame of eight or more comes out smooth and one alone is grainy. Clouds are drawn behind everything solid, so keep solid things inside the clearing.
+- **`Clouds.bolt(THREE, { from, to, seed, width, forks })`** is a stroke of lightning, jagged, forked and thinning. Start it above the frame and end it down in the cloud.
 
 ### cinema.js: real-time 3D finished like film
 For three.js films drawn in real time that should still look shot: strong colored lamps, haze and motion blur, at a few frames a second instead of a path tracer's minutes. Renders with `shoot.js`. The worked example is `~/Source/pixel-films/sucked-in`, whose `film.js` lights and exposes every shot through it.
@@ -572,7 +581,7 @@ For three.js films with a rigged figure who stands, walks, runs, lands or sits. 
 
 ### anime.js: films drawn as Japanese animation
 For films that look like anime, made in the same stages: cels inked and painted flat with hard shadows, effects drawn by hand, drawings held for two or three frames of 24, and a camera stage that shoots it all with light from behind. Everything but the camera stage draws on a plain 2D canvas. `finish` needs `gl.js` and `shoot.js`. The worked example is `~/Source/pixel-films/anime-carrier`.
-- **`Anime.LOOKS`** has eight kinds: `tv` (1970s television), `ova` (1980s video animation), `film` (1990s film), `digital` (the first digital years), `feature` (the modern feature), `flat` (no shadows and no line), `genga` (a key animator's pencil sheet) and `memory` (a held frame painted over in chalk). Each sets the line, how many tones a form gets, how shadow is tinted and how it is filmed. A copy with changes works as a look of its own.
+- **`Anime.LOOKS`** has nine kinds: `tv` (1970s television), `ova` (1980s video animation), `film` (1990s film), `digital` (the first digital years), `feature` (the modern feature), `flat` (no shadows and no line), `neon` (bright flat cels at night with no wear on the film), `genga` (a key animator's pencil sheet) and `memory` (a held frame painted over in chalk). Each sets the line, how many tones a form gets, how shadow is tinted and how it is filmed. A copy with changes works as a look of its own.
 - **Drawing.** **`Anime.create(env)`** makes the kit. **`shape(points)`** makes a path where `[x, y]` is smooth and `[x, y, 1]` is a corner. **`cel(g, path, paint, { shade, dark, light, rim, w })`** paints it, its shadow shapes cut to it, and inks it. **`stroke`** is a line that swells and tapers.
 - **Faces.** **`head(g, who, { x, y, s, yaw, pitch, roll, look, blink, mouth, smile, laugh, brow, grit, sweat, glint, rim, wind, t, style })`** draws a head that turns in the round. `laugh` shuts the eyes in arcs and opens the mouth in front of any beard, and `back: false` leaves out the hair behind the shoulders, for a head set on a body already drawn. `who` gives the skin, eyes, jaw, hair (`slick`, `crop`, `mane`, `long`, or `none` under a helmet), beard, stubble, lines and glasses. It returns the head's own points, for a helmet or a hood.
 - **Fire and smoke.** **`bank`** is a wall of fire or cloud on a horizon, **`fireball`** an explosion from flash to smoke, **`billow`** any heap of lobes, **`debris`** flying blocks or slivers, **`foam`** white water, and **`splash(g, x, y, h, { u, wide })`** a column of water thrown up by a hit, rising and sinking as `u` goes from 0 to 1. **`circus({ n, from, to, spread, wind, time }, t)`** flies a swarm of missiles that fan out, corkscrew and close, in 3D, and **`trail`** draws their smoke.
@@ -589,6 +598,13 @@ For ships, aircraft and machines that must turn in space and still look drawn. E
 - **`render(scene, camera, { palette, key, rim, ink, width, tones, sea, fog, haze, trace, center, radius })`** returns a canvas that is clear where there is nothing. A palette names each paint's `base`, `shade`, `dark`, `rim` and `glow`, so one model is recoloured for night, dawn or another era. `glow` is `true` or a strength from 0 to 1. `sea` draws the water at y 0 in inked wavelets, with fires reflected in it. `haze` colours what is low down, as a street's light does, and `trace` tints the inner lines with the paint under them.
 - **`lights()`** gives the last render's lights alone, for `finish`'s glow canvas. Both share one canvas, so draw the picture out first.
 - **`project(point)`** and **`scaleAt(depth)`** say where to draw foam, smoke and fire over the models, and how big.
+
+### animefx.js: pop anime effects
+For fast, bright, graphic anime. The effects are flat shapes on a plain 2D canvas, drawn into the picture and, for what gives light, into `finish`'s glow canvas at once. Each takes `u`, how far it has come from 0 to 1, and draws nothing at either end, so a film can call it at any time. The worked example is `~/Source/pixel-films/mine-tonight`, which also shows `anime3d.js` with dressed people, jointed hands and faces from an atlas.
+- **`AnimeFX.create(env, A, { ink, font })`** makes the kit from an `Anime.create` kit.
+- **`sfx(g, text, x, y, size, { u, t, glow, rot, skew, fill, edge, drop, shake, down })`** writes a sound large. Its letters land one after another and shake with every drawing, and `u` from 1 to 2 takes them away.
+- **Hits.** **`shards`** throws splinters, **`burst`** is a comic burst, **`glint`** a four pointed gleam, **`wave`** a ring that runs out, on the ground with `squash`, and **`puff`** a puff of dust. **`mochi`** is a blot of rice cake that lands on the lens and runs down.
+- **Speed and show.** **`rush`** draws speed lines in colour toward a point, **`trail`** a band of light through points, **`firework`** a firework that opens, hangs and dies, and **`dots`** printed dots that grow across a box or a path.
 
 ### oil.js: painting in oil on a plain canvas
 For films and games that look painted in oil, as `paint.js` paints them, with no WebGL: they render with `pix` and run in any page. A flat drawing is painted over in brushstrokes laid coarse to fine. Broad strokes sweep one way over the big masses, medium ones cover the forms and small ones go only at the edges. Each takes its colour from the drawing under it, a little off its neighbours', with bristle streaks and a tail that runs dry. Drawing is in 960 x 540 logical units, scaled to the canvas, and strokes are the films' size on any screen.

@@ -92,6 +92,9 @@
     // no shadows and next to no line: everything told by the silhouette and the colour
     flat: { title: 'Shadowless', ink: '#20284a', skinInk: '#c86a50', width: 0, tint: '#ffffff', deep: '#ffffff', tones: 1, koma: 1, inner: 0,
       film: { soft: 0, glow: 0.2, halo: 0, grain: 0, dust: 0, weave: 0, blur: 0, sat: 1.25, lift: '#161a3a', gain: '#ffffff', vignette: 0, chroma: 0 } },
+    // pop neon: flat bright cels at night, a violet line, signs that glow, a clean lens
+    neon: { title: 'Pop neon', ink: '#1c0a4a', skinInk: '#7a2a5c', width: 2.2, tint: '#9a7cf0', deep: '#3a1c8c', tones: 2, koma: 2, inner: 0.5,
+      film: { soft: 0.1, glow: 0.85, halo: 0.55, grain: 0, dust: 0, weave: 0, blur: 0, sat: 1.12, lift: '#0a0424', gain: '#ffffff', vignette: 0.12, chroma: 0.35 } },
     // a key animator's sheet: pencil on punched paper, shadow edges in red and highlights in blue
     genga: { title: 'Key animation', ink: '#101016', skinInk: '#101016', width: 2, tint: '#c8d0ea', deep: '#a8b0d0', tones: 2, koma: 3, inner: 0.9, pencil: 1,
       film: { soft: 0, glow: 0, halo: 0, grain: 0.02, dust: 0, weave: 0, blur: 0, sat: 1, lift: '#000000', gain: '#ffffff', vignette: 0.1, chroma: 0 } },

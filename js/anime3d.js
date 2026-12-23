@@ -20,17 +20,17 @@
   'use strict';
   const hex = c => { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
   const mixc = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
-  const PAINTS = 64;
+  const PAINTS = 128;
 
   const QUAD = `precision highp float; in vec3 position; out vec2 uv; void main() { uv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }`;
 
   // ---------- the drawing pass: which paint, which way it faces, how far, and which part ----------
   const GEO_V = `precision highp float;
-in vec3 position, normal; in float paint, part; in vec3 plate;
+in vec3 position, normal; in float paint, part; in vec3 plate; in vec2 tex;
 uniform mat4 modelMatrix, viewMatrix, projectionMatrix;
-out vec3 vN, vP, vL, vW; flat out float vPaint, vPart; flat out vec3 vPlate; flat out vec3 vFlat;
+out vec3 vN, vP, vL, vW; flat out float vPaint, vPart; flat out vec3 vPlate; flat out vec3 vFlat; out vec2 vTex;
 void main() {
-  vL = position; vFlat = normal; vPaint = paint; vPart = part; vPlate = plate;
+  vL = position; vFlat = normal; vPaint = paint; vPart = part; vPlate = plate; vTex = tex;
   vec4 w = modelMatrix * vec4(position, 1.);
   vW = w.xyz;
   vN = mat3(modelMatrix) * normal;
@@ -39,8 +39,9 @@ void main() {
   gl_Position = projectionMatrix * v;
 }`;
   const GEO_F = `precision highp float;
-in vec3 vN, vP, vL, vW; flat in float vPaint, vPart; flat in vec3 vPlate; flat in vec3 vFlat;
+in vec3 vN, vP, vL, vW; flat in float vPaint, vPart; flat in vec3 vPlate; flat in vec3 vFlat; in vec2 vTex;
 uniform float shift, partShift;
+uniform sampler2D atlas;
 layout(location = 0) out vec4 o0;
 layout(location = 1) out vec4 o1;
 float h1(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -65,6 +66,13 @@ void main() {
     vec2 q = a.y > a.x && a.y > a.z ? vL.zx : a.x > a.z ? vL.zy : vL.xy;
     s = seams(q, vPlate.xy) * vPlate.z;
   }
+  // a decal's colour goes in the seam's place, its three bytes packed into one number below -1
+  if (vTex.x > -.5) {
+    vec4 a = texture(atlas, vTex);
+    if (a.a < .5) discard;
+    vec3 b = floor(a.rgb * 255. + .5);
+    s = -2. - (b.r * 65536. + b.g * 256. + b.b);
+  }
   o0 = vec4(n, -vP.z);
   o1 = vec4(vPaint + shift, vPart + partShift, s, 1.);
 }`;
@@ -78,7 +86,8 @@ uniform vec2 px;
 uniform mat4 camWorld, sunM, rimM;
 uniform vec3 eye, key, rim, ink, tan2, seaBase, seaMark, seaFar, fogC;
 uniform vec2 crest;
-uniform float keyAt, blackAt, rimAt, width, ortho, sunBias, sunFar, rimBias, sea, seaT, mode, inner, refDist, fog0, fog1, crease, seaCalm, seaSize;
+uniform float keyAt, blackAt, rimAt, width, ortho, sunBias, sunFar, rimBias, sea, seaT, mode, inner, refDist, fog0, fog1, crease, seaCalm, seaSize, hazeH, hazeA, hazeY, trace, glowFog;
+uniform vec3 hazeC;
 uniform vec4 fires[4]; uniform vec3 fireC[4]; uniform float nfires;
 float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f);
@@ -131,6 +140,8 @@ void main() {
   if (id.a > .5) {
     vec3 w = world(uv, d), n = g.xyz;
     vec4 base = col(id.x, 0.), shade = col(id.x, 1.), dark = col(id.x, 2.), edge = col(id.x, 3.), hot = col(id.x, 4.);
+    bool decal = id.z < -1.5;
+    if (decal) { float q = -id.z - 2.; vec3 b = max(base.rgb, .01), p = vec3(floor(q / 65536.), mod(floor(q / 256.), 256.), mod(q, 256.)) / 255.; shade.rgb = p * min(shade.rgb / b, 1.); dark.rgb = p * min(dark.rgb / b, 1.); base.rgb = p; id.z = 0.; }
     float nl = dot(n, key), s = lit(sun, sunM, w + n * sunBias, sunBias);
     float bright = nl > keyAt ? s : 0.;
     vec3 v = normalize(eye - w);
@@ -138,12 +149,14 @@ void main() {
     if (hot.a > 0. && bright > .5 && dot(reflect(-key, n), v) > 1. - hot.a) { c.rgb = hot.rgb; blue = 1.; }
     float nr = dot(n, rim);
     if (nr > rimAt && edge.a > 0. && lit(rimSun, rimM, w + n * rimBias, rimBias) > .5) { c.rgb = edge.rgb; light = max(light, edge.a * .35); }
-    if (base.a < .5) { c.rgb = base.rgb; light = 1.; }
+    if (base.a < .5) { c.rgb = base.rgb; light = 1. - base.a * 2.; if (decal) light *= smoothstep(.3, .8, max(base.r, max(base.g, base.b))); }
+    if (hazeA > 0. && base.a >= .5) c.rgb = mix(c.rgb, hazeC, hazeA * exp(-max(w.y - hazeY, 0.) / hazeH));
     // tone edges, for the pencil look: shadow lines in red, highlights in blue
     if (mode > .5) red = bright;
     lineK = clamp(refDist / d, .3, 1.15);
     float fo = fog1 > 0. ? clamp((d - fog0) / (fog1 - fog0), 0., 1.) : 0.;
     if (base.a >= .5) c.rgb = mix(c.rgb, fogC, fo * .85);
+    else if (glowFog > 0.) { c.rgb = mix(c.rgb, fogC, fo * glowFog); light *= 1. - fo * glowFog; }
     e = id.z * inner * lineK * (1. - fo) * step(.5, base.a);
   }
   // the lines: heavy where the model ends or one thing stands in front of another, fine along creases and joins
@@ -170,6 +183,7 @@ void main() {
   float fade = fog1 > 0. ? 1. - .8 * clamp((min(d, 1e5) - fog0) / (fog1 - fog0), 0., 1.) : 1.;
   float line = max(max(out2, in2 * inner * clamp(wide / 1.2, .35, 1.)), e) * fade;
   vec3 lc = mix(ink, c.rgb * .32, id.a > .5 && in2 > .5 && out2 < .5 ? .35 : 0.);
+  if (trace > 0. && id.a > .5) lc = mix(lc, c.rgb * .42 + ink * .2, trace);
   if (c.a < .5) c = vec4(lc, line); else c.rgb = mix(c.rgb, lc, line);
   o = mode > 1.5 ? vec4(line, red, blue, id.a) : vec4(c.rgb * c.a, c.a);
   if (mode < .5 && line > .5) light = 0.;
@@ -193,7 +207,15 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
     const mapSize = o.shadow || 4096;
     const SUN = new THREE.WebGLRenderTarget(mapSize, mapSize, { count: 2, type: THREE.FloatType, ...NEAR }), RIM = new THREE.WebGLRenderTarget(mapSize / 2, mapSize / 2, { count: 2, type: THREE.FloatType, ...NEAR });
     const raw = (vertexShader, fragmentShader, uniforms, extra = {}) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, ...extra });
-    const inkMat = raw(GEO_V, GEO_F, { shift: { value: 0 }, partShift: { value: 0 } }, { side: THREE.DoubleSide });
+    const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat); blank.needsUpdate = true;
+    const inkMat = raw(GEO_V, GEO_F, { shift: { value: 0 }, partShift: { value: 0 }, atlas: { value: blank } }, { side: THREE.DoubleSide });
+    // the sheet of drawings that decals are cut from, a canvas; call it again to use another, or after redrawing it
+    function atlas(canvas) {
+      const x = new THREE.CanvasTexture(canvas);
+      Object.assign(x, { colorSpace: THREE.NoColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8 });
+      if (inkMat.uniforms.atlas.value !== blank) inkMat.uniforms.atlas.value.dispose();
+      inkMat.uniforms.atlas.value = x;
+    }
     const depthMat = raw(GEO_V, DEPTH_F, {}, { side: THREE.DoubleSide });
     const sheetData = new Uint8Array(PAINTS * 5 * 4), sheet = new THREE.DataTexture(sheetData, PAINTS, 5, THREE.RGBAFormat);
     Object.assign(sheet, NEAR);
@@ -202,7 +224,7 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
       geo: num(G.textures[0]), ids: num(G.textures[1]), sun: num(SUN.textures[0]), rimSun: num(RIM.textures[0]), sheet: num(sheet),
       px: { value: new THREE.Vector2(1 / (W * ss), 1 / (H * ss)) }, camWorld: m4(), sunM: m4(), rimM: m4(), eye: v3(), key: v3(), rim: v3(), ink: v3(), tan2: v3(),
       seaBase: v3(), seaMark: v3(), seaFar: v3(), fogC: v3(), keyAt: num(0), blackAt: num(-2), rimAt: num(0.2), width: num(2), ortho: num(0), sunBias: num(0.05), sunFar: num(1), rimBias: num(0.05),
-      sea: num(0), seaT: num(0), seaCalm: num(0), seaSize: num(1), crest: { value: new THREE.Vector2(1, 0) }, mode: num(0), inner: num(0.8), refDist: num(100), fog0: num(0), fog1: num(0), crease: num(0.8),
+      sea: num(0), seaT: num(0), seaCalm: num(0), seaSize: num(1), hazeC: v3(), hazeH: num(1), hazeA: num(0), hazeY: num(0), trace: num(0), glowFog: num(0), crest: { value: new THREE.Vector2(1, 0) }, mode: num(0), inner: num(0.8), refDist: num(100), fog0: num(0), fog1: num(0), crease: num(0.8),
       fires: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, fireC: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, nfires: num(0),
     };
     const paintMat = raw(QUAD, PAINT_F, U, { depthTest: false, depthWrite: false });
@@ -286,6 +308,23 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
       return loft([ring(r, 0, n), ring(r2, L, n)], { smooth: n > 6 ? 0.3 : false }).applyQuaternion(q).translate(...a);
     }
 
+    // a drawing from the atlas laid over a surface: at(u, v) gives the point for u across and v down, 0 to 1, in nu by
+    // nv cells, and cell is the drawing's place in the atlas as [left, top, width, height], each a share of the sheet.
+    // What is clear in the drawing is cut out. Give a decal the part of what it lies on, so no line is drawn round it
+    function skin(at, cell, nu = 1, nv = 1) {
+      const pos = [], uv = [], [cx, cy, cw, ch] = cell;
+      for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) { const u = (i + a) / nu, v = (j + b) / nv; pos.push(...at(u, v)); uv.push(cx + cw * u, 1 - cy - ch * v); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+      g.computeVertexNormals();
+      g.userData.decal = true;
+      return nu * nv > 1 ? soften(g, 0.2) : g;
+    }
+    // a flat decal w by h about the origin, facing +z
+    const panel = (w, h, cell) => skin((u, v) => [(u - 0.5) * w, (0.5 - v) * h, 0], cell);
+    // a smooth ball, an egg when add() is given a size
+    const ball = (r = 1, n = 20) => { const g = new THREE.SphereGeometry(r, n, Math.ceil(n * 0.6)).toNonIndexed(); g.deleteAttribute('uv'); return g; };
+
     // ---------- models ----------
     // gathers shapes into one mesh. add(shape, paint, { at, turn, size, plates, mirror, part, ghost }): plates [along,
     // across, strength] rules it with panel lines, mirror adds its twin across x, part joins shapes that share it so no
@@ -313,17 +352,18 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
         // flip true builds the model's mirror image, port for starboard
         mesh({ flip = false } = {}) {
           const merge = list => {
-            const n = list.reduce((a, s) => a + s.g.attributes.position.count, 0), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), pa = new Float32Array(n), pt = new Float32Array(n), pl = new Float32Array(n * 3);
+            const n = list.reduce((a, s) => a + s.g.attributes.position.count, 0), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), pa = new Float32Array(n), pt = new Float32Array(n), pl = new Float32Array(n * 3), tx = new Float32Array(n * 2).fill(-1);
             let i = 0;
             for (const s of list) {
               const c = s.g.attributes.position.count;
               pos.set(s.g.attributes.position.array, i * 3); nor.set(s.g.attributes.normal.array, i * 3);
               pa.fill(s.paint, i, i + c); pt.fill(s.part, i, i + c);
+              if (s.g.userData.decal) tx.set(s.g.attributes.uv.array, i * 2);
               for (let k = i; k < i + c; k++) pl.set([s.plates[0], s.plates[1], s.plates[2] ?? 1], k * 3);
               i += c;
             }
             const g = new THREE.BufferGeometry();
-            for (const [name, a, w] of [['position', pos, 3], ['normal', nor, 3], ['paint', pa, 1], ['part', pt, 1], ['plate', pl, 3]]) g.setAttribute(name, new THREE.BufferAttribute(a, w));
+            for (const [name, a, w] of [['position', pos, 3], ['normal', nor, 3], ['paint', pa, 1], ['part', pt, 1], ['plate', pl, 3], ['tex', tx, 2]]) g.setAttribute(name, new THREE.BufferAttribute(a, w));
             return new THREE.Mesh(g, inkMat);
           };
           const out = new THREE.Group();
@@ -336,6 +376,47 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
       return M;
     }
 
+    // ---------- hands ----------
+    // A hand with four jointed fingers and a thumb, for close views and for person's fingers option. In centimetres, the
+    // wrist at the origin, the fingers down -y, the thumb's edge toward +z and the palm toward the body, for the left
+    // (side 1) or right (side -1). pose(grip) takes a name of GRIPS or { curl: [[knuckle, joint] index to little],
+    // spread, thumb: [[toward the palm, y, z] of each bone] }, or [grip, grip, u] for part of the way between two.
+    // tip(i) is where a fingertip is in the world, 0 the index to 3 the little, 4 the thumb
+    const GRIPS = {
+      open: { curl: [[0.06, 0.1], [0.02, 0.08], [0.06, 0.1], [0.12, 0.14]], spread: 0.15, thumb: [[0.25, -0.6, 0.78], [0.15, -0.8, 0.6]] },
+      relaxed: { curl: [[0.3, 0.4], [0.4, 0.5], [0.48, 0.55], [0.55, 0.55]], spread: 0.03, thumb: [[0.45, -0.8, 0.42], [0.4, -0.92, 0.1]] },
+      ball: { curl: [[0.42, 0.5], [0.38, 0.5], [0.42, 0.52], [0.52, 0.55]], spread: 0.2, thumb: [[0.7, -0.4, 0.6], [0.75, -0.62, 0.3]] },
+      hold: { curl: [[1.15, 1.4], [1.2, 1.45], [1.22, 1.45], [1.25, 1.4]], spread: 0, thumb: [[0.85, -0.45, 0.32], [0.75, -0.66, -0.2]] },
+      fist: { curl: [[1.5, 1.75], [1.52, 1.75], [1.52, 1.75], [1.5, 1.7]], spread: 0, thumb: [[0.78, -0.6, 0.3], [0.55, -0.6, -0.6]] },
+      point: { curl: [[0.02, 0.06], [1.48, 1.7], [1.5, 1.7], [1.5, 1.7]], spread: 0, thumb: [[0.78, -0.6, 0.3], [0.6, -0.65, -0.5]] },
+      pinch: { curl: [[0.82, 0.9], [0.62, 0.7], [0.5, 0.6], [0.4, 0.5]], spread: 0.1, thumb: [[0.72, -0.66, 0.34], [0.62, -0.78, 0.04]] },
+      peace: { curl: [[0.02, 0.05], [0.02, 0.05], [1.5, 1.7], [1.5, 1.7]], spread: 0.2, thumb: [[0.85, -0.5, 0.1], [0.5, -0.7, -0.6]] },
+    };
+    function fingers({ paint = 'skin', side = 1, size = 1, thick = 1 } = {}) {
+      const root = new THREE.Group(), s = side, no = partNo++, V = (x, y, z) => new THREE.Vector3(x, y, z), down = V(0, -1, 0);
+      const oval = (y, a, b, n = 12) => Array.from({ length: n }, (_, i) => { const q = i / n * Math.PI * 2; return [Math.sin(q) * a * thick, y, Math.cos(q) * b]; });
+      const put = (n, f) => { const m = model(); f(m); n.add(m.mesh()); };
+      put(root, m => m.add(loft([oval(2, 1.7, 2.5), oval(0, 1.75, 2.7), oval(-3.4, 1.85, 3.9), oval(-7, 1.6, 4.25), oval(-9.8, 1.15, 3.9), oval(-10.4, 0.6, 3.3)], { smooth: 0.1 }), paint, { part: no }));
+      const bone = (parent, len, r0, r1, at, end) => {
+        const n = new THREE.Group(); n.position.set(...at); parent.add(n);
+        put(n, m => m.add(loft([oval(r0 * 0.75, r0 * 0.45, r0 * 0.45, 8), oval(r0 * 0.2, r0 * 0.95, r0 * 0.95, 8), oval(-len * 0.5, (r0 + r1) / 2, (r0 + r1) / 2, 8), oval(-len, r1, r1, 8), ...(end ? [oval(-len - r1 * 0.7, r1 * 0.72, r1 * 0.72, 8), oval(-len - r1, r1 * 0.3, r1 * 0.3, 8)] : [])], { smooth: 0.1 }), paint, { part: no + (end ? 0 : 0) }));
+        return n;
+      };
+      const F = [[3.05, 7.6, -9.3, 0.98], [1.02, 8.5, -9.7, 1], [-1, 7.9, -9.5, 0.96], [-2.9, 6.1, -8.8, 0.84]].map(([z, L, y, r]) => { const a = bone(root, L * 0.46, r, r * 0.92, [0, y, z]), b = bone(a, L * 0.3, r * 0.92, r * 0.84, [0, -L * 0.46, 0]), c = bone(b, L * 0.22, r * 0.84, r * 0.72, [0, -L * 0.3, 0], true); return { a, b, c, L, r }; });
+      const t0 = bone(root, 4.4, 1.35, 1.12, [-s * 0.4, -2.6, 2.7]), t1 = bone(t0, 3.1, 1.12, 0.82, [0, -4.4, 0], true), q0 = new THREE.Quaternion(), dir = d => V(-s * d[0], d[1], d[2]).normalize();
+      const shape = g => (typeof g === 'string' ? GRIPS[g] : g), mixn = (a, b, u) => (Array.isArray(a) ? a.map((v, i) => mixn(v, b[i], u)) : a + (b - a) * u);
+      function pose(grip) {
+        const g = Array.isArray(grip) ? (([a, b, u]) => { a = shape(a); b = shape(b); return { curl: mixn(a.curl, b.curl, u), spread: mixn(a.spread, b.spread, u), thumb: mixn(a.thumb, b.thumb, u) }; })(grip) : shape(grip);
+        F.forEach((f, i) => { const [k, j] = g.curl[i]; f.a.rotation.set(-g.spread * (1.3 - i), 0, -s * k); f.b.rotation.set(0, 0, -s * j); f.c.rotation.set(0, 0, -s * j * 0.68); });
+        t0.quaternion.setFromUnitVectors(down, dir(g.thumb[0])); t1.quaternion.copy(q0.copy(t0.quaternion).invert()).multiply(new THREE.Quaternion().setFromUnitVectors(down, dir(g.thumb[1])));
+        return api;
+      }
+      const tip = i => (i > 3 ? t1.localToWorld(V(0, -3.5, 0)) : F[i].c.localToWorld(V(0, -F[i].L * 0.22 - F[i].r * 0.5, 0))).toArray();
+      const api = { mesh: root, pose, tip };
+      root.scale.setScalar(size);
+      return pose('relaxed');
+    }
+
     // ---------- people ----------
     // A posable person for full figures and crowds, facing +z with the feet on y 0, in metres. look:
     //   body            bone lengths over the defaults, in People's units, 175 to a tall man; broad (1) the girth, tall (1)
@@ -346,6 +427,12 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
     // pose(p) takes a pose in the terms of People, Walk and the other movement modules: lean, tilt, bob, dy, legs, arms,
     // feet, legOut, armOut, seated and seat, with index 0 the left side and 1 the right. An arm may be { to: [x, y, z],
     // pole, hand } in metres from the feet, pole the way its elbow points and hand the way its fingers do. nod, turn and roll move the head, twist the chest.
+    //   dress           clothes and heads of a film's own: { hips, chest, up, lo, hand, thigh, shin, foot, head }, each
+    //                   a function (m, side, kit) that adds shapes to that bone's model in place of the usual ones. kit
+    //                   has stack and limb, the slices used here, part, the bone lengths B, broad, and h, the head's unit
+    //   fingers         true for jointed hands, or fingers()'s options. pose then takes grip: [left, right], names of
+    //                   GRIPS, and an arm's palm, the way the palm faces
+    // nodes holds the bones, to hang things on.
     // face() is where Anime.head goes for the last camera: { x, y, s, yaw, pitch, depth }
     function person(look = {}) {
       const B = { hip: 90, torso: 54, thigh: 43, shin: 42, up: 29, fore: 27, ...look.body }, wide = look.broad || 1, unit = 0.0102 * (look.tall || 1), N = 12, node = parent => { const n = new THREE.Group(); parent.add(n); return n; };
@@ -355,9 +442,10 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
       const stack = (rows, o = {}, ...arc) => loft(rows.map(r => slice(r, ...arc)), { smooth: 0.2, ...o }), limb = rows => stack(rows.map(([y, r, r2 = r]) => [y, r, r2, r2]));
       const root = new THREE.Group(), hips = node(root), chest = node(hips), head = node(chest), made = [];
       const wear = (n, f) => { const m = model(); f(m); const g = m.mesh(); n.add(g); made.push(g); return g; };
-      const G2 = wide, part = () => partNo++;
-      wear(hips, m => { m.add(stack([[-9, 9 * G2, 9, 10], [-3, 14.4 * G2, 10.4, 12], [5, 15 * G2, 10.4, 11.4], [13, 13.6 * G2, 10, 9.6]]), SUIT); if (look.belt !== false) m.add(stack([[9.6, 14.6 * G2, 11, 10.8], [13.6, 14.2 * G2, 10.8, 10.4]]), paintOf('boot')); });
-      wear(chest, m => {
+      const G2 = wide, part = () => partNo++, kit = { stack, limb, part, B, broad: wide, h: 0.23 };
+      const dress = (key, n, f, s = 0) => wear(n, look.dress?.[key] ? m => look.dress[key](m, s, kit) : f);
+      dress('hips', hips, m => { m.add(stack([[-9, 9 * G2, 9, 10], [-3, 14.4 * G2, 10.4, 12], [5, 15 * G2, 10.4, 11.4], [13, 13.6 * G2, 10, 9.6]]), SUIT); if (look.belt !== false) m.add(stack([[9.6, 14.6 * G2, 11, 10.8], [13.6, 14.2 * G2, 10.8, 10.4]]), paintOf('boot')); });
+      dress('chest', chest, m => {
         m.add(stack([[10, 13.6 * G2, 10, 9.6], [22, 15 * G2, 11.6, 10.4], [36, 18.4 * G2, 13, 11.8], [46, 19.4 * G2, 11.4, 11], [52, 14.6 * G2, 8.4, 8.6], [56, 7.4, 6.6, 6.8]]), TOP);
         m.add(stack([[52, 7.4, 7.6, 7.4], [58.6, 6.4, 6.6, 7]]), look.vest ? paintOf('glove') : TOP); m.add(stack([[56, 4.8, 5, 5.4], [66, 4.6, 5, 5.2]]), paintOf('skin'));
         if (look.vest) { const p = part(); for (const s of [-1, 1]) m.add(stack([[18, 6.2 * G2, 3.4, 3], [32, 7.2 * G2, 4.4, 3], [45, 6 * G2, 3.4, 3], [52, 4 * G2, 2, 2.4]]), paintOf('vest'), { at: [s * 9 * G2, 0, 9.4], part: p + s }); m.add(stack([[19, 16.4 * G2, 10, 11.6], [27, 17.4 * G2, 10.6, 12.2]]), paintOf('vest')); partNo++; }
@@ -367,16 +455,17 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
       const skirt = look.coat ? [1, -1].map(s => { const n = node(hips); n.position.set(0, 10, 0); wear(n, m => m.add(loft([[16, 12.4, 0], [20.6, 16, -22], [24.6, 19, -50]].map(([w, d, y]) => Array.from({ length: 9 }, (_, i) => { const a = 0.3 + (Math.PI - 0.3) * i / 8; return [s * Math.sin(a) * w * G2, y, Math.cos(a) * d]; })), { open: true, caps: false, smooth: 0.2 }), TOP)); return n; }) : [];
       const arms = [1, -1].map(s => {
         const up = node(chest), lo = node(up), hand = node(lo), p = part(); up.position.set(s * 18.4 * G2, 48, 0); lo.position.y = -B.up; hand.position.y = -B.fore;
-        wear(up, m => { m.add(limb([[4.6, 3.4], [2.6, 5.8], [-3, 6.8], [-14, 5.9], [-B.up, 5.1], [-B.up - 3.6, 3.2]]), TOP, { part: p }); });
-        wear(lo, m => { m.add(limb([[3, 3.6], [0, 5.1], [-9, 5.3], [-B.fore + 3, 4]]), TOP, { part: p }); m.add(limb([[-B.fore + 5, 4.5], [-B.fore + 1.6, 4.3]]), paintOf('glove'), {}); });
+        dress('up', up, m => { m.add(limb([[4.6, 3.4], [2.6, 5.8], [-3, 6.8], [-14, 5.9], [-B.up, 5.1], [-B.up - 3.6, 3.2]]), TOP, { part: p }); }, s);
+        dress('lo', lo, m => { m.add(limb([[3, 3.6], [0, 5.1], [-9, 5.3], [-B.fore + 3, 4]]), TOP, { part: p }); m.add(limb([[-B.fore + 5, 4.5], [-B.fore + 1.6, 4.3]]), paintOf('glove'), {}); }, s);
+        if (look.fingers) { const f = fingers({ paint: paintOf('glove'), side: s, ...(look.fingers === true ? {} : look.fingers) }); hand.add(f.mesh); return { up, lo, hand, s, f }; }
         wear(hand, m => { const q = part(); m.add(limb([[1, 2.6, 3.2], [-4, 2.5, 4.4], [-9, 2.3, 4.5], [-14, 2, 3.6], [-17, 1.2, 2.2]]), paintOf('glove'), { part: q }); m.add(bar([0, -3, 3], [-s * 1.6, -10.4, 6.6], 1.6, 1.2), paintOf('glove'), { part: q }); });
         return { up, lo, hand, s };
       });
       const legs = [1, -1].map(s => {
         const up = node(hips), lo = node(up), foot = node(lo), p = part(); up.position.set(s * 7.6 * G2, 0, 0); lo.position.y = -B.thigh; foot.position.y = -B.shin;
-        wear(up, m => { m.add(limb([[5, 6], [0, 9.6], [-8, 10.2], [-26, 8.4], [-B.thigh, 6.6], [-B.thigh - 4, 4.6]]), SUIT, { part: p }); if (look.vest) m.add(limb([[-15, 10.2], [-18.6, 9.9]]), paintOf('boot')); });
-        wear(lo, m => { m.add(limb([[4, 4.6], [0, 6.7], [-11, 7.2], [-24, 6]]), SUIT, { part: p }); m.add(limb([[-20, 6.8], [-25, 6.6], [-B.shin + 3, 5], [-B.shin - 2, 5.2]]), paintOf('boot')); });
-        wear(foot, m => m.add(loft([[-7.4, 3.6, 3], [-5.6, 4.6, 5], [2, 4.8, 5.4], [10, 5, 1.4], [17, 4.4, -1], [19.8, 2.4, -2.6]].map(([z, w, y]) => [[-w, -5, z], [-w * 0.9, (y - 5) / 2, z], [-w * 0.5, y, z], [w * 0.5, y, z], [w * 0.9, (y - 5) / 2, z], [w, -5, z]]), { smooth: 0.4 }), paintOf('boot')));
+        dress('thigh', up, m => { m.add(limb([[5, 6], [0, 9.6], [-8, 10.2], [-26, 8.4], [-B.thigh, 6.6], [-B.thigh - 4, 4.6]]), SUIT, { part: p }); if (look.vest) m.add(limb([[-15, 10.2], [-18.6, 9.9]]), paintOf('boot')); }, s);
+        dress('shin', lo, m => { m.add(limb([[4, 4.6], [0, 6.7], [-11, 7.2], [-24, 6]]), SUIT, { part: p }); m.add(limb([[-20, 6.8], [-25, 6.6], [-B.shin + 3, 5], [-B.shin - 2, 5.2]]), paintOf('boot')); }, s);
+        dress('foot', foot, m => m.add(loft([[-7.4, 3.6, 3], [-5.6, 4.6, 5], [2, 4.8, 5.4], [10, 5, 1.4], [17, 4.4, -1], [19.8, 2.4, -2.6]].map(([z, w, y]) => [[-w, -5, z], [-w * 0.9, (y - 5) / 2, z], [-w * 0.5, y, z], [w * 0.5, y, z], [w * 0.9, (y - 5) / 2, z], [w, -5, z]]), { smooth: 0.4 }), paintOf('boot')), s);
         return { up, lo, foot, s };
       });
       // the head in Anime.head's slices, a hundredth of the head to a unit
@@ -384,7 +473,7 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
       head.position.set(0, 72, 3);
       const cover = (m, paint, k, low, o = {}) => { m.add(stack([[-24, 34, 37, 38], [-42, 29, 31, 35], [-54, 18, 20, 24], [-60, 5, 6, 8]].map(([y, w, f, b]) => R(y * (1 + (k - 1) * 0.7), w * k, f * k, b * k))), paintOf(paint), { part: o.part }); m.add(stack([[-24, 34, 37, 38], [-8, 35, 36, 38], [low * 0.5, 33.5, 34, 33], [low, 30, 30, 24]].map(([y, w, f, b]) => R(y, w * k, f * k, b * k)), { open: true, caps: false }, ...full), paintOf(paint), { part: o.part }); };
       const lidOf = (m, k = 1.22) => { const p = part(); cover(m, 'helmet', k, 34, { part: p }); m.add(loft([-1, 1].map(s => Array.from({ length: 9 }, (_, i) => { const a = -0.15 + i / 8 * 2.6; return [s * 6 * h, 14 * h + Math.sin(a) * 60 * h * k * 0.94, Math.cos(a) * 39.4 * h * k]; })), { open: true, caps: false }), paintOf('stripe')); m.add(stack([R(-30, 34 * k, 39 * k, 30), R(-14, 35.6 * k, 41 * k, 30), R(4, 34 * k, 40 * k, 30)], { open: true, caps: false }, -1.12, 1.12, 9), paintOf('visor')); };
-      if (!look.bare) wear(head, m => {
+      if (!look.bare) dress('head', head, m => {
         m.add(stack([[-52, 14, 16, 22], [-40, 25, 23, 31], [-28, 30.5, 31, 34], [-12, 32.8, 35, 34], [9, 31.6, 33.5, 20], [30, 25.2, 33.5, 12], [45, 13.6, 33, 0], [51, 5, 30, -14]].map(r => R(...r))), paintOf('skin'));
         for (const s of [-1, 1]) { if (look.helmet !== true) m.add(box(8 * h, 5.6 * h, 2 * h), paintOf('eyes'), { at: [s * 13.4 * h, -2.6 * h, 32 * h], turn: [0, s * 0.34, 0] }); if (look.helmet !== true) m.add(box(12 * h, 2 * h, 2 * h), paintOf('hair'), { at: [s * 13.6 * h, 7.4 * h, 33 * h], turn: [0, s * 0.34, s * -0.08] }); }
         if (look.helmet === true) lidOf(m); else if (look.hair !== 'bald') { cover(m, 'hair', 1.06, look.hair === 'long' ? 70 : 12); if (look.hair === 'cap') m.add(stack([R(-30, 38, 58, 40), R(-34, 37, 40, 39), R(-52, 42, 44, 44), R(-60, 30, 34, 34)]), paintOf('coat')); }
@@ -412,13 +501,16 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
             const el = dir.clone().multiplyScalar(k).addScaledVector(pole, rise); lay(g.up, el.clone()); lay(g.lo, dir.multiplyScalar(far).sub(el));
           }
           if (q.hand) lay(g.hand, new THREE.Vector3(...q.hand)); else g.hand.rotation.set(p.wrist?.[i] || 0, 0, 0);
+          // the way the palm faces, by turning the hand about its own length
+          if (q.palm) { const n = a3.set(...q.palm).applyQuaternion(root.getWorldQuaternion(q4)).applyQuaternion(g.hand.getWorldQuaternion(q3).invert()); g.hand.quaternion.multiply(q3.setFromAxisAngle(b3.set(0, 1, 0), Math.atan2(g.s * n.z, -g.s * n.x))); g.hand.updateMatrixWorld(true); }
+          if (g.f) g.f.pose(p.grip?.[i] || 'relaxed');
         });
         root.updateMatrixWorld(true);
         return api;
       }
       const clamp1 = (v, a, b) => Math.min(b, Math.max(a, v));
       const face = (camera = last) => { const at = head.getWorldPosition(new THREE.Vector3()), s = project(at.toArray(), camera), f = new THREE.Vector3(0, 0, 1).applyQuaternion(head.getWorldQuaternion(q3)), v = camera.position.clone().sub(at), r = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), t = Math.atan2(f.dot(r), f.dot(v.clone().normalize())), flat = Math.hypot(v.x, v.z); return { x: s[0], y: s[1], s: h * unit * scaleAt(s[2], camera), yaw: t, pitch: Math.atan2(-v.y, flat) + Math.asin(clamp1(f.y, -1, 1)) * Math.cos(t), depth: s[2] }; };
-      const api = { mesh: root, pose, face, hand: i => arms[i].hand.getWorldPosition(new THREE.Vector3()).toArray(), foot: i => legs[i].foot.getWorldPosition(new THREE.Vector3()).toArray(), unit };
+      const api = { mesh: root, pose, face, nodes: { root, hips, chest, head, arms, legs }, hand: i => arms[i].hand.getWorldPosition(new THREE.Vector3()).toArray(), foot: i => legs[i].foot.getWorldPosition(new THREE.Vector3()).toArray(), unit };
       pose();
       return api;
     }
@@ -426,13 +518,14 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
     // ---------- the palette ----------
     // a paint is its colour, or { base, shade, dark, rim, hot, gloss, glow }: shade and dark default to the look's tint
     // of the base, rim is what the second light leaves on it (null for none), hot the highlight with gloss its size, and
-    // glow true makes it a light
+    // glow true makes it a light, or a number from 0 to 1 how strong a one. A decal has its own colours, and its
+    // paint says how they darken in shadow, as shade over base, and whether they glow
     function mixSheet(palette, look) {
       const tint = hex(look.tint || '#5a5f86'), deep = hex(look.deep || '#07080f'), fire = hex(look.rimC || '#ff8a4a'), tones = look.tones ?? 3;
       for (const [name, i] of Object.entries(paints)) {
         const p = typeof palette[name] === 'string' ? { base: palette[name] } : palette[name] || { base: '#ff00ff' };
         const b = hex(p.base), shade = p.shade ? hex(p.shade) : b.map((v, k) => v * tint[k] / 255), rows = [
-          [...b, p.glow ? 0 : 255],
+          [...b, p.glow ? (typeof p.glow === 'number' ? (1 - p.glow) * 127 : 0) : 255],
           [...(tones < 2 ? b : shade), 255],
           [...(tones < 2 ? b : tones < 3 ? shade : p.dark ? hex(p.dark) : mixc(b.map((v, k) => v * tint[k] / 255), deep, 0.72)), 255],
           [...(p.rim ? hex(p.rim) : mixc(b, fire, 0.72)), p.rim === null || tones < 2 ? 0 : 255],
@@ -480,7 +573,10 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
     //   center, radius  what the lights' shadows cover, in scene units
     //   sea             { base, mark, far, t, calm, size, crest, fires: [{ at: [x, z], color, spread, power }] } draws the
     //                   water at y 0, its strokes lying along crest (radians from +x), best square to the view
-    //   fog             { color, from, to } fades far things into the air
+    //   fog             { color, from, to, glow } fades far things into the air, and lights too by glow, 0 to 1
+    //   haze            { color, height, amount, y } colours what is low down, as a street's light does, thinning out
+    //                   over height units above y
+    //   trace           0 to 1, how far the lines on a model take the colour of the paint under them
     function render(scene, camera, look = {}) {
       camera.updateMatrixWorld(); camera.updateProjectionMatrix();
       scene.updateMatrixWorld();
@@ -504,7 +600,9 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
         const f = sea.fires || []; U.nfires.value = Math.min(4, f.length);
         f.slice(0, 4).forEach((q, i) => { U.fires.value[i].set(q.at[0], q.at[1], q.spread || 0.3, q.power ?? 1); U.fireC.value[i].set(...hex(q.color).map(v => v / 255)); });
       }
-      U.fog0.value = look.fog ? look.fog.from : 0; U.fog1.value = look.fog ? look.fog.to : 0; if (look.fog) set3(U.fogC, look.fog.color);
+      U.fog0.value = look.fog ? look.fog.from : 0; U.fog1.value = look.fog ? look.fog.to : 0; if (look.fog) set3(U.fogC, look.fog.color); U.glowFog.value = look.fog?.glow || 0;
+      U.trace.value = look.trace || 0;
+      U.hazeA.value = look.haze ? look.haze.amount ?? 0.6 : 0; if (look.haze) { set3(U.hazeC, look.haze.color); U.hazeH.value = look.haze.height; U.hazeY.value = look.haze.y || 0; }
       last = camera;
       pass(0);
       return renderer.domElement;
@@ -525,7 +623,7 @@ void main() { vec4 c = vec4(0.); for (float y = 0.; y < n; y++) for (float x = 0
     // how many px one unit covers at a depth
     const scaleAt = (depth, camera = last) => H / 2 / (Math.tan(camera.fov * Math.PI / 360) / camera.zoom * Math.max(depth, 1e-3));
 
-    return { renderer, canvas: renderer.domElement, faces, loft, soften, box, plate, ring, bar, model, person, render, lights, sheet: sheetOf, project, scaleAt, paints };
+    return { renderer, canvas: renderer.domElement, atlas, skin, panel, ball, faces, loft, soften, box, plate, ring, bar, model, GRIPS, fingers, person, render, lights, sheet: sheetOf, project, scaleAt, paints };
   }
   return { create };
 });

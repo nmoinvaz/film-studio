@@ -117,6 +117,8 @@ void main() {
       C.list.forEach((p, i) => {
         const [mx, my] = middle(p), dx = mx - C.x, dy = my - C.y, d = Math.hypot(dx, dy) || 1, near = 1 - Math.min(1, d / C.far), v = speed * (0.5 + near + 0.5 * hash(i)), late = 0.1 * d / C.far, w = Math.max(0, u - late), px = mx + dx / d * v * w, py = my + dy / d * v * w * 0.8 + fall * w * w * 0.5, s = 1 + (0.6 + hash(i + 3)) * w * 1.2, flip = Math.cos(w * spin * (0.6 + hash(i + 5))), turn = (hash(i + 8) - 0.5) * spin * w;
         if (py - 700 * s > H || px < -900 || px > W + 900) return;
+        // a piece that goes out over the top is gone, and doesn't fall back across the page
+        const rise = -dy / d * v * 0.8, peak = rise / fall; if (rise > 0 && w > peak && my - rise * peak * 0.5 < 0) return;
         g.save(); g.translate(px, py); g.rotate(turn); g.scale(s, s * (Math.abs(flip) < 0.06 ? 0.06 : flip)); g.translate(-mx, -my); trace(g, p); g.save(); g.clip(); if (flip > 0) g.drawImage(picture, 0, 0); else { g.fillStyle = '#ffffff'; g.fill(); } g.restore(); if (w > 0) { g.strokeStyle = '#ffffff'; g.lineWidth = 9; g.stroke(); g.strokeStyle = ink; g.lineWidth = 3.5; g.stroke(); } g.restore();
       });
     }

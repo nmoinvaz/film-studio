@@ -430,6 +430,17 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - Keep a train or any long scrolling thing under about a quarter of the frame's width a beat at 130 BPM, and have it cross
   one row while the others hold still. At twice that the user called it "too fast for my eyes" in two scenes.
 - Give every dancer a spin of their own, and have it come round every other bar with the film's own move between.
+- Settle what the look is made of, and hold every scene to it. The Control film opened as a printed manga page and then
+  gave each new scene bright grounds of its own, and the user said that after 36 seconds "it loses the style" and "goes
+  off the rails". The rule that brought it back was that the world is only ink, screentone and paper inside a ruled
+  border, with one red ink, and only the dancers are in full colour. Write such a rule down before the second scene.
+- Draw a crowd of small animals rather than a few large ones. Pigeons at a quarter of the frame's height were "too
+  large" in three scenes. Eleven at a tenth of it on the same wire read better.
+- Make a line's width follow the size a thing has on the page, zooms included. A figure drawn once and scaled up in a
+  push had outlines that "don't fit the style".
+- Give a crash four beats or more, and the sight of what is coming four before that: the whole of it from far off, with
+  a sign, then the camera behind the people who haven't seen it. Told in one beat each, "it is hard to tell they are
+  going into a mountain". Pull back during the crash so that its last beat shows the whole thing it was done to.
 - Thread one silent bystander through a comic film, such as a pigeon that boards with everyone else, and give it a small
   thing to do in each place. It costs one drawing and gives every scene a second joke.
 - Give a dance film one move of its own, and make it with `move` in `js/onbeat.js`. Play three to the song side by side for

@@ -260,7 +260,10 @@ const CASES = {
     const run = (bpm, o) => () => J('onbeat').create({ clips }, { bpm }).check('made', o), fits = m => () => J('onbeat').fits(m);
     // arms shut across the chest and a knee thrown up as they open, then a step to the side with a heel up
     const hand = { beats: 4, both: true, keys: [{ at: 0, hip: [0, -0.1, 0], l: [-0.42, -0.3, 0.42], r: [-0.42, -0.1, 0.5] }, { at: 2, l: [0.62, -0.1, 0.44], r: [0.62, -0.1, 0.44], lf: [0.12, 0.42, 0.42] }, { at: 3, hip: [0.12, -0.16, 0.08], l: [0.5, -0.5, -0.4], r: 'grab', lf: [0.2, 0, 0.3], rf: [0.24, 0, -0.16], rt: [20, 30] }] };
+    // a spin starts and ends facing the way it began, and no 240th of it turns more than twice as far as an even one would
+    const whirl = o => () => { const T = 2 * Math.PI * (o.turns || 1), at = u => J('onbeat').whirl(u, o), N = 240, step = i => Math.abs(at(i / N) - at((i - 1) / N)); let order = 0; for (let i = 1; i < N; i++) if (step(i) > 2.6 * Math.abs(T) / N) order++; return { reach: Math.max(Math.abs(at(0)), Math.abs(at(1)), Math.abs(at(1 - 1e-6) - T), Math.abs(at(1e-6))), order }; };
     return [
+      ['a spin', whirl({})], ['a spin the other way', whirl({ turns: -1 })], ['two turns, no wind-up', whirl({ turns: 2, wind: 0 })],
       ['a move made by hand', fits(hand)],
       ['near its own tempo', run(116, { from: 1, beats: 16 })], ['faster song', run(174, { from: 1, beats: 16 })], ['slower song', run(80, { from: 1, beats: 16 })],
       ['hard hits', run(130, { from: 3, beats: 16, hit: 0.9 })], ['even', run(130, { from: 3, beats: 16, hit: 0 })], ['two beats a landing', run(130, { from: 0, beats: 16, every: 2 })], ['half a beat a landing', run(130, { from: 0, beats: 8, every: 0.5 })], ['to the end', run(130, { from: 5 })],

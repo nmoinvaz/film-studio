@@ -1,5 +1,5 @@
-// Timeline: musical time for looping films. Think in bars and beats, place keyframes, and collect
-// named cues that the music script can read back (see py/synth.py load_cues), so every sound effect
+// Timeline: musical time for looping films, and the shots of a film cut to a song. Think in bars and beats, place
+// keyframes, and collect named cues that the music script can read back (see py/synth.py load_cues), so every sound effect
 // lands on the frame it belongs to. No dependencies; browser global (Timeline) or CommonJS.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -85,5 +85,35 @@
     return a + (b - a) * u - h * 4 * u * (1 - u);
   }
 
-  return { create, tween, track, hop, ease, seg, clamp };
+  // Cuts a film's shots to its song. Every place is a bar, read from map (songmap.py's file, or any { bpm, offset }) or
+  // from song, a Song.create, whose beats may drift.
+  //   shots [bar, draw, ...]              or { at: bar, draw, ... } with whatever else the film keeps with a shot, in
+  //                                       order, each held until the next; the last one stops at end
+  //   impact [bar, frames, ink, paper]    an impact frame, or a few that swap their two inks
+  //   flash [bar, length, strength], jolt [bar, length, px]    both die away over their length
+  //   fadeIn, fadeOut [from, to]          up from black and down to it
+  // at(t) gives the shot itself, its number i and its draw, from and to, u from 0 to 1 over it, the bar b, how dark the
+  // fade is, and film, the hits as Anime's finish takes them ({ impact, inks, invert, flash, jolt }). cuts and hits are
+  // in seconds, for the film to return beside its draw for shoot.js pops.
+  function reel({ map, song, shots, end, impact = [], flash = [], jolt = [], fadeIn = null, fadeOut = null, fps = 24 }) {
+    const bar = song ? song.bar : map.bar || 240 / map.bpm, offset = song ? 0 : map.offset || 0;
+    const sec = q => (song ? song.at(q) : offset + q * bar), barAt = t => (song ? song.barAt(t) : (t - offset) / bar);
+    const list = shots.map(s => (Array.isArray(s) ? { at: s[0], draw: s[1], shot: s } : { at: s.at, draw: s.draw, shot: s }));
+    list.forEach((s, i) => { if (!(i ? s.at >= list[i - 1].at : isFinite(s.at))) throw new Error(`Timeline.reel: shot ${i} is at bar ${s.at}, ${i ? 'before the one ahead of it' : 'not a number'}`); });
+    if (!list.length || !(end > list[list.length - 1].at)) throw new Error('Timeline.reel: give it shots, and an end after the last one');
+    const rnd = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+    function at(t) {
+      const b = barAt(t), film = {};
+      let i = 0; while (i < list.length - 1 && list[i + 1].at <= b + 1e-4) i++;
+      const { at: from, draw, shot } = list[i], to = i < list.length - 1 ? list[i + 1].at : end;
+      for (const [q, n, ink, paper] of impact) { const k = Math.floor((song ? t - sec(q) : (b - q) * bar) * fps + 0.01); if (k >= 0 && k < n && b >= q - 1e-3) Object.assign(film, { impact: 1, inks: [ink, paper], invert: k % 2 === 1 }); }
+      for (const [q, len, a] of flash) if (b >= q && b < q + len && !film.impact) film.flash = Math.max(film.flash || 0, a * (1 - (b - q) / len) ** 2);
+      for (const [q, len, a] of jolt) if (b >= q && b < q + len) { const k = (1 - (b - q) / len) ** 2 * a, n = Math.floor(t * fps / 2 + 1e-6); film.jolt = [(rnd(n * 3.3) - 0.5) * 2 * k, (rnd(n * 7.7) - 0.5) * 2 * k]; }
+      const dark = Math.max(fadeIn ? 1 - ease.smooth(seg(b, ...fadeIn)) : 0, fadeOut ? ease.smooth(seg(b, ...fadeOut)) : 0);
+      return { i, shot, from, to, b: Math.max(b, from), u: clamp((b - from) / (to - from), 0, 1), draw, film, dark };
+    }
+    return { at, cuts: list.slice(1).map(s => sec(s.at)), hits: [...impact, ...flash, ...jolt].map(h => sec(h[0])) };
+  }
+
+  return { create, tween, track, hop, reel, ease, seg, clamp };
 });

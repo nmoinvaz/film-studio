@@ -23,7 +23,7 @@
 //
 // pops draws every frame small and lists those that change far more than the frames beside them, such as a figure
 // that jumps or a thing that flies through the lens. A film that returns cuts and hits beside its draw, in seconds (as
-// Anime.reel gives them), has its cuts left out and its planned hits marked.
+// Timeline.reel gives them), has its cuts left out and its planned hits marked.
 //
 // moves reads the film's probe(t) for every frame and draws nothing. It lists each wrist bent too far and each place
 // where the figure's speed jumps from one frame to the next. probe returns shot, any value that changes at each cut;

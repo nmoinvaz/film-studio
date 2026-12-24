@@ -797,27 +797,5 @@ void main() {
     return { W, H, K, shape, sample, stroke, cel, shadeOf, darkOf, head, HAIR, lock, billow, bank, fireball, splash, circus, trail, debris, beam, flare, bolt, focus, streaks, smear, sky, foam, finish };
   }
 
-  // Cuts a film's shots to its song. map is the song map, and every place is a bar of it.
-  //   shots [bar, draw]                   in order, each held until the next; the last one stops at end
-  //   impact [bar, frames, ink, paper]    an impact frame, or a few that swap their two inks
-  //   flash [bar, length, strength], jolt [bar, length, px]    both die away over their length
-  //   fadeIn, fadeOut [from, to]          up from black and down to it
-  // at(t) gives the shot's draw, u from 0 to 1 over it, the bar b, how dark the fade is, and film, the hits as finish
-  // takes them. cuts and hits are in seconds, for the film to return beside its draw for shoot.js pops.
-  function reel({ map, shots, end, impact = [], flash = [], jolt = [], fadeIn = null, fadeOut = null }) {
-    const bar = map.bar || 240 / map.bpm, sec = q => map.offset + q[0] * bar;
-    function at(t) {
-      const b = (t - map.offset) / bar, film = {};
-      let i = 0; while (i < shots.length - 1 && shots[i + 1][0] <= b + 1e-4) i++;
-      const [from, draw] = shots[i], to = i < shots.length - 1 ? shots[i + 1][0] : end;
-      for (const [q, n, ink, paper] of impact) { const k = Math.floor((b - q) * bar * FPS + 0.01); if (k >= 0 && k < n && b >= q - 1e-3) Object.assign(film, { impact: 1, inks: [ink, paper], invert: k % 2 === 1 }); }
-      for (const [q, len, a] of flash) if (b >= q && b < q + len && !film.impact) film.flash = Math.max(film.flash || 0, a * (1 - (b - q) / len) ** 2);
-      for (const [q, len, a] of jolt) if (b >= q && b < q + len) { const k = (1 - (b - q) / len) ** 2 * a, n = frameNo(t, 2); film.jolt = [(hash(n * 3.3) - 0.5) * 2 * k, (hash(n * 7.7) - 0.5) * 2 * k]; }
-      const dark = Math.max(fadeIn ? 1 - ease(...fadeIn, b) : 0, fadeOut ? ease(...fadeOut, b) : 0);
-      return { i, from, to, b: Math.max(b, from), u: clamp((b - from) / (to - from)), draw, film, dark };
-    }
-    return { at, cuts: shots.slice(1).map(sec), hits: [...impact, ...flash, ...jolt].map(sec) };
-  }
-
-  return { create, reel, LOOKS, FINISH, koma, frameNo, modulate, blink, lips, shake, triple, wave, hash, mix, times, rgba, ease, clamp, lerp, FPS };
+  return { create, LOOKS, FINISH, koma, frameNo, modulate, blink, lips, shake, triple, wave, hash, mix, times, rgba, ease, clamp, lerp, FPS };
 });

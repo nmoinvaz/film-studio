@@ -388,7 +388,7 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
   given, so the variable that made one no longer reaches the picture.
 - Look for pops before the full render with `node js/shoot.js film/film.json pops --jobs 3`. It lists every frame that
   differs from the last by more than twice its neighbors' usual change. Return `cuts` and `hits` from the film
-  (`Anime.reel` gives them), or every cut is listed too. Such a scan found a bubble flying through the lens that no
+  (`Timeline.reel` gives them), or every cut is listed too. Such a scan found a bubble flying through the lens that no
   contact sheet had shown. Look at the frame either side of each one it lists. Scan a film of held drawings at its own
   drawing rate, such as `--fps 13`, or every new drawing is listed.
 - Dance a rigged figure from a recording with `js/onbeat.js`, never from blended poses, and run its `check` on every

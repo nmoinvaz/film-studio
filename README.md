@@ -9,7 +9,7 @@ film-studio/
 ├── js/
 │   ├── pixelkit.js      raster core: palettes, dithering, shapes, blits, sprites, fonts, SVG paths, screen
 │   ├── scenery.js       procedural backdrops: stars, streak clouds, ridges, skylines, ruins, fire, dunes, retro sun, tiles
-│   ├── timeline.js      bars and beats, keyframe tweens and smooth tracks, hops, named cues
+│   ├── timeline.js      bars and beats, keyframe tweens and smooth tracks, hops, named cues, a film's shots cut to its song
 │   ├── song.js          what a song is doing now: bars on a steady or drifting beat, loudness, hits so far, strongest hits
 │   ├── transitions.js   iris, mosaic, dithered flash and dissolve, wipes, shake, cracked glass
 │   ├── particles.js     stateless emitters: trails, bursts, fireworks, dust, sparkles, confetti, smoke, weather
@@ -233,6 +233,7 @@ Everything draws into layers of packed pixels: `{ w, h, d: Uint32Array }`, where
 - **`tween(keys)`** eases between values.
 - **`track(keys)`** is a smooth Hermite path, with `hold: true` keys that stop dead.
 - **`hop(t, t0, t1, a, b, h)`** gives jump arcs.
+- **`Timeline.reel({ map, shots, end, impact, flash, jolt, fadeIn, fadeOut })`** cuts a film's shots to its song, with every place a bar of it. Each shot is `[bar, draw]`, or an object with `at` and whatever else the film keeps with it, and lasts until the next. **`at(t)`** gives the shot, its `draw`, `u` across it, the bar, how dark the fade is, and `film`, the impact frames, flashes and jolts due then, as Anime's `finish` takes them. Give it `song`, a `Song`, in place of `map` when the beat drifts. Return its `cuts` and `hits` beside the film's `draw`, so `shoot.js pops` knows them.
 
 ### song.js: what the song is doing now
 Reads the files `songmap.py` and `band.py` write, so a film doesn't write its own clock and hit counter.
@@ -653,7 +654,6 @@ For films that look like anime, made in the same stages: cels inked and painted 
 - **Light and speed.** **`beam`**, **`flare`** and **`bolt`** draw into the picture and into a glow canvas at once. **`focus`**, **`streaks`** and **`smear`** are the lines of speed.
 - **Timing.** **`koma(t, n)`** holds each drawing for `n` frames, **`frameNo`** numbers the drawings for seeds, and **`modulate`** snaps between key poses at an uneven rate. **`blink`**, **`lips`**, **`shake`** and **`triple`**, a pan made three times over, are ready made.
 - **`finish(g, frame, glow, look, t, o)`** is the camera stage. `glow` holds only what gives light, on clear. `o` overrides the look's film settings and adds `impact` with two `inks` for an impact frame, `invert`, `flash`, `jolt`, `sun` and `para`, a graded shade.
-- **`Anime.reel({ map, shots, end, impact, flash, jolt, fadeIn, fadeOut })`** cuts a film's shots to its song, with every place a bar of it. Each shot is `[bar, draw]` and lasts until the next. **`at(t)`** gives the shot's `draw`, `u` across it, the bar, how dark the fade is, and `film`, the impact frames, flashes and jolts due then, as `finish` takes them. Return its `cuts` and `hits` beside the film's `draw`, so `shoot.js pops` knows them.
 
 ### anime3d.js: 3D models as cels
 For ships, aircraft and machines that must turn in space and still look drawn. Each surface is one flat colour with a hard shadow, a black and a rim from a second light. Lines are drawn from the shapes, heavy outside and fine inside, with panel lines on the plates. Needs three.js and renders with `shoot.js`.

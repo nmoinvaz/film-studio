@@ -90,6 +90,8 @@ ffmpeg -i film/song/edit/song.wav -c:a aac -b:a 256k film/song/song.mp4
 - Each part has `env` (0 to 99 at 30 fps), `onsets` (seconds) and `bars` (level per bar), for kick, hats, drums,
   bass, guitar, piano, other and vocals. Give each instrument its own kind of thing to move. Keep the strongest
   onsets, at least a set number of beats apart, so the picture isn't busy.
+- Read both files through `js/song.js` rather than writing a clock and a hit counter again: `level`, `count`, `since`,
+  `hit` and `strongest`. Cut the shots with `Timeline.reel`, and frame a drawn film with `js/camera2d.js`.
 - To have scenery pass a mark exactly on a hit, place it at `mark + camX(t_hit) * parallax`.
 - Keep something happening on the beat. Avoid long stretches of travel with nothing happening.
 - Don't zoom or pulse the whole frame on the kick, and don't bend the big lines of the picture to the music. The
@@ -190,6 +192,10 @@ These apply to canvas-drawn figures (`js/limbs.js`, `js/hands.js`). Pixel sprite
   or hat then passes in front. Tilt heads about the base of the neck, not the eyes.
 - **Props:** work out each hand's point after every arm is posed (`handAt`), and draw props there. Drawn at the
   target instead, props float when an arm is mid-blend or can't reach.
+- **Tapping an app:** time it with `Phone.tap` from `js/phone.js` and draw it filling the frame. Draw the hand with
+  `Phone.hand` in a close-up. `js/hands.js` is made for small figures, and blown up its thumb sat in the wrong place.
+- **Rain and umbrellas:** use `js/rain.js` and `js/umbrella.js`, and give the rain the umbrella's `cover`, so she stays
+  dry under it. White marks need widening to show on hatching, which `js/brush.js` does.
 - **Phones and small held things:** a phone lies in the palm, over the curled fingers, with the fingertips over its
   far edge and the thumb along its near edge, tipped back toward the eyes. Drawn on top of a fist it reads like a
   lollipop, and drawn flat to the camera it reads as showing it to us. Things that stand behind a forearm in a tight

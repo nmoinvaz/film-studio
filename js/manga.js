@@ -22,7 +22,8 @@
 //   burst(g, x, y, r, o)  a spiked explosion in rings of colour (o.cols, the outermost first)
 //   drops(g, x, y, r, o)  blobs of ink or paint thrown out from a point, o.u seconds ago
 //   sfx(g, text, x, y, size, o)  sound lettering cut by hand. o.u is how long it has been up, in drawings, for its pop
-//   crack(x, y, o)        a page's broken pieces round a point; shatter() throws them and cracks() draws where they'll part
+//   crack(x, y, o)        a page's broken pieces round a point; shatter() throws them and cracks() draws where they'll part,
+//                         with o.under the colour that shows through beside the ink
 //   tones(picture, m, n)  the picture's colours averaged over a grid m wide and n high, row by row, for a picture made of
 //                         panels. Reads the canvas back, so keep what it returns
 //   curl(o)               a street o.long px from end to end that rolls up into a little planet as o.k goes 0 to 1. Its middle
@@ -113,9 +114,9 @@ void main() {
       return { x, y, far, list };
     }
     // the lines the page will part along, spread to a share u of its width
-    function cracks(g, C, u, { line = 5 } = {}) {
+    function cracks(g, C, u, { line = 5, under = '#ffffff' } = {}) {
       const R = C.far * u; if (R <= 0) return; g.save(); g.lineJoin = 'bevel'; g.lineCap = 'round';
-      for (const [w, c] of [[line * 2.6, '#ffffff'], [line, ink]]) { g.strokeStyle = c; for (const p of C.list) for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], da = Math.hypot(a[0] - C.x, a[1] - C.y), db = Math.hypot(b[0] - C.x, b[1] - C.y); if (Math.min(da, db) > R) continue; const k = Math.max(da, db) <= R ? 1 : (R - Math.min(da, db)) / Math.abs(db - da), [s, e] = da < db ? [a, b] : [b, a]; g.lineWidth = w * clamp(1.4 - Math.min(da, db) / C.far, 0.3, 1.2); g.beginPath(); g.moveTo(s[0], s[1]); g.lineTo(lerp(s[0], e[0], k), lerp(s[1], e[1], k)); g.stroke(); } }
+      for (const [w, c] of [[line * 2.6, under], [line, ink]]) { g.strokeStyle = c; for (const p of C.list) for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], da = Math.hypot(a[0] - C.x, a[1] - C.y), db = Math.hypot(b[0] - C.x, b[1] - C.y); if (Math.min(da, db) > R) continue; const k = Math.max(da, db) <= R ? 1 : (R - Math.min(da, db)) / Math.abs(db - da), [s, e] = da < db ? [a, b] : [b, a]; g.lineWidth = w * clamp(1.4 - Math.min(da, db) / C.far, 0.3, 1.2); g.beginPath(); g.moveTo(s[0], s[1]); g.lineTo(lerp(s[0], e[0], k), lerp(s[1], e[1], k)); g.stroke(); } }
       g.restore();
     }
     // the pieces u seconds after it broke, each carrying its part of the picture out, over and down

@@ -546,6 +546,12 @@ python3 player/build.py film/film.json && node js/pix.js check film/dist/film.ht
 - Find the slow stretches with `.venv/bin/python py/pacing.py film/film.json film-v3.mp4 --against film-v2.mp4`, on a
   small draft before the full render. It lists the bars where little moves and few new pictures land. Listen to the
   song there before filling them, since a hush before a drop is meant to be still.
+- Find the stretches that hurt the eyes with `.venv/bin/python py/slides.py film-v3.mp4`. A train that slid by for 12 s at
+  a fifth of the frame a second drew the same complaint in three rounds, and slowing it down didn't settle it. Hard
+  black and white edges that jump a step every frame flicker at any speed, with nothing still to look at. Hold the
+  camera and let new things open on the bar, or move it in short, blurred steps between holds.
+- Give everything that comes out of a mouth (gum, bubbles, smoke, a whistle's puff) its place from the head's own mouth
+  point in every frame. Placed by eye on the page, it drifts off the face as soon as the figure moves.
 - Look at the finished file itself with `.claude/skills/music-video/frames.sh film-v3.mp4 /tmp/v3.png 29.97 30 33.2`,
   which pulls those frames out of the video and tiles them: the join between reused chunks, the last frames before a
   fade. `CROP=w:h:x:y` looks at one region.

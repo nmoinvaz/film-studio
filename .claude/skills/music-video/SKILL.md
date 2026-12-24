@@ -354,7 +354,12 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - To change a finished film's length, keep the longer edit's `band.json`, trim the audio with ffmpeg and give the
   film its length in bars (`bars` in its `song.json`). Every earlier frame is then the same, and `--reuse` copies
   those chunks even though the film ends sooner.
-- Hold a phone in a rigged figure's hand with `js/grip.js`, and scan every shot's wrist through the film's `probe(t)`.
+- Hold a phone in a rigged figure's hand with `js/grip.js`, and run `node js/shoot.js film/film.json moves --jobs 3`
+  before every full render. It lists wrists bent too far and places where the figure's speed jumps in one frame.
+- Check both wrists, not only the one holding something. Sucked In scanned the phone hand alone, and the user found
+  the free hand bent at 0:53. The scan of both flagged 2,434 of 10,776, and `Reach`'s `hand` left 81.
+- Look for a flag or a clip's own travel switched on or faded over a few frames when a movement is jerky. That threw a
+  figure 40 cm at each hop and a meter at each hurdle. Several jumps in a row are one movement: use `bound`.
 - Stand a rigged figure with `js/plant.js`, never by placing ankles alone, and scan every planted foot against the real
   surface under it with rays cast down on the scene. The user saw feet tilted with the shins at a glance.
 - Check once that a rig's fingers bend toward the palm. A flipped sign bent every hand in a film backwards, and in small
@@ -362,6 +367,12 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - Check that no camera path runs through a building: a jump scan shows it as one frame of change in a moving shot.
 - When a story turns on opening an app, show the finger press its icon in close-up, on the beat, right before the world
   changes. A tap three seconds early went unseen. Give each app's world some of its icon's color.
+- Start each tap over his shoulder, so he is seen looking at the phone, then push in until it fills most of the frame's
+  height. Dim the other icons, light and enlarge the one he wants before the finger arrives, land the fingertip on its
+  lower edge and hold a beat before the dive. Keep icons he taps out from under the thumb of the hand holding the phone.
+  With the taps shown in the wide shot, the user said it "gets lost in everything".
+- Build a world after a known app from that app's own screen, its colors, type and layout. A room of big clocks didn't
+  read as the phone's clock app; a black screen with its alarm list, white dial and orange timer ring did.
 - Keep a flying figure's face to the lens and loose things out of the way between them. A tile over his head read as his
   head disappearing. Hang a shirt's hem across the lap when the thighs are raised, or it reads as a diaper.
 - Bend a room, a street or a man into a phone, a drain or a portal with `js/warp.js`, and finish real-time 3D with
@@ -385,7 +396,7 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
   half-beat contact sheets had not shown.
 - Call `updateMatrixWorld` on the camera before turning a point on the screen into a place in the scene. An arm aimed with
   the last frame's camera missed its mark, and by a different amount in each chunk of a render.
-- Add `--jobs 3` to `sheet`, `crops`, `check` and `pops`, but not while a render is running.
+- Add `--jobs 3` to `sheet`, `crops`, `check`, `pops` and `moves`, but not while a render is running.
 - Keep film grain off, because it doubles the bitrate.
 - `--define KEY=value` sets `self.KEY` in the page, so one render can try a variant without editing the film. A
   value can hold commas, so a list or JSON works.

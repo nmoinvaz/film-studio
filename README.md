@@ -64,6 +64,9 @@ film-studio/
 │   ├── animefx.js       pop anime effects: sound lettering, splinters, bursts, dots, speed lines, fireworks, puffs
 │   ├── manga.js         a moving comic page: ruled panels, screentone, sound lettering, and the page breaking apart
 │   ├── starry.js        drawn films: in the manner of The Starry Night, dashes along currents, rings round lights, whorls
+│   ├── brush.js         one set of drawing calls over ink, charcoal and flat colour, for props worked out as points
+│   ├── rain.js          drawn films: rain that lands, keeps off covered ground, splashes, rings puddles, hangs or runs back
+│   ├── umbrella.js      drawn films: an umbrella in the round, going up, held over a head, from any side, blown inside out
 │   ├── klimt.js         drawn films: gold leaf, spirals, patterned robes and flower meadows, in the manner of Klimt
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
 │   ├── title.js         a film's opening credit: the song's title and artist written on in thin type, the maker's credits
@@ -461,6 +464,7 @@ node js/shoot.js examples/movement/turn.json sheet --times 100,101 --cols 1 --zo
 node js/pix.js sheet examples/movement/swing.json --times 100,200.75 --zoom 0.5 --out swing.png    # a blow's keys, the hit from three sides
 node js/pix.js sheet examples/movement/leap.json --times 100,200,400 --zoom 0.5 --out leap.png      # a leap's keys, its arc, a ledge climbed
 node js/pix.js sheet examples/movement/onbeat.json --times 1,3.1 --zoom 0.5 --out onbeat.png       # a recorded dance against three tempos
+node js/pix.js sheet examples/movement/rain.json --times 4,100,200 --zoom 0.5 --out rain.png       # an umbrella in the rain, going up, in three mediums
 ```
 
 ### openpose.js: figures as a pose guide for an AI model
@@ -540,6 +544,21 @@ For a still or a backdrop drawn in pencil from a model in the round, as the rose
 - **Coloured pencil:** give `edges` or `line` a `colour`, `[r, g, b]`, and the marks go on a layer of their own over the graphite, where the stump cannot reach them. A colour shows what graphite hid, where close petals give several edges almost on top of each other, so give `edges` a `space` too: the longest lines go first and a line gives way within that many units of one already drawn. Draw a coloured line wider and harder than a graphite one, or it reads as grey at the size of the sheet.
 - **A pass of `hatch`** is `{ gap, len, w, twist, across, from, see, lead, press, hand }`: strokes `gap` apart and up to `len` each way from a seed, `w` wide, turned by `twist` from the form's way, or from across it with `across`, wherever the tone is over `from` and the sheet seen from `see` units is still too pale. A stroke that meets an edge stops there at full pressure.
 - **What makes it read as pencil:** let the ground give under half of the tone, or the strokes have nothing left to do and the sheet looks like a grainy photograph. Keep each pass's `twist` within about 40 degrees of the others, since strokes crossing square read as a wire mesh. Judge the marks from crops at full size, for a sheet seen small hides them.
+
+### brush.js: one prop in any medium
+**`Brush.ink(ink, g)`**, **`Brush.charcoal(ch, g)`** and **`Brush.flat(g)`** give the same calls (`shape`, `line`, `lines` and `text`), so a prop worked out as points is drawn in the film's own medium and never as a flat layer over it. A `light` mark is bare paper in ink and rubbed out of charcoal. `rain.js` and `umbrella.js` draw through it, and a film with its own medium can hand them those four calls.
+
+### rain.js and umbrella.js: weather that knows what it lands on
+```js
+const R = Rain.create({ width: 960, height: 540, ground: [430, 520] }), U = Umbrella.create();
+const held = U.pose({ hand, ...U.over({ head, hand, lean: 0.12 }), open: Umbrella.open(t - T0) });
+const wet = R.fall(t, { slant: 0.2, covers: [held.cover] });
+Umbrella.draw(brush, held, { colors: ['#c43e3c'] }); Rain.draw(brush, wet);
+```
+- **Rain** falls all the way to the ground at its own distance, or onto a cover, and splashes there. The dry patch leans with the wind. `level` as a function of time starts the rain from the top of the picture and lets the last drops land. `z` splits it into drops behind the figures and in front of them, and `puddles` make rings.
+- **`Rain.clock([[t, speed], ...])`** slows it, hangs it in the air as beads or runs it backward.
+- **The umbrella** is built in the round, in centimetres. Its ribs keep their length as it goes up and it snaps tight. `elev` sees it from above or below, `tilt` leans it and `blown` turns it inside out. `over` tilts it to cover a head from the hand that holds it.
+- `examples/movement/rain.json` shows both in three mediums.
 
 ### klimt.js: gold leaf and ornament
 For films and games in the manner of Gustav Klimt's golden pictures, as the Gold Gondola film is (`~/Source/pixel-films/klimt-garden`). Flat shapes edged in fine ink sit on gold leaf, and what is cloth, ground or sky is ornament.

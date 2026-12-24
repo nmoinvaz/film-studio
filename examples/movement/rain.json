@@ -1,0 +1,23 @@
+{
+  "title": "Rain study: rain and an umbrella",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 10,
+  "film": {
+    "global": "RainStudy",
+    "scripts": [
+      "../../js/charcoal.js",
+      "../../js/people.js",
+      "../../js/body3d.js",
+      "../../js/ink.js",
+      "../../js/brush.js",
+      "../../js/umbrella.js",
+      "../../js/rain.js",
+      "rain-study.js"
+    ]
+  },
+  "out": "dist/rain.html"
+}

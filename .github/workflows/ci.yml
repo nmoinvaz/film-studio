@@ -30,7 +30,7 @@ jobs:
         run: node js/movecheck.js
       - name: Movement studies render
         run: |
-          for m in walk stand seat handle throw gesture pair swing leap onbeat; do
+          for m in walk stand seat handle throw gesture pair swing leap onbeat rain; do
             node js/pix.js sheet examples/movement/$m.json --times 0.5 --zoom 0.25 --out sheet-movement-$m.png
           done
       - name: Pose guide renders

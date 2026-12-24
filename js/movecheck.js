@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // movecheck: runs every movement module's own check over its presets and fails when a figure misses its contacts.
 //
-//   node js/movecheck.js                 every module: walk, jump, stand, seat, handle, throw, gesture, pair, grasp, typing, turn, swing, onbeat
+//   node js/movecheck.js                 every module: walk, jump, stand, seat, handle, throw, gesture, pair, grasp, typing, turn, swing, onbeat,
+//                                        rain, umbrella
 //   node js/movecheck.js walk pair       just these
 //   node js/movecheck.js --table         every case's worst numbers, not only the failures
 //
@@ -35,7 +36,9 @@ const LIMIT = {
 // Typing's pop is the largest step of a wrist between frames, which a fast reach makes large. Onbeat's late is how far
 // a recorded dance's landing falls from the song's beat, and back how far it runs backwards, in milliseconds. Its reach
 // and leg are how far a made move asks a hand or a foot past the length of the limb, in arm lengths and hip heights.
-const LIMIT_IN = { swing: { pop: 0.5 }, onbeat: { late: 1, back: 0.01, reach: 0.05, leg: 0.03, order: 0 } };
+// Rain's measures are in px, an umbrella's in centimetres.
+const LIMIT_IN = { swing: { pop: 0.5 }, onbeat: { late: 1, back: 0.01, reach: 0.05, leg: 0.03, order: 0 },
+  rain: { jump: 0.01, wet: 0.5, off: 0.5 }, umbrella: { stretch: 0.01, poke: 3, bare: 0 } };
 
 // ---------- the cases ----------
 // each module gives [name, fn] pairs; fn returns its check's numbers
@@ -261,6 +264,21 @@ const CASES = {
       ['near its own tempo', run(116, { from: 1, beats: 16 })], ['faster song', run(174, { from: 1, beats: 16 })], ['slower song', run(80, { from: 1, beats: 16 })],
       ['hard hits', run(130, { from: 3, beats: 16, hit: 0.9 })], ['even', run(130, { from: 3, beats: 16, hit: 0 })], ['two beats a landing', run(130, { from: 0, beats: 16, every: 2 })], ['half a beat a landing', run(130, { from: 0, beats: 8, every: 0.5 })], ['to the end', run(130, { from: 5 })],
     ];
+  },
+  rain() {
+    const Rn = J('rain'), U = J('umbrella').create(), held = U.pose({ hand: [414, 312], tilt: -0.1 }).cover, roof = { x0: 200, x1: 500, y: 200 };
+    const run = (o, made) => () => Rn.create({ ground: [430, 520], ...made }).check(o);
+    return [
+      ['open ground', run({})], ['an umbrella', run({ covers: [held] })], ['an umbrella in a gale', run({ covers: [held], slant: 0.6 })], ['a roof, blown to the left', run({ covers: [roof], slant: -0.3 })],
+      ['a roof and an umbrella', run({ covers: [roof, held], slant: t => 0.1 + 0.2 * Math.sin(t) })], ['stairs', run({}, { ground: x => 500 - 20 * Math.floor(x / 120) })],
+      ['slowed, stopped, run back', run({ seconds: 4 }, { clock: Rn.clock([[0, 1], [1, 1], [1.4, 0], [3, 0], [3.4, -0.5]]) })],
+    ];
+  },
+  umbrella() {
+    const Um = J('umbrella'), U = Um.create();
+    // the canopy over a head from a hand held before the chest, behind it or right at it, bare being how far it falls short
+    const over = (hand, lean = 0) => () => { const head = [4, -152], p = U.pose({ hand, ...U.over({ head, hand, lean }) }), c = p.cover; return { clear: U.clear(p, head), bare: Math.max(0, c.x0 - (head[0] - 14), head[0] + 14 - c.x1) }; };
+    return [['open, shut and blown out', () => U.check()], ['a child\'s', () => Um.create({ length: 60, radius: 36, dome: 18, ribs: 6 }).check()], ['held before her', over([17, -106])], ['held behind', over([-12, -104])], ['into the wind', over([17, -106], -0.25)]];
   },
 };
 

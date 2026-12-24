@@ -11,6 +11,7 @@ film-studio/
 │   ├── scenery.js       procedural backdrops: stars, streak clouds, ridges, skylines, ruins, fire, dunes, retro sun, tiles
 │   ├── timeline.js      bars and beats, keyframe tweens and smooth tracks, hops, named cues, a film's shots cut to its song
 │   ├── song.js          what a song is doing now: bars on a steady or drifting beat, loudness, hits so far, strongest hits
+│   ├── camera2d.js      a drawn film's camera: views, pushes that keep their pace, part-way follows, layers further off
 │   ├── transitions.js   iris, mosaic, dithered flash and dissolve, wipes, shake, cracked glass
 │   ├── particles.js     stateless emitters: trails, bursts, fireworks, dust, sparkles, confetti, smoke, weather
 │   ├── level.js         text tilemaps, boxes moved through them, follow cameras, actor paths and jump arcs, block bumps
@@ -245,6 +246,12 @@ const b = S.barAt(t), wind = S.level('bass', t, 0.3), boil = S.count('hats', t),
 - **An instrument now:** `level(part, t, smooth)` is its loudness, 0 to 1. `count` is how many times it has struck, a number that steps on each hit and suits a drawing's boil. `since`, `until` and `recent` place its hits, and `hit` is 1 on a hit and dies away.
 - **`strongest(part, a, z, { gap, floor })`** picks its loudest hits between two bars, spaced apart, to give each its own thing on screen.
 - Asking for a part the song doesn't have stops with a list of those it does.
+
+### camera2d.js: the camera of a drawn film
+**`Camera2D.create({ width, height })`** works out views, each where the camera looks (`c`) and how much of the world's height it takes in (`h`). `apply(g)` draws in world units from then on, `at(p)` finds a world point in the frame, and `frames(box)` says how tall a thing is in it and whether all of it shows.
+- **`moves([[bar, view], ...])`** takes the camera through views. A push in keeps an even pace, and whatever stands still in both views stands still all the way.
+- **`follow(path, { from, amount, anchor, room })`** keeps near a moving head without locking to it. An `amount` of about 0.6 stops the frame swinging with someone at work.
+- **`layer(view, depth)`** is the same view for scenery further off.
 
 ### transitions.js
 - **`iris`** closes to a circle.

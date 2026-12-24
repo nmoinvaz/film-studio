@@ -77,7 +77,8 @@ film-studio/
 │   │                    craft, textile, screens, digital, scans, mineral, anime
 │   ├── pix.js           CLI: new, dev, sheet, frames, video, cues, check, svg, audition
 │   ├── movecheck.js     CLI: runs every movement module's own checks and fails on a missed contact
-│   └── shoot.js         three.js films in headless Chrome: sheet, still, crops, check, pops, moves, video, probe
+│   ├── shoot.js         three.js films in headless Chrome: sheet, still, crops, check, pops, moves, video, probe
+│   └── gamecap.js       films a browser game being played: list, sheet, shoot, cut, with its own mouse and sounds
 ├── py/
 │   ├── synth.py         seamless-loop music: instruments, buses, effects, mastering, encoding, report
 │   ├── styles.py        chord symbols and progressions, generated melodies, seven genre starting points
@@ -300,6 +301,16 @@ A game that is steered, with a figure that runs and climbs where it is told, has
 - **`stats`** counts the steps the world has taken and the times it went back to a kept state, for a page to watch.
 - **`save()`** gives where the world has come to, as plain data. A world made with it as `from` and told the same events again takes it up there, so a long game can be played through in pieces, as the scores server does.
 - **`Play.pad({ stick: { x, y, w, h, dead, reach }, buttons: [{ key, x, y, w, h }] })`** turns fingers into keys. A finger that comes down in the stick's place is the stick from where it came down: pushed more than `dead` px it holds `left` or `right`, `up` or `down`, or two on a diagonal, and the stick's middle follows a finger pushed past `reach`. A finger in a button's place holds its key. **`input(e)`** takes the page's pointer events and gives the key events they make, for the world and for the page to remember. `sticks` and `pressed` say where the thumbs are, for drawing them.
+
+### gamecap.js: filming a game being played
+For a trailer or gameplay footage of any browser game. It opens the game's own built page in headless Chrome, takes over its clock and films it one exact frame at a time, so a game too heavy to record live plays at a perfect 60 frames a second. The mouse and keys are Chrome's own input, so hovers, drags and menus answer as they do to a hand. The worked example is `~/Source/pixel-films/mapmakers-war`.
+- **`film.js`** names the folder to serve, the window and the shots. A shot has a `store`, put into localStorage before the page loads (a saved game, to start in the middle of a battle), and a `play(p)`, which performs it. The header of `js/gamecap.js` lists every field.
+- **`p.wait`**, **`p.until`** and **`p.skip`** let the game run, up to a time in the shot, or without filming. **`p.to`**, **`p.click`** and **`p.drag`** move the mouse by hand's path to a spot, a CSS selector or a function asked on every frame, so it can follow a unit. **`p.key`** presses a key and **`p.ease`** moves the camera while the rest plays on.
+- **Sound:** the page is silent. Its `hook` sends each sound the game asks for to `__cap.sound({ file, gain, pan, rate })`, and `cut` mixes them under the cut with the music and evens the loudness.
+- **`gamecap.js film.js sheet battle --every 1`** tiles stills of a shot, **`shoot all --jobs 2 --hosts macmini-m5-pro:3`** films the shots here and on other Macs, and **`cut`** joins them.
+- Pause the game as it comes up, in `init`, and set it going from `start`, which runs once the clock is held. Otherwise it runs on by a different amount each time and the takes differ. Even so, two takes can part by a step of the game after a click, so look at the take that goes in the cut.
+- The page's errors are printed with the shot's name, and so is any "undefined" or "NaN" the game writes on a canvas.
+- Find the fights before filming them. Where a game's rules run without its picture, play the computer against itself, score each second by the shots and losses close together, and save the game a few seconds before the best.
 
 ### three-pixel.js (three.js r128 or later)
 - **`pixelTexture`** and **`pane`** show a pixel canvas on a plane that exactly fills the camera.

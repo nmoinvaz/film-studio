@@ -54,7 +54,7 @@ film-studio/
 │   ├── warp.js          bends a whole three.js scene, with its shadows, into one point, or curls its ground up
 │   ├── clouds.js        real clouds round a clearing in a three.js scene, marched as a volume, and forked lightning
 │   ├── cinema.js        finishes real-time three.js films: HDR, light shafts through haze, bloom, motion blur, a lens
-│   ├── grip.js          a phone held properly in a rigged three.js figure's hand, or the hand closed round anything
+│   ├── grip.js          a phone, pliers or a card held properly in a rigged three.js figure's hand, or the hand closed round anything
 │   ├── plant.js         a rigged three.js figure's feet laid flat on the ground under them, heels and toes lifting
 │   ├── reach.js         a rigged three.js figure's arm moved from the shoulder blade, its elbow bending its own way
 │   ├── mocap.js         real people's recorded movement on a rigged three.js figure, whole or laid over a pose
@@ -664,6 +664,8 @@ For three.js films with a rigged figure who holds a phone. A hand posed by eye a
 - **`most: { flex, back, aside }`** in `hold()` keeps the wrist inside those bends, in radians, by moving the elbow and the phone instead.
 - **`check(held)`** measures the fit: tips off the phone, fingers sunk into it, the wrist and how far short the arm fell. Return it from the film's `probe(t)` to scan every shot. In Sucked In that scan found holds bent up to 167 degrees.
 - **`Grip.wrap(THREE, rig, side, dist, { flesh, most, spread })`** closes a hand already in place round anything else, such as the back of a couch or a ledge. `dist(p)` is how far a point is outside the thing, and each finger bends until it touches.
+- **`Grip.pliers(THREE, rig, { side, length, bow, thick, turn })`** holds a tool with two handles, such as pliers, shears or a ticket punch. **`at(open)`** squeezes it from 1 to 0 with the fingers hooked over the outer handle, and returns a matrix for each lever. Build the levers along `Grip.lever(o)`. Point the hand with its fingers toward the camera, so the tool shows flat with the fingers across it. The worked example is `scene/props.js` in `~/Source/pixel-films/control`.
+- **`Grip.card(THREE, rig, { side, thick })`** holds a ticket, a card or a comic's cover flat on the fingers with the thumb over its edge. **`at()`** returns the card's matrix, with its origin under the thumb. The card leans a little in the hand, so turn the hand by the difference from the way the card should face, as `pinch` in that film does.
 
 ### plant.js: a rigged figure's feet on the ground
 For three.js films with a rigged figure who stands, walks, runs, lands or sits. Reaching an ankle to a height leaves the foot turned with the shin, so a bent knee tips him onto his heels and a wide stance rolls his feet onto their edges. `ground.js` is for drawn figures, and this is for a skinned model in the round. It needs a rig with `bones`, `meshes`, `reset()`, `place()` and `step()`. The worked example is `~/Source/pixel-films/sucked-in`.

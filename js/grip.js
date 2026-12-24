@@ -26,6 +26,23 @@
 //     a knee. dist(p) is how far a point in the world is outside it, below 0 within. Each joint in turn, from the knuckle
 //     out, bends toward the palm until the finger touches, and bends back first if it starts inside. o takes flesh (half a
 //     finger's thickness, 0.009), most (the most each joint may bend, [1.3, 1.6, 1.0]) and spread (0 together to 1).
+//
+//   const T = Grip.pliers(THREE, rig, { side: 'r', length: 0.13 });   anything squeezed between two handles: pliers, a ticket
+//   const { palm, fingers } = T.at(open);                             punch, shears. Turn the hand first, then call this
+//     One handle lies along the palm and stays there. The other swings out from it as the tool opens, 0 to 1, and the
+//     fingers stay hooked round it. palm and fingers are matrices for the two levers: x runs from the palm's handle to
+//     the fingers', y up to the jaws, and the pivot is at the origin. The hand is seen best from the side its fingers
+//     point to. o takes length (of a handle, in metres), bow (how far it bows out), thick (its radius), turn (radians the
+//     tool opens by), lean (how far the handles' plane tips toward the fingertips), palm (how deep the palm's flesh is) and
+//     low (how far the hand slides down the handles). Grip.lever(o) is the middle line of the palm's handle, [[x, y], ...],
+//     to build it from; the other is the same with x turned round. check() gives gap, the most a finger stands off or sinks
+//     in, in centimetres.
+//
+//   const C = Grip.card(THREE, rig, { side: 'l' });   a ticket, a card or a photo held up to be read: flat on the front of the
+//   card.matrix.copy(C.at());                         fingers, with the thumb over its lower edge
+//     The matrix has x across, y up the fingers, z toward whoever reads it, and its origin under the thumb. o takes bend
+//     (of the fingers, 0.12), thick (the card's) and down (how far below the first joint the thumb presses, 0.3 of the
+//     bone). check() gives off, how far the thumb stands off the card or sinks in, in centimetres.
 const Grip = (function () {
   'use strict';
   const FINGERS = ['index', 'middle', 'ring', 'pinky'], clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -107,5 +124,47 @@ const Grip = (function () {
       }
     }
   }
-  return { create, wrap };
+  // a hand of a rig, with the ways its fingers, thumb and palm point once the fingers are straightened
+  function handOf(THREE, rig, side) {
+    const B = rig.bones, V = (x, y, z) => new THREE.Vector3(x, y, z), wp = n => B[`${n}_${side}`].getWorldPosition(V()), wq = b => b.getWorldQuaternion(new THREE.Quaternion()), bone = B[`hand_${side}`], names = [...FINGERS, 'thumb'].flatMap(f => [1, 2, 3].map(j => `${f}_0${j}_${side}`));
+    const turn = (b, axis, a) => { const w = wq(b); b.quaternion.copy(wq(b.parent).invert().multiply(new THREE.Quaternion().setFromAxisAngle(axis, a).multiply(w))); b.updateMatrixWorld(true); };
+    const axes = () => { const f = wp('middle_01').sub(wp('hand')).normalize(), t = wp('index_01').sub(wp('pinky_01')); t.addScaledVector(f, -t.dot(f)).normalize(); const n = f.clone().cross(t); return { f, t, n: side === 'r' ? n.negate() : n }; };
+    // where the hand is, without its scale, and a frame fixed to it that comes back wherever the hand goes
+    const now = () => { const p = V(), q = new THREE.Quaternion(); bone.updateWorldMatrix(true, false); bone.matrixWorld.decompose(p, q, V()); return new THREE.Matrix4().compose(p, q, V(1, 1, 1)); }, fix = m => { const own = now().invert().multiply(m); return () => now().multiply(own); };
+    const shape = () => names.map(k => B[k].quaternion.clone()), wear = q => { names.forEach((k, i) => B[k].quaternion.copy(q[i])); bone.updateMatrixWorld(true); };
+    const tip = k => { const a = wp(`${k}_02`), b = wp(`${k}_03`); return b.clone().add(b.clone().sub(a).multiplyScalar(0.9)); };
+    return { V, wp, wq, turn, axes, fix, shape, wear, tip, bone, B };
+  }
+  // The middle line of one handle of a tool that is squeezed, down from its pivot, bowed out to one side. The other is its mirror
+  const TOOL = { length: 0.13, bow: 0.012, thick: 0.0075, turn: 0.3 };
+  const lever = (o = {}) => { const { length: L, bow: b } = { ...TOOL, ...o }; return [[0, 0], [-0.9, -0.2], [-1.2, -0.5], [-1.1, -0.8], [-0.8, -1]].map(([x, y]) => [x * b, y * L]); };
+  function pliers(THREE, rig, { side = 'r', lean = 0.45, palm = 0.016, low = 0, flesh = 0.009, ...o } = {}) {
+    const T = { ...TOOL, ...o }, H = handOf(THREE, rig, side), { V, wp } = H, path = lever(T), fits = {}, basis = (x, y, z, at) => new THREE.Matrix4().makeBasis(x, y, z).setPosition(at);
+    function fit(open) {
+      rig.fingers(side, { index: 0, thumb: 0, close: 0.9 }); const { f, n } = H.axes(), i = wp('index_01'), p = wp('pinky_01'), a = i.clone().addScaledVector(f, -0.012).sub(p.clone().addScaledVector(f, -0.03)).normalize(), x = n.clone().multiplyScalar(Math.cos(lean)).addScaledVector(f, Math.sin(lean)); x.addScaledVector(a, -x.dot(a)).normalize(); const z = x.clone().cross(a);
+      const O = i.clone().lerp(p, 0.5).addScaledVector(f, -0.021).addScaledVector(n, palm + T.thick).addScaledVector(x, 1.2 * T.bow).addScaledVector(a, 0.5 * T.length - low), c = Math.cos(T.turn * open), s = Math.sin(T.turn * open), x2 = x.clone().multiplyScalar(c).addScaledVector(a, s), a2 = a.clone().multiplyScalar(c).addScaledVector(x, -s);
+      const rods = [[x, a, 1], [x2, a2, -1]].map(([u, v, m]) => path.map(q => O.clone().addScaledVector(u, q[0] * m).addScaledVector(v, q[1])));
+      const dist = q => { let d = Infinity; for (const r of rods) for (let k = 0; k + 1 < r.length; k++) { const e = r[k + 1].clone().sub(r[k]), v = q.clone().sub(r[k]); d = Math.min(d, v.addScaledVector(e, -clamp(v.dot(e) / e.lengthSq(), 0, 1)).length()); } return d - T.thick; };
+      wrap(THREE, rig, side, dist, { flesh, spread: 0.1 });
+      const gap = Math.max(...FINGERS.map(k => { const ps = [wp(`${k}_01`), wp(`${k}_02`), wp(`${k}_03`), H.tip(k)]; let d = Infinity; for (let j = 0; j < 3; j++) for (let q = 0; q <= 6; q++) d = Math.min(d, dist(ps[j].clone().lerp(ps[j + 1], q / 6)) - flesh); return Math.abs(d); }));
+      return { q: H.shape(), palm: H.fix(basis(x, a, z, O)), fingers: H.fix(basis(x2, a2, z, O)), gap };
+    }
+    const at = open => { const k = clamp(open, 0, 1).toFixed(2), F = fits[k] = fits[k] || fit(+k); H.wear(F.q); return { palm: F.palm(), fingers: F.fingers(), gap: F.gap }; };
+    return { at, check: () => ({ gap: +(100 * Math.max(...[0, 0.5, 1].map(u => at(u).gap))).toFixed(2) }) };
+  }
+  function card(THREE, rig, { side = 'l', bend = 0.12, thick = 0.002, flesh = 0.0085, down = 0.3 } = {}) {
+    const H = handOf(THREE, rig, side), { V, wp, B } = H; let F = null;
+    function fit() {
+      rig.fingers(side, { index: bend, middle: bend, ring: bend * 1.1, pinky: bend * 1.3, thumb: 0, close: 0.8 }); const { f, t, n } = H.axes(), up = H.tip('middle').sub(wp('middle_01')).normalize(), N = n.clone().addScaledVector(up, -n.dot(up)).normalize(), X = up.clone().cross(N);
+      const ref = wp('middle_01'), pads = [2.2, 1.45, 1.25, 1.05], d = Math.max(...['index', 'middle', 'ring', 'pinky'].flatMap(k => [wp(`${k}_01`), wp(`${k}_02`), wp(`${k}_03`), H.tip(k)].map((p, j) => p.sub(ref).dot(N) + flesh * pads[j]))) + thick / 2;
+      const C = wp('index_01').lerp(wp('index_02'), 1 - down).lerp(wp('middle_02'), 0.25); C.addScaledVector(N, d - C.clone().sub(ref).dot(N)); const goal = C.clone().addScaledVector(N, thick / 2 + flesh), bs = [1, 2, 3].map(j => B[`thumb_0${j}_${side}`]), rest = bs.map(b => b.quaternion.clone()), hand = side === 'l' ? 1 : -1;
+      const set = a => { bs.forEach((b, i) => b.quaternion.copy(rest[i])); bs[0].updateMatrixWorld(true); H.turn(bs[0], n, a[0] * hand); H.turn(bs[0], f, a[1] * hand); const ax = wp('thumb_03').sub(wp('thumb_02')).normalize().cross(t).normalize(); H.turn(bs[1], ax, -a[2]); H.turn(bs[2], ax, -a[3]); }, over = p => p.clone().sub(C).dot(N) - thick / 2 - flesh;
+      const cost = a => { set(a); const e = H.tip('thumb'), lim = [[-0.9, 0.9], [-1.2, 1.2], [-0.3, 0.9], [-0.3, 1.0]].reduce((s, [lo, hi], i) => s + Math.max(0, lo - a[i], a[i] - hi) ** 2, 0); let sunk = 0; for (let k = 0; k <= 4; k++) { const p = wp('thumb_03').lerp(e, k / 4); sunk += Math.min(0, over(p)) ** 2; } return e.distanceToSquared(goal) + 3 * sunk + 0.02 * lim + 4e-6 * a.reduce((s, v) => s + v * v, 0); };
+      const [a] = [[0, 0, 0.1, 0.1], [0.4, 0.4, 0.2, 0.2], [-0.4, 0.4, 0.2, 0.2], [0.4, -0.4, 0.2, 0.2], [-0.4, -0.4, 0.2, 0.2]].map(a0 => { let best = cost(a0), a = a0; for (let k = 0, step = 0.25; k < 9; k++, step /= 1.7) for (let go = true, m = 0; go && m < 30; m++) { go = false; for (let i = 0; i < 4; i++) for (const s of [-step, step]) { const b = a.slice(); b[i] += s; const e = cost(b); if (e < best - 1e-12) { best = e; a = b; go = true; } } } return [a, best]; }).sort((p, q) => p[1] - q[1])[0];
+      set(a); const e = H.tip('thumb'), off = over(e); return { q: H.shape(), m: H.fix(new THREE.Matrix4().makeBasis(X, up, N).setPosition(e.addScaledVector(N, -off - thick / 2 - flesh))), off: Math.abs(off) };
+    }
+    const at = () => { F = F || fit(); H.wear(F.q); return F.m(); };
+    return { at, check: () => { at(); return { off: +(100 * F.off).toFixed(2) }; } };
+  }
+  return { create, wrap, pliers, lever, card };
 })();

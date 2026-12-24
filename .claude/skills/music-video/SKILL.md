@@ -370,6 +370,9 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - To change a finished film's length, keep the longer edit's `band.json`, trim the audio with ffmpeg and give the
   film its length in bars (`bars` in its `song.json`). Every earlier frame is then the same, and `--reuse` copies
   those chunks even though the film ends sooner.
+- Never draw a tool, a ticket or a book over a rigged figure's picture near the hand. The user saw nippers and a comic laid
+  over a fist as "not held in the hand properly". Build it as a solid, hold it with `Grip.pliers` or `Grip.card`, and let the
+  depth of the scene put the fingers over it. Then go through the whole film for everything else that is held.
 - Hold a phone in a rigged figure's hand with `js/grip.js`, and run `node js/shoot.js film/film.json moves --jobs 3`
   before every full render. It lists wrists bent too far and places where the figure's speed jumps in one frame.
 - Check both wrists, not only the one holding something. Sucked In scanned the phone hand alone, and the user found

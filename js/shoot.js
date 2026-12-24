@@ -13,7 +13,7 @@
 //
 // Any time can be given in bars of the song with a b on the end (--times 45.5b,46b, --from 37b), from the song map
 // among the film's texts (a JSON text with an offset and a bar length or bpm). Sheets and crops label each frame with
-// its time and its bar.
+// its time and its bar, unless given --label off.
 //
 // crops renders each time at full size and tiles the same region of each (W:H:X:Y), for checking hands, faces and
 // poses at the size the film shows them. With --at each time has a region of its own, 16:9: its middle as shares of the
@@ -237,7 +237,7 @@ async function tile(o, C, cells, w, h, cols, name) {
   await share(o, cells, async (F, { t, from }, i) => {
     const a = Date.now(), img = await loadImage(await F.shoot(t)), x = (i % cols) * (w + pad), y = Math.floor(i / cols) * (h + pad);
     g.drawImage(img, ...from, x, y, w, h);
-    label(g, stamp(t, C.map), x, y);
+    if (o.label !== 'off') label(g, stamp(t, C.map), x, y);
     if (o.verbose) console.error(`${t}: ${Date.now() - a} ms`);
   });
   const file = o.out || path.join(C.base, name);

@@ -60,6 +60,7 @@ film-studio/
 │   ├── anime.js         drawn films: Japanese cel animation of nine kinds, faces, drawn effects, held timing, film
 │   ├── anime3d.js       three.js models inked and painted as anime cels, over a drawn sea, to go with anime.js
 │   ├── animefx.js       pop anime effects: sound lettering, splinters, bursts, dots, speed lines, fireworks, puffs
+│   ├── manga.js         a moving comic page: ruled panels, screentone, sound lettering, and the page breaking apart
 │   ├── starry.js        drawn films: in the manner of The Starry Night, dashes along currents, rings round lights, whorls
 │   ├── klimt.js         drawn films: gold leaf, spirals, patterned robes and flower meadows, in the manner of Klimt
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
@@ -652,6 +653,15 @@ For fast, bright, graphic anime. The effects are flat shapes on a plain 2D canva
 - **`sfx(g, text, x, y, size, { u, t, glow, rot, skew, fill, edge, drop, shake, down })`** writes a sound large. Its letters land one after another and shake with every drawing, and `u` from 1 to 2 takes them away.
 - **Hits.** **`shards`** throws splinters, **`burst`** is a comic burst, **`glint`** a four pointed gleam, **`wave`** a ring that runs out, on the ground with `squash`, and **`puff`** a puff of dust. **`mochi`** is a blot of rice cake that lands on the lens and runs down.
 - **Speed and show.** **`rush`** draws speed lines in colour toward a point, **`trail`** a band of light through points, **`firework`** a firework that opens, hangs and dies, and **`dots`** printed dots that grow across a box or a path.
+
+### manga.js: a comic page that moves
+For films laid out as a printed manga page whose panels move, and where the page itself can shake, break or fill with colour. Draw the whole page on one 2D canvas, then print it. Needs `gl.js` and renders with `shoot.js`. The worked example is `~/Source/pixel-films/control`.
+- **`Manga.create(env, { width, height, paper, ink })`** makes the kit. **`print(page, { dot, angle })`** turns the page into ink, screentone and colour.
+- **The paint.** Black is ink. **`code(t)`** is a tone that covers `t` of the paper with dots. Any real colour passes straight through, so one figure in colour can stand on a black-and-white page. An `anime3d.js` palette takes codes as its `base` and `shade`, which prints a 3D scene in tone. Lean a yellow toward orange, since the print reads a colour with equal red and green as a tone.
+- **Panels.** **`panel(g, points, draw, { line, draw, wobble })`** rules a frame of any shape and clips a drawing to it. **`move(points, { dx, dy, rot, size })`** shifts one, for panels that slide in or tumble.
+- **Marks.** **`focus`** draws lines racing in to a point, **`rush`** straight speed lines, **`burst`** a spiked explosion in rings of colour, **`drops`** thrown paint, and **`sfx`** sound lettering that lands big and settles.
+- **Breaking the page.** **`crack(x, y)`** plans the pieces, **`cracks(g, C, u)`** draws the cracks spreading, and **`shatter(g, picture, C, seconds)`** throws the pieces off whatever is drawn under them.
+- Hold figures to a few drawings a beat and move panels and lettering at the full frame rate. Give people drawn into small panels a wider line, about 6, and the wide shot about 2.5.
 
 ### oil.js: painting in oil on a plain canvas
 For films and games that look painted in oil, as `paint.js` paints them, with no WebGL: they render with `pix` and run in any page. A flat drawing is painted over in brushstrokes laid coarse to fine. Broad strokes sweep one way over the big masses, medium ones cover the forms and small ones go only at the edges. Each takes its colour from the drawing under it, a little off its neighbours', with bristle streaks and a tail that runs dry. Drawing is in 960 x 540 logical units, scaled to the canvas, and strokes are the films' size on any screen.

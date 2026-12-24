@@ -351,8 +351,8 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
   (`--jobs`), each in its own fresh Chrome, then joins them and adds the soundtrack in one pass. One long Chrome
   session slowed to about 3 frames a second and crashed partway through a 4-minute film. Chunks run at about 7
   frames a second each at 1080p30, and a chunk that fails is rendered again. `--single` renders in one session.
-- Hand chunks to other Macs with `--hosts macmini-m5-pro:6 --jobs 0` when this one is busy: each host renders that
-  many at once and sends them back to join. The first render copies the toolkit and the film to the host, about 100 s;
+- Hand chunks to other Macs with `--hosts macmini-m5-pro:4,macbook-air-m3:2`, and add `--jobs 0` when this one is
+  busy: each host renders that many at once and sends them back to join. The first render copies the toolkit and the film to the host, about 100 s;
   later ones copy only what changed. A host's frames match this Mac's as closely as two renders here match each other.
 - Re-render a fix with `--reuse film-v8.mp4 --only 147b-151b`: only the chunks that touch those times are rendered
   and the rest are copied from the earlier video, about 3 minutes instead of 20. A change that shows in many shots

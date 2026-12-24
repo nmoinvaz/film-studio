@@ -35,6 +35,20 @@ Making a film shows what the toolkit lacks. Bring back whatever would make the n
 * Run Python tools with `.venv/bin/python`.
 * Subagents render with `pix sheet --zoom 0.5` and crops, within a render budget, not full sheets.
 
+## Rendering
+
+* Render every video across machines with `shoot.js video --hosts macmini-m5-pro:4,macbook-air-m3:2`, beside the
+  local `--jobs`. When this Mac is busy, add `--jobs 0` so only the hosts draw.
+* Add machines rather than pieces. One Mac's GPU is full with about two pieces at once: the M5 Pro drew a 1080p three.js
+  film at about 17 frames a second with anything from 2 to 16 pieces, and each piece past that only took about 1.6 GB
+  of memory and CPU from the host's other jobs.
+* A host is a Mac with node, ffmpeg and Chrome on its login shell's path. Its first render copies the toolkit and the
+  film to it, about 100 s, and later ones copy only what changed. The mini's frames match this Mac's as closely as two
+  renders here match each other. The Air's M3 draws every frame a shade off, a few pixels by up to 7 of 255, far less
+  than the encode loses.
+* Keep libx264's slow preset. Drawing runs at about 17 frames a second, and the slow preset encoded 88 a second on the
+  PC, so a hardware encoder doesn't shorten a render.
+
 ## Studies
 
 * Save every study made for review, such as a look sheet, a frame, a crop or a clip, in a `review` folder under the

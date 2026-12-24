@@ -450,6 +450,12 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - Give a crash four beats or more, and the sight of what is coming four before that: the whole of it from far off, with
   a sign, then the camera behind the people who haven't seen it. Told in one beat each, "it is hard to tell they are
   going into a mountain". Pull back during the crash so that its last beat shows the whole thing it was done to.
+- Put the climax on the song's biggest drop and nothing bigger before it. A coaster that plunged 32 beats early was
+  "pre-climaxic". The earlier drop got a joke instead: the top turned out to be a bump, everybody relaxed, and then the
+  real hill came in sight. The build hauled them up it and the big drop let them go.
+- Go easy on spins in a dance film's last third. Solo spins, a turning world and a wheel of dancers one after another were
+  "too much of the spinning movement". Everyone doing the same move, face on, to a still camera ends it better.
+- Let the last move of a dance explain the music, such as a stationmaster hauling on the emergency brake as the bass cuts.
 - Thread one silent bystander through a comic film, such as a pigeon that boards with everyone else, and give it a small
   thing to do in each place. It costs one drawing and gives every scene a second joke.
 - Give a dance film one move of its own, and make it with `move` in `js/onbeat.js`. Play three to the song side by side for

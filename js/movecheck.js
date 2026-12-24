@@ -264,7 +264,10 @@ const CASES = {
     const whirl = o => () => { const T = 2 * Math.PI * (o.turns || 1), at = u => J('onbeat').whirl(u, o), N = 240, step = i => Math.abs(at(i / N) - at((i - 1) / N)); let order = 0; for (let i = 1; i < N; i++) if (step(i) > 2.6 * Math.abs(T) / N) order++; return { reach: Math.max(Math.abs(at(0)), Math.abs(at(1)), Math.abs(at(1 - 1e-6) - T), Math.abs(at(1e-6))), order }; };
     // a somersault leaves and meets the floor upright, never turns back, and is fastest in the middle of the air
     const flip = o => () => { const T = 2 * Math.PI * (o.turns || -1), at = u => J('onbeat').flip(u, o), N = 240, step = i => (at(i / N).turn - at((i - 1) / N).turn) * Math.sign(T); let order = 0; for (let i = 1; i <= N; i++) if (step(i) < 0 || step(i) > step(N / 2) + 1e-9) order++; return { reach: Math.max(Math.abs(at(0).turn), Math.abs(at(1).turn - T), Math.abs(at(0).up), Math.abs(at(1).up), Math.abs(at(0.5).up - (o.high || 0.5))), order }; };
+    // a recording pinned to beats is at each second on its beat, never runs back, and crosses between them slower than it hangs
+    const pinned = hang => () => { const P = [[0, 0.4], [1, 1.1], [2, 2.6], [4, 3.1], [5, 4.6]], at = b => J('onbeat').pinned(P, b, hang), N = 500; let order = 0; for (let i = 1; i <= N; i++) if (at(i / N * 5) < at((i - 1) / N * 5) - 1e-9) order++; return { reach: Math.max(...P.map(([b, s]) => Math.abs(at(b) - s)), Math.abs(at(9) - 4.6), Math.abs(at(-1) - 0.4)), order }; };
     return [
+      ['a recording pinned to beats', pinned(0.35)], ['pinned hard', pinned(1)],
       ['a backflip', flip({})], ['a front flip', flip({ turns: 1, high: 0.8 })], ['twice over', flip({ turns: -2, high: 1.1 })],
       ['a spin', whirl({})], ['a spin the other way', whirl({ turns: -1 })], ['two turns, no wind-up', whirl({ turns: 2, wind: 0 })],
       ['a move made by hand', fits(hand)],

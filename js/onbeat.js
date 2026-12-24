@@ -25,13 +25,20 @@
 //     mix(a, b, k)              between two of them, to pass from one dance to the next, best where both face much the same way
 //     check(name, o)            the furthest a planted foot slides, in cm, and the most any wrist or foot moves in a 24th
 //                               of a beat, over the whole passage and over the join where it goes round
-//     wear(frame, { at, yaw, pin, tilt })   poses the rig. A foot that is down is held where it came down, by pin, 0 to 1
-//                               (1). tilt is a quaternion that turns the whole body about its hips, to swim or to fly
+//     wear(frame, { at, yaw, pin, tilt, floor })   poses the rig. A foot that is down is held where it came down, by pin, 0
+//                               to 1 (1). tilt is a quaternion that turns the whole body about its hips, to swim or to fly.
+//                               floor is for hands, heads and backs on the floor, as in a breakdance: it stands the figure on
+//                               whatever is lowest and holds the hips over at, by floor, 0 to 1 (true is 0.85). Give pin 0
 //     move(m, beat, o)          a frame of a move made by hand, for a dance nobody has recorded. It mixes with frame()'s. o is
 //                        snap    beats a pose takes to reach the next, arriving on the beat (0.5)
 //                        over    how far it runs past and settles (0.35)
 //                        big, mirror, bounce    broader, from the other side, and the dip of the knees between beats (0.035)
 //                        stay    true to dance a move that travels on the spot
+//     phrase(moves, beat, o)    made moves one after another and round again, each for its own beats, and each coming in over the
+//                               last `melt` beats of the one before (0.5). o is move's too, and a move may say `ahead`, the
+//                               beat of it that falls on the first of the phrase
+//   OnBeat.pinned(pairs, beat, hang)   the second of a recording for a beat, from [beat, second] pairs, for a recording with no
+//                        count of its own, such as a breakdancer's. It hangs on each pair by hang, 0 to 1 (0.35)
 //   OnBeat.whirl(u, o)   how far round a spin has gone, in radians, at u from 0 to 1: a wind-up the other way, once round, and a
 //                        little past before it settles. Add it to wear's yaw, with the foot stood on under the body. o is
 //                        turns (1), negative to go the other way, wind and past, as shares of a turn (0.06, 0.03)
@@ -76,6 +83,11 @@
   function flip(u, { turns = -1, high = 0.5 } = {}) {
     const v = clamp(u); return { turn: Math.PI * 2 * turns * (v - 0.55 * Math.sin(2 * Math.PI * v) / (2 * Math.PI)), up: 4 * high * v * (1 - v) };
   }
+  function pinned(pairs, beat, hang = 0.35) {
+    let i = 0; while (i < pairs.length - 2 && beat >= pairs[i + 1][0]) i++; const [b0, s0] = pairs[i], [b1, s1] = pairs[i + 1], u = clamp((beat - b0) / (b1 - b0)); return s0 + (s1 - s0) * (u - hang * Math.sin(2 * Math.PI * u) / (2 * Math.PI));
+  }
+  // how far each joint is from the skin beneath it, in metres on a grown man, whichever way up he is
+  const SKIN = { hand_l: 0.05, hand_r: 0.05, middle_01_l: 0.03, middle_01_r: 0.03, foot_l: 0.09, foot_r: 0.09, ball_l: 0.03, ball_r: 0.03, head: -0.12, pelvis: 0.13, spine_02: 0.13, calf_l: 0.06, calf_r: 0.06 };
   function create(data, { bpm = 120 } = {}) {
     const CL = data.clips, spb = 60 / bpm;
     function plan(name, { from = 0, every = 0 } = {}) {
@@ -132,13 +144,14 @@
         const x = round(beat, o), f = still(name, second(name, x, o), o), join = o.back || !o.beats || beat < 0 ? 0 : o.join ?? 0.75; if (!join || x < o.beats - join) return f;
         return mix(f, still(name, second(name, x - o.beats, o), o), io((x - o.beats + join) / join));
       }
-      function wear(f, { at: p = [0, 0, 0], yaw = 0, pin = 1, tilt = null } = {}) {
+      function wear(f, { at: p = [0, 0, 0], yaw = 0, pin = 1, tilt = null, floor = 0 } = {}) {
         const P = V(...p), up = V(0, 1, 0); rig.reset(); rig.place(M.under(f, P, yaw), yaw); M.apply(f); if (tilt) { const mid = wp('pelvis'); rig.place(rig.root.position.toArray(), yaw, tilt); rig.root.position.add(mid.sub(wp('pelvis'))); rig.root.updateMatrixWorld(true); }
         'lr'.split('').forEach((s, k) => {
           const q = f.pins && f.pins[k]; if (!q || !pin) return; const w = q.w * pin, foot = rig.bones[`foot_${s}`], a = wp(`foot_${s}`), to = V(q.x, 0, q.z).applyAxisAngle(up, yaw).add(P), aim = V(a.x + (to.x - a.x) * w, a.y, a.z + (to.z - a.z) * w), hipAt = wp(`thigh_${s}`), knee = wp(`calf_${s}`), turn = foot.getWorldQuaternion(new THREE.Quaternion());
           const out = knee.clone().sub(hipAt.clone().add(a).multiplyScalar(0.5)); if (out.length() < 0.03) out.copy(V(0, 0, 1).applyAxisAngle(up, yaw)); rig.step(s, aim, knee.clone().add(out.normalize())); foot.quaternion.copy(foot.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn)); foot.updateMatrixWorld(true);
         });
         if (f.hands) for (const s of 'lr') rig.fingers(s, f.hands[s]);
+        if (floor) { const by = floor === true ? 0.85 : floor, mid = wp('pelvis'); let low = Infinity; for (const [b, r] of Object.entries(SKIN)) if (rig.bones[b]) low = Math.min(low, wp(b).y - r); rig.root.position.add(V((P.x - mid.x) * by, P.y - low, (P.z - mid.z) * by)); rig.root.updateMatrixWorld(true); }
         return f;
       }
       function check(name, o = {}) {
@@ -193,11 +206,15 @@
         rig.reset(); rig.root.position.copy(keep[0]); rig.root.quaternion.copy(keep[1]); rig.root.updateMatrixWorld(true);
         return mirror ? turned(f) : f;
       }
+      function phrase(moves, beat, { melt = 0.5, ...o } = {}) {
+        const all = moves.reduce((s, m) => s + m.beats, 0); let x = mod(beat, all), i = 0; while (x >= moves[i].beats) x -= moves[i++].beats; const m = moves[i], next = moves[(i + 1) % moves.length], left = m.beats - x, f = move(m, beat + (m.ahead || 0), o);
+        return next === m || left >= melt ? f : mix(f, move(next, beat + left + (next.ahead || 0), o), io(1 - left / melt));
+      }
       // a frame seen in a mirror
       function turned(f) { const swap = n => /_l$/.test(n) ? n.slice(0, -1) + 'r' : /_r$/.test(n) ? n.slice(0, -1) + 'l' : n, q = {}; for (const n of Object.keys(f.q)) { const o = f.q[swap(n)]; q[n] = new THREE.Quaternion(o.x, -o.y, -o.z, o.w); } return { ...f, q, hip: V(-f.hip.x, f.hip.y, f.hip.z), hands: f.hands && { l: f.hands.r, r: f.hands.l } }; }
-      return { frame, still, mix, wear, study, check, move };
+      return { frame, still, mix, wear, study, check, move, phrase };
     }
     return { at, info, check, dancer, clips: Object.keys(CL) };
   }
-  return { create, fits, whirl, flip };
+  return { create, fits, whirl, flip, pinned };
 });

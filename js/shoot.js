@@ -4,7 +4,8 @@
 //   shoot <film.json> sheet --times 3,20,40 [--cols 3] [--zoom 0.5] [--out sheet.png]
 //   shoot <film.json> still --t 12.5 [--out still.png]
 //   shoot <film.json> video [--from 0] [--to <loop>] [--fps 30] [--crf 14] [--preset slow] [--out film.mp4] [--silent]
-//                           [--chunk 30] [--jobs 2] [--single] [--reuse film-v3.mp4 --only 147b-151b,186b-188b]
+//                           [--chunk 30] [--jobs 2] [--hosts macmini-m5-pro:3,macbook-air-m3] [--single]
+//                           [--reuse film-v3.mp4 --only 147b-151b,186b-188b]
 //   shoot <film.json> probe [--from 0] [--to <loop>] [--step 0.05] [--out probe.json]
 //   shoot <film.json> crops --times 3,20,40 --crop 760:380:420:320 [--cols 2] [--zoom 1] [--out crops.png]
 //   shoot <film.json> crops --at 45.5b:0.5:0.4:600,46b:0.3:0.6:400 [--cols 2] [--out crops.png]
@@ -43,6 +44,12 @@
 // fresh Chrome, --jobs at a time, then joined and given the soundtrack in one pass, so there are no seams in the
 // sound. One long Chrome session slows down and can crash partway through a film; short ones don't, and a chunk
 // that fails is rendered again. --single renders the whole range in one session instead.
+//
+// --hosts shares the chunks with other Macs over ssh, as many at once on each as the number after its name (1 without
+// one), beside the --jobs here (--jobs 0 for none). Each host needs node and ffmpeg on its login shell's path and
+// Chrome. Before the first chunk it gets a copy of shoot.js's folder, the film's folder and any other folder of the
+// film's scripts, under ~/.cache/shoot-hosts on the same paths, without renders, studies or git. Its chunks come back
+// here and join with the rest.
 //
 // --reuse takes an earlier render of the same range with the same --fps, --chunk and size, and --only the times that
 // changed since it. Only the chunks that touch those times are rendered; the rest are copied from the earlier video as
@@ -501,6 +508,32 @@ function run(cmd, argv) {
   });
 }
 
+// The hosts of --hosts, each with the chunks it renders at once.
+function hostList(spec) {
+  return String(spec || '').split(',').filter(Boolean).map(h => { const [host, n] = h.split(':'); return { host, jobs: Math.max(1, Number(n) || 1) }; });
+}
+// Where a folder of this machine sits on a host, so the film finds the toolkit beside it as it does here.
+const mirror = p => path.posix.join('.cache/shoot-hosts', path.resolve(p));
+const quote = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
+// A line for a host's login shell, which has node and ffmpeg on its path where ssh's own shell doesn't.
+const onHost = (host, line) => ['-o', 'BatchMode=yes', host, `zsh -lic ${quote(line)}`];
+
+// Copies to a host what its chunks need: shoot.js's folder, the film's folder and the other folders its scripts load from.
+async function readyHost(host, cfg, base) {
+  await run('ssh', onHost(host, 'command -v node && command -v ffmpeg && mkdir -p /tmp/shoot-parts')).catch(e => {
+    throw new Error(`${host} has no node or ffmpeg on its path\n${e.message}`);
+  });
+  const dirs = [];
+  for (const d of [path.resolve(__dirname, '..'), base, ...cfg.film.scripts.map(f => path.dirname(path.join(base, f)))]) {
+    if (!dirs.some(k => d === k || d.startsWith(k + path.sep))) dirs.push(d);
+  }
+  for (const d of dirs) {
+    await run('ssh', ['-o', 'BatchMode=yes', host, `mkdir -p ${quote(mirror(d))}`]);
+    await run('rsync', ['-a', '-e', 'ssh -o BatchMode=yes', '--delete', '--delete-excluded', '--copy-unsafe-links', '--exclude=.git', '--exclude=.venv', '--exclude=dist/',
+      '--exclude=review/', '--exclude=.parts-*', '--exclude=.shoot-*', `${d}/`, `${host}:${mirror(d)}/`]);
+  }
+}
+
 // Renders the range in chunks, each in its own shoot process, then joins them and adds the soundtrack.
 async function video(o) {
   const heard = film(o._[0]), track = !o.silent && heard.cfg.audio && path.join(heard.base, String(heard.cfg.audio.src));
@@ -508,7 +541,9 @@ async function video(o) {
   if (o.single || o.part) return videoRange(o);
   const configPath = o._[0], { cfg, base } = film(configPath);
   const map = songMap(cfg, base), fps = Number(o.fps || 30), from = seconds(o.from || 0, map), to = seconds(o.to || cfg.loop, map);
-  const jobs = Math.max(1, Number(o.jobs || 2)), per = Math.max(1, Math.round(Number(o.chunk || 30) * fps));
+  const hosts = hostList(o.hosts), here = hosts.length && Number(o.jobs) === 0 ? 0 : Math.max(1, Number(o.jobs || 2));
+  const slots = [...Array(here).fill(null), ...hosts.flatMap(h => Array(h.jobs).fill(h.host))];
+  const jobs = slots.length, per = Math.max(1, Math.round(Number(o.chunk || 30) * fps));
   const file = draft(o.out || path.join(base, 'dist', 'film.mp4'));
   fs.mkdirSync(path.dirname(file), { recursive: true });
   // chunks are whole frames, so they join without a frame lost or doubled
@@ -545,18 +580,23 @@ async function video(o) {
     }
   }
   // each chunk gets every option this render was given, except its range, output and the chunking itself
-  const passOn = Object.entries(o).filter(([k]) => !['_', 'from', 'to', 'out', 'chunk', 'jobs', 'single', 'silent', 'reuse', 'only'].includes(k))
+  const passOn = Object.entries(o).filter(([k]) => !['_', 'from', 'to', 'out', 'chunk', 'jobs', 'hosts', 'single', 'silent', 'reuse', 'only'].includes(k))
     .flatMap(([k, v]) => (v === true ? [`--${k}`] : [`--${k}`, String(v)]));
   const done = parts.map(([a, b], i) => (copied[i] ? b - a : 0)), start = Date.now();
   const report = () => {
     const f = done.reduce((s, v) => s + v, 0), el = (Date.now() - start) / 1000;
     process.stderr.write(`\r${f}/${n} frames, ${el.toFixed(0)} s, ${(f ? el / f * (n - f) : 0).toFixed(0)} s left   `);
   };
-  function renderPart(i) {
+  function renderPart(i, host) {
     const [a, b] = parts[i], out = partFile(a);
-    const argv = [__filename, configPath, 'video', '--part', '--silent', '--from', String(from + a / fps), '--to', String(from + b / fps), '--out', out, ...passOn];
+    const range = ['video', '--part', '--silent', '--from', String(from + a / fps), '--to', String(from + b / fps)];
+    // a host writes its chunk to its own /tmp, and it is copied here once it's done
+    const there = host && `/tmp/shoot-parts/${path.basename(dir)}-${path.basename(out)}`;
     return new Promise((resolve, reject) => {
-      const p = spawn(process.execPath, argv, { stdio: ['ignore', 'pipe', 'pipe'] });
+      const p = host
+        ? spawn('ssh', onHost(host, `cd && node ${[mirror(__filename), mirror(configPath), ...range, '--out', there, ...passOn].map(quote).join(' ')}`),
+          { stdio: ['ignore', 'pipe', 'pipe'] })
+        : spawn(process.execPath, [__filename, configPath, ...range, '--out', out, ...passOn], { stdio: ['ignore', 'pipe', 'pipe'] });
       let log = '';
       p.stdout.on('data', d => { log += d; });
       p.stderr.on('data', d => {
@@ -564,29 +604,37 @@ async function video(o) {
         const m = [...String(d).matchAll(/(\d+)\/\d+ frames/g)].pop();
         if (m) { done[i] = Number(m[1]); report(); }
       });
-      p.on('close', code => {
+      p.on('close', async code => {
+        if (code === 0 && host) {
+          try {
+            await run('scp', ['-q', '-o', 'BatchMode=yes', `${host}:${there}`, out]);
+            await run('ssh', ['-o', 'BatchMode=yes', host, `rm -f ${quote(there)}`]);
+          } catch (e) { log += `\n${e.message}`; code = 1; }
+        }
         if (code === 0 && fs.existsSync(out)) { done[i] = b - a; report(); resolve(out); return; }
-        // a chunk that died leaves its page behind
-        fs.rmSync(path.join(base, `.shoot-${p.pid}.html`), { force: true });
-        reject(new Error(`chunk ${i} exited with ${code}\n${log.slice(-2000)}`));
+        // a chunk that died here leaves its page behind, and one on a host is cleared by its next copy
+        if (!host) fs.rmSync(path.join(base, `.shoot-${p.pid}.html`), { force: true });
+        reject(new Error(`chunk ${i}${host ? ` on ${host}` : ''} exited with ${code}\n${log.slice(-2000)}`));
       });
     });
   }
   const todo = parts.map((_, i) => i).filter(i => !copied[i]);
   let next = 0;
-  async function worker() {
+  async function worker(host) {
     while (next < todo.length) {
       const i = todo[next++];
       for (let tries = 1; ; tries++) {
-        try { await renderPart(i); break; } catch (e) {
+        try { await renderPart(i, host); break; } catch (e) {
           if (tries >= 3) throw e;
           done[i] = 0;
-          process.stderr.write(`\nchunk ${i} failed, rendering it again\n`);
+          process.stderr.write(`\nchunk ${i}${host ? ` on ${host}` : ''} failed, rendering it again\n`);
         }
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(jobs, todo.length) }, worker));
+  const used = slots.slice(0, todo.length);
+  await Promise.all([...new Set(used.filter(Boolean))].map(h => readyHost(h, cfg, base)));
+  await Promise.all(used.map(worker));
   process.stderr.write('\n');
   const list = path.join(dir, 'list.txt');
   // ffmpeg reads the list's paths relative to the list, which sits beside the chunks

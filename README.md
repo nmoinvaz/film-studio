@@ -74,6 +74,7 @@ film-studio/
 │   ├── acestep_score.py realistic takes with ACE-Step 1.5, picked by listening back and fitted to the loop
 │   ├── sampled.py       real instruments for synth songs: parts rendered through a SoundFont with FluidSynth
 │   ├── voicelike.py     a recorded line said again in the synth's own voice: its tune, timing and words, none of its sound
+│   ├── dialogue.py      spoken lines laid over music and effects so every word is heard, and subtitles timed to them
 │   ├── audioreport.py   loudness (LUFS), true peak, balance per section, silences, loop clicks
 │   ├── songmap.py       an existing song's tempo, first downbeat, bar levels and sections, fitted to its drums
 │   ├── songjumps.py     where a song can be cut without it being heard, the best edits to a length, short trims
@@ -751,6 +752,24 @@ py/audioreport.py score.flac --sections intro=0:4,drop=20:30 --json
 
 It reports integrated loudness (BS.1770 with gating), true peak, clipping, DC offset and stereo width. It also gives each section's level and tonal balance (sub, low, mid, high, air), lists silences, and runs a click check across the loop point, with warnings for anything out of range. Use it when nobody can listen yet.
 
+### dialogue.py: spoken lines and subtitles
+```sh
+py/dialogue.py check lines.json --bed score.wav                    # which lines would be hard to hear as they are
+py/dialogue.py mix lines.json --bed score.wav --bed fx.wav --out mix.wav
+py/dialogue.py srt lines.json --out film.srt
+```
+
+For a film where people talk. `lines.json` lists each recording with when it starts and what is said:
+
+```json
+[{ "file": "voices/anna-1.wav", "at": 2.4, "text": "It was here a minute ago." },
+ { "file": "voices/ben-1.wav", "at": 5.1, "text": "Then look again.", "who": "Ben", "as": "radio" }]
+```
+
+- **`mix`** brings every line to one loudness, measured only where words are heard and only while someone speaks. It lifts the clear part of a dull recording, brings up words that trail off, and turns the beds down under each line and back up after it. `--under` sets how far below the voice they go (15.5 dB) and `--lufs` how loud the speech ends up (-16). `"as": "radio"` or `"speaker"` has a voice come over one, and `gain` and `pan` place it.
+- **`check`** measures the lines over the beds untouched. Both print how far each line stands above everything else, name the ones that are **hard to hear** and exit non-zero if there are any, for when nobody can listen yet.
+- **`srt`** times each subtitle to where the voice starts and stops in its recording, not to the file's length. It leaves it up long enough to read, breaks long ones where the sense allows, and names any that go by too fast. `"name"` puts the speaker's name first, for someone out of sight.
+
 ### Sound effects in the public domain
 Recordings beat the synth for anything that strikes something, such as a footstep, a landing or a blow. These packs are public domain (Creative Commons Zero), so they can go into a film or a published game with no credit owed. Each licence below was read from the pack's own page on 2026-10-03, or on 2026-11-04 for the firearm, medieval, cannon and RTS packs.
 
@@ -883,7 +902,7 @@ Each key is one character, and `.` is always transparent. Draw sprites by hand i
 `.github/workflows/ci.yml` runs on every push, on Ubuntu:
 
 1. Syntax checks, sprite checks, `movecheck` over every movement module, and a frame of each movement study.
-2. It renders a style, runs the audio report, and scores, builds and page-checks both examples.
+2. It renders a style, runs the audio report, mixes and subtitles two spoken lines, and scores, builds and page-checks both examples.
 3. It exports a video and scaffolds a fresh film.
 
 The previews it renders are uploaded as a build artifact.

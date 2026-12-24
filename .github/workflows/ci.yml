@@ -37,6 +37,19 @@ jobs:
         run: |
           python py/styles.py funk --bars 4 --melody auto --out /tmp/funk.wav --report
           python py/audioreport.py /tmp/funk.wav --bpm 120 --bars 4
+      - name: Dialogue tools
+        run: |
+          python - <<'PY'
+          import json, sys
+          sys.path.insert(0, 'py')
+          import dialogue, numpy as np, synth
+          for name, pitch in (('low', 110), ('high', 210)):
+              x = synth.voice([(0, pitch), (1, pitch * 0.9)], [[(0, 780), (1, 450)], [(0, 1200), (1, 800)]], 1.5)
+              dialogue.write(f'/tmp/{name}.wav', np.stack([x, x], 1) * 0.3)
+          json.dump([{'file': 'low.wav', 'at': 1, 'text': 'A low voice.'}, {'file': 'high.wav', 'at': 4, 'text': 'A high voice.', 'as': 'radio'}], open('/tmp/lines.json', 'w'))
+          PY
+          python py/dialogue.py mix /tmp/lines.json --bed /tmp/funk.wav --out /tmp/mix.wav
+          python py/dialogue.py srt /tmp/lines.json --out /tmp/film.srt
       - name: Examples render, score, build and pass the page check
         env:
           CHROME: /usr/bin/google-chrome

@@ -612,6 +612,8 @@ For three.js films with a rigged figure who runs, jumps, lands or waits. Poses b
 - **`under(f, at, yaw)`** is where to put the root, and **`apply(f, { k, only })`** lays the frame on the rig, or part of it over a pose already made: someone really waiting, under an arm that holds a phone.
 - Put the feet back on the film's own ground with `plant.js`, using the frame's `down`. Return the toes to rest by the same amount first, or they dip into the ground. Keep a hand that holds something at least 35 cm in front of its shoulder: a recorded landing swings it behind him, and the wrist flips.
 - Time a jump by the clip's own moments (down, off, highest, touching, deepest, up), so that the feet leave and land on the beat.
+- **`bound(jump, spots, o)`** repeats a recorded jump from place to place as one continuous movement, each landing sinking into the next takeoff. Give each spot its place, the way he faces and when he lands and leaves. Jumps played one at a time start and stop, which reads as jerky.
+- When a clip is laid along a path of the film's own, set the frame's `hip.x` and `hip.z` to 0 the whole time. Faded out, the clip's own travel throws him forward and back in a few frames.
 
 ### onbeat.js: recorded dances on the beat
 For a rigged three.js figure who dances to a song. A real dancer keeps their own count, so a recording laid over a song drifts off it within a bar. `py/onbeat.py` finds the moments the dancer's movement lands, and this plays the recording so that each one falls on a beat.

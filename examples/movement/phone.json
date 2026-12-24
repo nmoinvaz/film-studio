@@ -1,0 +1,21 @@
+{
+  "title": "Phone study: a tap and its screens",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 8,
+  "film": {
+    "global": "PhoneStudy",
+    "scripts": [
+      "../../js/charcoal.js",
+      "../../js/ink.js",
+      "../../js/hand2d.js",
+      "../../js/brush.js",
+      "../../js/phone.js",
+      "phone-study.js"
+    ]
+  },
+  "out": "dist/phone.html"
+}

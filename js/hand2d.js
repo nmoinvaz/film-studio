@@ -9,6 +9,7 @@
 //   const HN = Hand2D.create(env);
 //   const h = HN.pose('fist');                                   // or { fingers: [[mcp, pip, dip, spread] x4], thumb }
 //   HN.draw(layers, h, { wrist, angle, roll, left, skin, z, id });     // layers: { alb, dat, prims }
+//   HN.flat(g, h, { wrist: HN.wristFor(h, o, 'tip', point), ...o });   // on a plain canvas, its forefinger on a point
 //
 // roll turns the hand about its own length: 0 shows the back of the hand, PI/2 the thumb side, PI the palm.
 (function (root, factory) {
@@ -169,14 +170,77 @@
       }
       return J;
     }
-    // where a grip holds things, in the picture: between the thumb tip and the index finger for a pinch or a pencil,
-    // the handle's line through the curled fingers for a fist
-    function gripPoint(p, o, kind) {
-      const J = joints(p), s = o.scale || 1, my = o.left ? 1 : -1, a = o.angle, r = o.roll || 0;
+    // the hand's frame laid on the picture, and its directions turned the same way
+    function frame(o) {
+      const s = o.scale || 1, my = o.left ? 1 : -1, a = o.angle, r = o.roll || 0;
       const X = [Math.cos(a), Math.sin(a), 0], Y0 = [-Math.sin(a), Math.cos(a), 0], Z0 = [0, 0, 1];
       const Y = v3.add(v3.mul(Y0, Math.cos(r)), v3.mul(Z0, Math.sin(r))), Z = v3.cross(X, Y);
-      const P = q => { const w = v3.add(v3.add(v3.mul(X, q[0]), v3.mul(Y, q[1] * my)), v3.mul(Z, q[2])); return [o.wrist[0] + w[0] * s, o.wrist[1] + w[1] * s, w[2] * s]; };
+      const N = q => v3.add(v3.add(v3.mul(X, q[0]), v3.mul(Y, q[1] * my)), v3.mul(Z, q[2]));
+      return { s, N, P: q => { const w = N(q); return [o.wrist[0] + w[0] * s, o.wrist[1] + w[1] * s, w[2] * s]; } };
+    }
+
+    // The same hand drawn on a plain canvas, for a film that isn't lit and a close-up: one outline round the palm and the
+    // fingers that go with it, a shaded side, creases at the joints and nails. o adds line and shade, their colours.
+    function flat(g, p, o) {
+      const J = joints(p), { s, N, P } = frame(o), skin = hex(o.skin || '#d9a17c'), tint = k => css(skin.map((v, i) => v * lerp(1, [0.93, 0.8, 0.76][i], k)));
+      const line = o.line || css(skin.map((v, i) => v * [0.5, 0.36, 0.32][i])), shade = o.shade || tint(1), LIGHT = [-0.6, -0.8];
+      const palm = smoothClosed(hull2([[0, -2.6], [3.4, -3.3], [7.2, -3.4], [8.7, -2.2], [9.1, 0.5], [8.7, 2.9], [5.2, 3.4], [2.6, 3.7], [0, 2.6], [-1.6, 2.5], [-1.6, -2.5]].flatMap(([x, y]) => [P([x, y, 0.9]), P([x, y, -1.1])]).map(q => [q[0], q[1]])));
+      // a bone's outline, drawn in toward the light when k is under 1
+      const bone = (c, j, k = 1) => {
+        const r0 = c.r * [1, 0.92, 0.86][j] * s, r1 = c.r * [0.92, 0.86, 0.74][j] * s, m = [0, 1].map(i => LIGHT[i] * (1 - k) * r0), A = P(c.pts[j]), B = P(c.pts[j + 1]);
+        const n = Math.atan2(B[1] - A[1], B[0] - A[0]), l = Math.hypot(B[0] - A[0], B[1] - A[1]), d = Math.abs(r0 - r1) < l ? Math.acos((r0 - r1) / l) : Math.PI / 2, path = new env.Path2D();
+        path.arc(A[0] + m[0], A[1] + m[1], r0 * k, n + d, n - d); path.arc(B[0] + m[0], B[1] + m[1], r1 * k, n - d, n + d); path.closePath(); return path;
+      };
+      // a finger whose first bone runs on from the palm shares its outline; one folded away goes behind it, or before
+      const chains = [...J.fingers, J.thumb].map((c, i) => { const [a, b] = [P(c.pts[0]), P(c.pts[1])], rise = (b[2] - a[2]) / (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1); return { c, i, z: (a[2] + b[2]) / 2, rise }; }).sort((a, b) => a.z - b.z);
+      const behind = chains.filter(q => q.rise < -0.6), before = chains.filter(q => q.rise > 0.6), beside = chains.filter(q => Math.abs(q.rise) <= 0.6);
+      g.save(); g.lineJoin = g.lineCap = 'round';
+      const paint = (set, hand) => {
+        const bones = k => set.flatMap(({ c }) => [0, 1, 2].map(j => bone(c, j, k))), all = [...bones(1), ...(hand ? [palm] : [])];
+        g.strokeStyle = line; g.lineWidth = 0.26 * s; for (const b of all) g.stroke(b);
+        g.fillStyle = shade; for (const b of all) g.fill(b);
+        g.save();
+        if (hand) { g.save(); g.clip(palm); g.translate(LIGHT[0] * 0.5 * s, LIGHT[1] * 0.5 * s); g.fillStyle = tint(0); g.fill(palm); g.restore(); }
+        g.fillStyle = tint(0); for (const b of bones(0.8)) g.fill(b);
+        g.restore();
+        if (hand && N([0, 0, 1])[2] > 0.4) {
+          // the back of the hand: a knuckle over each folded finger, and the tendons running to them
+          g.strokeStyle = line;
+          for (const { i } of behind) if (i < 4) {
+            const [x, y] = FINGERS[i].base, at = (dx, dy) => P([x + dx, y + dy, 1]), a = at(-1.5, 0.75), b = at(-0.5, 0), c = at(-1.5, -0.75), t0 = at(-2.6, -0.12 * y), t1 = at(-5.2, -0.42 * y);
+            g.globalAlpha = 0.42; g.lineWidth = 0.13 * s; g.beginPath(); g.moveTo(a[0], a[1]); g.quadraticCurveTo(b[0], b[1], c[0], c[1]); g.stroke();
+            g.globalAlpha = 0.16; g.lineWidth = 0.16 * s; g.beginPath(); g.moveTo(t0[0], t0[1]); g.lineTo(t1[0], t1[1]); g.stroke();
+          }
+          g.globalAlpha = 1;
+        }
+        for (const { c } of set) {
+          const up = c.ups.map(N);
+          for (const j of [1, 2]) {
+            if (up[j][2] < 0.2) continue;
+            const A = P(c.pts[j]), B = P(c.pts[j + 1]), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, u = [(B[0] - A[0]) / l, (B[1] - A[1]) / l], r = c.r * 0.86 * s;
+            g.strokeStyle = line; g.globalAlpha = 0.45; g.lineWidth = 0.09 * s;
+            for (const [at, w, bow] of [[-0.2, 0.42, -0.1], [0.05, 0.55, 0], [0.3, 0.42, 0.1]]) { const m = [0, 1].map(i => A[i] + u[i] * at * r); g.beginPath(); g.moveTo(m[0] - u[1] * w * r, m[1] + u[0] * w * r); g.quadraticCurveTo(m[0] + u[0] * bow * r * 2, m[1] + u[1] * bow * r * 2, m[0] + u[1] * w * r, m[1] - u[0] * w * r); g.stroke(); }
+            g.globalAlpha = 1;
+          }
+          if (up[2][2] < 0.2) continue;
+          // the nail runs to the very end of the finger, its root rounded and its tip pale
+          const A = P(c.pts[2]), B = P(c.pts[3]), a = Math.atan2(B[1] - A[1], B[0] - A[0]), l = Math.hypot(B[0] - A[0], B[1] - A[1]), r = c.r * 0.74 * s, x1 = l + r * 0.72, x0 = x1 - 1.35 * s * Math.max(0.35, l / (2.15 * s)), w = r * 0.72;
+          const nail = new env.Path2D(); nail.moveTo(x0 + w * 0.5, -w * 0.86); nail.quadraticCurveTo(x1 - w * 0.4, -w * 1.02, x1 - w * 0.2, -w * 0.72); nail.quadraticCurveTo(x1 + w * 0.34, 0, x1 - w * 0.2, w * 0.72); nail.quadraticCurveTo(x1 - w * 0.4, w * 1.02, x0 + w * 0.5, w * 0.86); nail.bezierCurveTo(x0 - w * 0.22, w * 0.7, x0 - w * 0.22, -w * 0.7, x0 + w * 0.5, -w * 0.86); nail.closePath();
+          g.save(); g.translate(A[0], A[1]); g.rotate(a); g.fillStyle = css(skin.map((v, i) => lerp(v, [252, 218, 208][i], 0.6))); g.fill(nail);
+          g.save(); g.clip(nail); g.fillStyle = 'rgba(255,246,238,0.85)'; g.beginPath(); g.moveTo(x1 - w * 0.36, -w * 1.2); g.quadraticCurveTo(x1 + w * 0.02, 0, x1 - w * 0.36, w * 1.2); g.lineTo(x1 + w, w * 1.2); g.lineTo(x1 + w, -w * 1.2); g.fill(); g.restore();
+          g.strokeStyle = line; g.globalAlpha = 0.55; g.lineWidth = 0.1 * s; g.stroke(nail); g.restore();
+        }
+      };
+      paint(behind); paint(beside, true); for (const q of before) paint([q]);
+      g.restore();
+      return J;
+    }
+    // where a grip holds things, in the picture: between the thumb tip and the index finger for a pinch or a pencil,
+    // the handle's line through the curled fingers for a fist, the pad of the forefinger's end for a tip
+    function gripPoint(p, o, kind) {
+      const J = joints(p), { P } = frame(o);
       if (kind === 'fist' || kind === 'grip') return P([6.2, 0.4, -2.3]);
+      if (kind === 'tip') { const f = J.fingers[0]; return P(v3.sub(v3.add(v3.mul(f.pts[3], 0.85), v3.mul(f.pts[2], 0.15)), v3.mul(f.ups[2], f.r * 0.7))); }
       if (kind === 'pinch' || kind === 'pencil') { const t = J.thumb.pts[3], i = J.fingers[0].pts[3]; return P(v3.mul(v3.add(t, i), 0.5)); }
       return P([9.5, 0, -1.4]);
     }
@@ -199,7 +263,7 @@
       for (let i = 0; i < n; i++) { const m = mid(pts[i], pts[(i + 1) % n]); path.quadraticCurveTo(pts[i][0], pts[i][1], m[0], m[1]); }
       path.closePath(); return path;
     }
-    return { draw, gripPoint, wristFor, pose: name => POSES[name], mix, POSES };
+    return { draw, flat, gripPoint, wristFor, pose: name => POSES[name], mix, POSES };
   }
 
   return { create, POSES };

@@ -2,7 +2,7 @@
 // movecheck: runs every movement module's own check over its presets and fails when a figure misses its contacts.
 //
 //   node js/movecheck.js                 every module: walk, jump, stand, seat, handle, throw, gesture, pair, grasp, typing, turn, swing, onbeat,
-//                                        rain, umbrella
+//                                        rain, umbrella, phone
 //   node js/movecheck.js walk pair       just these
 //   node js/movecheck.js --table         every case's worst numbers, not only the failures
 //
@@ -36,9 +36,10 @@ const LIMIT = {
 // Typing's pop is the largest step of a wrist between frames, which a fast reach makes large. Onbeat's late is how far
 // a recorded dance's landing falls from the song's beat, and back how far it runs backwards, in milliseconds. Its reach
 // and leg are how far a made move asks a hand or a foot past the length of the limb, in arm lengths and hip heights.
-// Rain's measures are in px, an umbrella's in centimetres.
+// Rain's measures are in px, an umbrella's in centimetres. A phone's off is in points of its screen, about 60 to a
+// centimetre, and its early and brief in seconds.
 const LIMIT_IN = { swing: { pop: 0.5 }, onbeat: { late: 1, back: 0.01, reach: 0.05, leg: 0.03, order: 0 },
-  rain: { jump: 0.01, wet: 0.5, off: 0.5 }, umbrella: { stretch: 0.01, poke: 3, bare: 0 } };
+  rain: { jump: 0.01, wet: 0.5, off: 0.5 }, umbrella: { stretch: 0.01, poke: 3, bare: 0 }, phone: { off: 2, early: 0.02, under: 0.01, brief: 0 } };
 
 // ---------- the cases ----------
 // each module gives [name, fn] pairs; fn returns its check's numbers
@@ -279,6 +280,10 @@ const CASES = {
     // the canopy over a head from a hand held before the chest, behind it or right at it, bare being how far it falls short
     const over = (hand, lean = 0) => () => { const head = [4, -152], p = U.pose({ hand, ...U.over({ head, hand, lean }) }), c = p.cover; return { clear: U.clear(p, head), bare: Math.max(0, c.x0 - (head[0] - 14), head[0] + 14 - c.x1) }; };
     return [['open, shut and blown out', () => U.check()], ['a child\'s', () => Um.create({ length: 60, radius: 36, dome: 18, ribs: 6 }).check()], ['held before her', over([17, -106])], ['held behind', over([-12, -104])], ['into the wind', over([17, -106], -0.25)]];
+  },
+  phone() {
+    const P = J('phone').create(null, { dock: ['call'] }), run = o => () => P.check(o);
+    return [['every icon', run({ taps: P.icons.map((q, i) => ({ at: i, app: q.id })) })], ['a quick tap', run({ taps: [{ at: 2, app: 'music', reach: 0.2, hold: 0.05 }] })], ['a button', run({ taps: [{ at: 2, to: [104, 690] }] })], ['words that stay', run({ lines: [{ at: 1 }, { at: 3.5 }], end: 6 })]];
   },
 };
 

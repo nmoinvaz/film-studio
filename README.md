@@ -67,6 +67,7 @@ film-studio/
 │   ├── brush.js         one set of drawing calls over ink, charcoal and flat colour, for props worked out as points
 │   ├── rain.js          drawn films: rain that lands, keeps off covered ground, splashes, rings puddles, hangs or runs back
 │   ├── umbrella.js      drawn films: an umbrella in the round, going up, held over a head, from any side, blown inside out
+│   ├── phone.js         drawn films: a phone, its home, lock, chat and call screens, and a finger opening the app it taps
 │   ├── klimt.js         drawn films: gold leaf, spirals, patterned robes and flower meadows, in the manner of Klimt
 │   ├── gl.js            full-screen WebGL shaders inside a 2D-canvas film, for shoot.js films
 │   ├── title.js         a film's opening credit: the song's title and artist written on in thin type, the maker's credits
@@ -322,6 +323,7 @@ For films painted by `Paint.flat`. Figures stand in profile facing +x, in centim
 - **`Figure2D.create(env, textures)`** returns **`placed(layers, look, pose, o, at)`**, which draws a figure at `at` (`x`, `y`, `flip`, and `sx` to squeeze it across) and returns where its eye, mouth, head, hands and arms landed. A pose takes `hip`, `lean`, `neck`, `head`, `legs`, `arms` and `face` (blink, smile, wide, `tired` for reddening eyes, and more). `o.hair` picks a style, such as `'fringe'`, `'pony'` or `'long'`.
 - **`reach(point, at, angle, grip)`** puts a hand's grip on a point in the world, and **`settle(look, pose, at)`** turns every such hand back within 0.6 rad of its forearm, so no wrist folds like a hinge. Arms posed by `grasp.js` and `typing.js` carry their elbow and are left alone. **`wristBends(look, pose, at)`** gives each wrist's bend in degrees, for a film's `probe` to scan every frame for crooked hands.
 - **`Hand2D.create(env)`** returns **`draw(layers, pose, { wrist, angle, roll, left, skin, z, id })`**, the hand's named poses (`flat`, `rest`, `open`, `fist`, `grip`, `pinch`, `point`, `pencil`) and **`mix(a, b, u)`** to blend two.
+- **`flat(g, pose, { wrist, angle, roll, left, skin, scale })`** draws the same hand on a plain canvas with an outline, creases and nails, for a film that isn't lit and for close-ups. **`wristFor(pose, o, 'tip', point)`** finds the wrist that puts the fingertip on a point.
 
 ### people.js and body3d.js: the figures the movement modules pose
 The movement modules below give poses in these figures' terms, and these draw them in charcoal. Load `charcoal.js`, `people.js` and `body3d.js` in that order, before the modules. `examples/movement` shows every module drawn this way. A man who walks in, stops and waves is this much:
@@ -465,6 +467,7 @@ node js/pix.js sheet examples/movement/swing.json --times 100,200.75 --zoom 0.5 
 node js/pix.js sheet examples/movement/leap.json --times 100,200,400 --zoom 0.5 --out leap.png      # a leap's keys, its arc, a ledge climbed
 node js/pix.js sheet examples/movement/onbeat.json --times 1,3.1 --zoom 0.5 --out onbeat.png       # a recorded dance against three tempos
 node js/pix.js sheet examples/movement/rain.json --times 4,100,200 --zoom 0.5 --out rain.png       # an umbrella in the rain, going up, in three mediums
+node js/pix.js sheet examples/movement/phone.json --times 3,100,200 --zoom 0.5 --out phone.png     # a tap, its six moments, the screens
 ```
 
 ### openpose.js: figures as a pose guide for an AI model
@@ -546,7 +549,7 @@ For a still or a backdrop drawn in pencil from a model in the round, as the rose
 - **What makes it read as pencil:** let the ground give under half of the tone, or the strokes have nothing left to do and the sheet looks like a grainy photograph. Keep each pass's `twist` within about 40 degrees of the others, since strokes crossing square read as a wire mesh. Judge the marks from crops at full size, for a sheet seen small hides them.
 
 ### brush.js: one prop in any medium
-**`Brush.ink(ink, g)`**, **`Brush.charcoal(ch, g)`** and **`Brush.flat(g)`** give the same calls (`shape`, `line`, `lines` and `text`), so a prop worked out as points is drawn in the film's own medium and never as a flat layer over it. A `light` mark is bare paper in ink and rubbed out of charcoal. `rain.js` and `umbrella.js` draw through it, and a film with its own medium can hand them those four calls.
+**`Brush.ink(ink, g)`**, **`Brush.charcoal(ch, g)`** and **`Brush.flat(g)`** give the same calls (`shape`, `line`, `lines` and `text`), so a prop worked out as points is drawn in the film's own medium and never as a flat layer over it. A `light` mark is bare paper in ink and rubbed out of charcoal. `rain.js`, `umbrella.js` and `phone.js` draw through it, and a film with its own medium can hand them those four calls.
 
 ### rain.js and umbrella.js: weather that knows what it lands on
 ```js
@@ -559,6 +562,19 @@ Umbrella.draw(brush, held, { colors: ['#c43e3c'] }); Rain.draw(brush, wet);
 - **`Rain.clock([[t, speed], ...])`** slows it, hangs it in the air as beads or runs it backward.
 - **The umbrella** is built in the round, in centimetres. Its ribs keep their length as it goes up and it snaps tight. `elev` sees it from above or below, `tilt` leans it and `blown` turns it inside out. `over` tilts it to cover a head from the hand that holds it.
 - `examples/movement/rain.json` shows both in three mediums.
+
+### phone.js: phones, screens and taps
+```js
+const P = Phone.create(env, { apps: ['chat', 'maps', 'music', 'camera'] }), tap = P.tap({ at: S.at(12), app: 'music' });
+const s = tap(t), at = Phone.place({ at: [960, 540], h: 900, turn: 0.2 });
+P.draw(Brush.flat(g), at, P.open(P.home(s), s, playerScreen));
+P.hand(Hand2D.create(env), g, at, s, { sleeve: '#2b3550' });
+```
+- **`tap({ at, app })`** is the whole press from one time: the icon lights, the finger comes down on it at `at`, the icon gives, the app grows out of it, and the hand leaves so the screen can be read.
+- **Screens:** `home`, `lock` with messages dropping in, `chat` with typing dots, and `call`. Each is a list of plain shapes, so ink and charcoal draw it as their own, and `paint` puts one on a texture for a 3D phone. `Phone.GLYPHS` has sixteen plain app pictures.
+- **`place`** turns, tips and rolls the phone, and `point([x, y], lift)` finds any spot of its glass in the picture.
+- **`check`** says how far each finger lands from its icon, whether it touches early, and which words show for under two seconds.
+- `examples/movement/phone.json` shows a tap up close and every screen.
 
 ### klimt.js: gold leaf and ornament
 For films and games in the manner of Gustav Klimt's golden pictures, as the Gold Gondola film is (`~/Source/pixel-films/klimt-garden`). Flat shapes edged in fine ink sit on gold leaf, and what is cloth, ground or sky is ornament.

@@ -10,6 +10,7 @@
 //   shoot <film.json> crops --at 45.5b:0.5:0.4:600,46b:0.3:0.6:400 [--cols 2] [--out crops.png]
 //   shoot <film.json> check [--from 0] [--to <loop>] [--fps 30] [--size 480x270]
 //   shoot <film.json> pops [--from 0] [--to <loop>] [--fps 24] [--size 480x270]
+//   shoot <film.json> moves [--from 0] [--to <loop>] [--fps 30] [--flex 32] [--back 42] [--aside 20] [--jolt 3]
 //
 // Any time can be given in bars of the song with a b on the end (--times 45.5b,46b, --from 37b), from the song map
 // among the film's texts (a JSON text with an offset and a bar length or bpm). Sheets and crops label each frame with
@@ -24,7 +25,12 @@
 // that jumps or a thing that flies through the lens. A film that returns cuts and hits beside its draw, in seconds (as
 // Anime.reel gives them), has its cuts left out and its planned hits marked.
 //
-// sheet, crops, check and pops take --jobs 3 to share the frames out between that many Chrome sessions at once.
+// moves reads the film's probe(t) for every frame and draws nothing. It lists each wrist bent too far and each place
+// where the figure's speed jumps from one frame to the next. probe returns shot, any value that changes at each cut;
+// wrists, { l, r } with flex and aside in degrees as Reach.bent gives them; and at, { hips, head, ... } as [x, y, z] in
+// meters. Any of them can be left out, and other names than l and r do.
+//
+// sheet, crops, check, pops and moves take --jobs 3 to share the frames out between that many Chrome sessions at once.
 //
 // Every command takes --size 960x540 to render smaller, and --define KEY=value,KEY2=value to set self.KEY in the
 // page before the film loads, so one render can try a variant without editing the film. A value can hold commas. probe writes the film's
@@ -374,6 +380,32 @@ async function check(o) {
   throw new Error(`${bad.length} of ${n} frames threw`);
 }
 
+// moves: wrists bent past what a wrist does, and jumps in the figure's speed, from the film's own probe(t)
+async function moves(o) {
+  const fps = Number(o.fps || 30), most = { flex: Number(o.flex || 32), back: Number(o.back || 42), aside: Number(o.aside || 20) }, jolt = Number(o.jolt || 3), P = [];
+  const { map, n } = await every(o, fps, 600, () => {}, async (F, ts) => { P.push(...await F.page.evaluate(ts => window.probe(ts), ts)); return `${P.length} read`; });
+  P.sort((a, b) => a.t - b.t);
+  const runs = [], add = (what, t, shot, size, note) => {
+    const last = runs.findLast(r => r.what === what);
+    if (!last || last.shot !== shot || t - last.b > 4.5 / fps) runs.push({ what, shot, a: t, b: t, n: 1, size, note });
+    else { last.b = t; last.n++; if (size > last.size) Object.assign(last, { size, note }); }
+  };
+  for (const p of P) for (const side in p.wrists || {}) {
+    const { flex = 0, aside = 0 } = p.wrists[side], over = Math.max(flex / most.flex, -flex / most.back, Math.abs(aside) / most.aside);
+    if (over > 1) add(`wrist ${side}`, p.t, p.shot, over, `flex ${Math.round(flex)}, aside ${Math.round(aside)} degrees`);
+  }
+  for (let i = 1; i < P.length - 1; i++) {
+    const [a, p, b] = [P[i - 1], P[i], P[i + 1]]; if (a.shot !== b.shot || !p.at) continue;
+    for (const k of ['hips', 'head']) {
+      if (!a.at?.[k] || !p.at[k] || !b.at?.[k]) continue;
+      const by = Math.hypot(...[0, 1, 2].map(j => (b.at[k][j] - 2 * p.at[k][j] + a.at[k][j]) * fps)); if (by > jolt) add(`${k} jolt`, p.t, p.shot, by, `${by.toFixed(1)} m/s in one frame`);
+    }
+  }
+  if (!P.some(p => p.wrists || p.at)) throw new Error('the film\'s probe(t) returns neither wrists nor at');
+  for (const r of runs.sort((a, b) => a.a - b.a)) console.log(`${stamp(r.a, map)}${r.b > r.a ? ` to ${r.b.toFixed(2)}s` : ''}: ${r.what}, ${r.n} frame${r.n > 1 ? 's' : ''}, worst ${r.note}`);
+  console.log(`${n} frames read, ${runs.length} place${runs.length === 1 ? '' : 's'} to look at`);
+}
+
 async function still(o) {
   const F = await open(o._[0], defines(o));
   const file = o.out || path.join(F.base, 'still.png');
@@ -566,5 +598,5 @@ const o = args(process.argv.slice(2));
 SIZE = o.size ? String(o.size).split('x').map(Number) : null;
 const cmd = o._.splice(1, 1)[0];
 if (!process.env.CHROME && ['sheet', 'still', 'crops', 'check'].includes(cmd)) browserPath = headlessShell() || browserPath;
-({ sheet, still, crops, check, pops, video, probe: probeCmd }[cmd] || (() => { console.error('usage: shoot.js film.json sheet|still|crops|check|pops|video|probe ...'); process.exit(2); }))(o)
+({ sheet, still, crops, check, pops, moves, video, probe: probeCmd }[cmd] || (() => { console.error('usage: shoot.js film.json sheet|still|crops|check|pops|moves|video|probe ...'); process.exit(2); }))(o)
   .then(() => process.exit(0), e => { console.error(e); process.exit(1); });

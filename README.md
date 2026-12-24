@@ -70,7 +70,7 @@ film-studio/
 │   │                    craft, textile, screens, digital, scans, mineral, anime
 │   ├── pix.js           CLI: new, dev, sheet, frames, video, cues, check, svg, audition
 │   ├── movecheck.js     CLI: runs every movement module's own checks and fails on a missed contact
-│   └── shoot.js         three.js films in headless Chrome: sheet, still, crops, check, pops, video, probe
+│   └── shoot.js         three.js films in headless Chrome: sheet, still, crops, check, pops, moves, video, probe
 ├── py/
 │   ├── synth.py         seamless-loop music: instruments, buses, effects, mastering, encoding, report
 │   ├── styles.py        chord symbols and progressions, generated melodies, seven genre starting points
@@ -616,6 +616,7 @@ For three.js films with a rigged figure who runs, jumps, lands or waits. Poses b
 - Time a jump by the clip's own moments (down, off, highest, touching, deepest, up), so that the feet leave and land on the beat.
 - **`bound(jump, spots, o)`** repeats a recorded jump from place to place as one continuous movement, each landing sinking into the next takeoff. Give each spot its place, the way he faces and when he lands and leaves. Jumps played one at a time start and stop, which reads as jerky.
 - When a clip is laid along a path of the film's own, set the frame's `hip.x` and `hip.z` to 0 the whole time. Faded out, the clip's own travel throws him forward and back in a few frames.
+- **`shoot.js film.json moves`** lists every wrist bent too far and every sudden change of speed in the film.
 
 ### onbeat.js: recorded dances on the beat
 For a rigged three.js figure who dances to a song. A real dancer keeps their own count, so a recording laid over a song drifts off it within a bar. `py/onbeat.py` finds the moments the dancer's movement lands, and this plays the recording so that each one falls on a beat.
@@ -918,7 +919,7 @@ Each key is one character, and `.` is always transparent. Draw sprites by hand i
 | `pix video film.json --scale 4 --loops 2` | An MP4 at whole-pixel scale with the soundtrack, through ffmpeg |
 | `player/build.py film.json` | The player page; `--artifact` for a Claude artifact |
 | `pix check page.html --phone` | A pass/fail report, desktop screenshots, and phone shots with `--phone` |
-| `js/shoot.js film.json video --fps 60` | The same for three.js and WebGL films, which `pix` can't draw, rendered in 30 s chunks two at a time: also `sheet`, `still`, `crops` (one region of each frame at full size), `check` (every frame drawn small, listing any that throw), `pops` (every frame that jumps beside its neighbours, away from the cuts) and `probe`. `crops --at 45.5b:0.5:0.4:600` gives each time a region of its own, and `--jobs 3` shares a sheet, crops, a check or a scan between that many Chromes. Sheets and crops label each frame, unless given `--label off`. Sheets, stills, crops and checks use the lighter `chrome-headless-shell` when puppeteer has one installed, and `CHROME` set to a browser's path uses that for everything. Times can be in bars, as `45.5b`. `--reuse film-v3.mp4 --only 147b-151b` renders only the chunks that touch the changed times and copies the rest from the earlier render |
+| `js/shoot.js film.json video --fps 60` | The same for three.js and WebGL films, which `pix` can't draw, rendered in 30 s chunks two at a time: also `sheet`, `still`, `crops` (one region of each frame at full size), `check` (every frame drawn small, listing any that throw), `pops` (every frame that jumps beside its neighbours, away from the cuts), `moves` (wrists bent too far and sudden changes of a figure's speed, read from the film's `probe(t)`) and `probe`. `crops --at 45.5b:0.5:0.4:600` gives each time a region of its own, and `--jobs 3` shares a sheet, crops, a check or a scan between that many Chromes. Sheets and crops label each frame, unless given `--label off`. Sheets, stills, crops and checks use the lighter `chrome-headless-shell` when puppeteer has one installed, and `CHROME` set to a browser's path uses that for everything. Times can be in bars, as `45.5b`. `--reuse film-v3.mp4 --only 147b-151b` renders only the chunks that touch the changed times and copies the rest from the earlier render |
 | `py/filmcheck.py film.json film-v1.mp4` | A pass/fail report on a finished video: missing frames, sound against the song in ms, and any black, still or silent stretches. `--hits 16,48` says how far from those bars the picture changes |
 | `py/framediff.py before.png after.png --cells 4x4` | Which frames of two sheets differ, by how many pixels and how much |
 

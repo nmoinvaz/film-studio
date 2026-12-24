@@ -374,7 +374,13 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - Look for pops before the full render with `node js/shoot.js film/film.json pops --jobs 3`. It lists every frame that
   differs from the last by more than twice its neighbors' usual change. Return `cuts` and `hits` from the film
   (`Anime.reel` gives them), or every cut is listed too. Such a scan found a bubble flying through the lens that no
-  contact sheet had shown. Look at the frame either side of each one it lists.
+  contact sheet had shown. Look at the frame either side of each one it lists. Scan a film of held drawings at its own
+  drawing rate, such as `--fps 13`, or every new drawing is listed.
+- Dance a rigged figure from a recording with `js/onbeat.js`, never from blended poses, and run its `check` on every
+  passage first. In the Control film a check found wrists jumping 50 cm in one step whenever a dancer turned round, which
+  half-beat contact sheets had not shown.
+- Call `updateMatrixWorld` on the camera before turning a point on the screen into a place in the scene. An arm aimed with
+  the last frame's camera missed its mark, and by a different amount in each chunk of a render.
 - Add `--jobs 3` to `sheet`, `crops`, `check` and `pops`, but not while a render is running.
 - Keep film grain off, because it doubles the bitrate.
 - `--define KEY=value` sets `self.KEY` in the page, so one render can try a variant without editing the film. A

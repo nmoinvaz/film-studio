@@ -855,7 +855,7 @@ uv run --with librosa --with soundfile py/mouth.py edit/stems/vocals.wav mouth.j
 uv run --with sentence-transformers py/lyricmatch.py lyrics.json --songmap songmap.json --bars 17 --idea "waiting=I have waited a long time for you"
 ```
 
-`songmap.py --fit` lays the beat grid through the drum stem, good to a few milliseconds, and says how far the beats miss it. Without it the first downbeat can come out a beat late. `--levels` prints each bar's lows, mids and highs, and the lows and highs by sixteenth, for seeing where a kick drops out or a fill starts.
+`songmap.py --fit` lays the beat grid through the drum stem, good to a few milliseconds, and says how far the beats miss it. Without it the first downbeat can come out a beat late. `--levels` prints each bar's lows, mids and highs, and the lows and highs by sixteenth, for seeing where a kick drops out or a fill starts. `--builds stems/htdemucs_6s/song` lists where the song tightens and lets go: the bass leaving and coming back, the drums hitting twice as often, a hush, and the drop after it, each with its time.
 
 `js/song.js` reads `songmap.json` and `band.json` in the film.
 

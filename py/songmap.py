@@ -8,6 +8,7 @@ intro, build, drop, break or outro. Writes JSON a film can read as a text global
 
     py/songmap.py song.wav --bpm 130 --fit stems/htdemucs_6s/song/drums.wav --out songmap.json --report
     py/songmap.py song.wav --bpm 130 --levels
+    py/songmap.py song.wav --bpm 130 --builds stems/htdemucs/song
 
 --fit lays a line through the attack of every beat in a drum stem, for a tempo and first downbeat good to a few
 milliseconds, and says how far the beats miss it. Misses of a few milliseconds mean the song is on a steady grid from
@@ -15,6 +16,9 @@ start to end. More, or a grid that bends, its middle early or late beside its en
 
 --levels prints each bar's low, mid and high level in dB, then the lows and the highs in each sixteenth of it as digits
 from 0 to 9, for seeing where a kick drops out, a fill starts or the hats come in.
+
+--builds lists where the song tightens and lets go, from a folder with its drums and bass stems: the bass leaving and
+coming back, the drums hitting twice as often, a hush, and the drop after it, each with its time, bar and beat.
 
 Non-WAV files are converted with afconvert (macOS) or ffmpeg first.
 
@@ -113,6 +117,58 @@ def print_levels(x, sr, offset, bar, nbars):
         print(f'{b:4d} {offset + b * bar:7.2f} {db(low, b):5.0f} {db(mid, b):5.0f} {db(high, b):5.0f}  {digits(low, b, -40, 4)}  {digits(high, b, -60, 4)}')
 
 
+def print_builds(folder, x, sr, offset, beat):
+    stem = {}
+    for name in ('drums', 'bass'):
+        rate, v = load(os.path.join(folder, name + '.wav'))
+        stem[name] = v if rate == sr else signal.resample_poly(v, sr, rate)
+    n = int((min(len(x), *(len(v) for v in stem.values())) / sr - offset) / beat)
+
+    def db(v):
+        at = [v[int((offset + b * beat) * sr):int((offset + (b + 1) * beat) * sr)] for b in range(n)]
+        return np.array([20 * np.log10(np.sqrt(np.mean(s ** 2)) + 1e-5) for s in at])
+    mix, bass = db(x), db(stem['bass'])
+    hop = 256
+    frames = stem['drums'][:len(stem['drums']) // hop * hop].reshape(-1, hop)
+    env = np.sqrt((frames ** 2).mean(1))
+    rise = np.maximum(0, np.diff(np.log(env + 0.02 * env.max())))
+    hits, last = np.zeros(n), -1.0
+    for i in range(1, len(rise) - 1):
+        t = (i + 1) * hop / sr
+        if rise[i] > 0.35 and rise[i] >= rise[i - 1] and rise[i] >= rise[i + 1] and t - last > beat * 0.11:
+            last, b = t, int((t + 0.02 - offset) / beat)
+            if 0 <= b < n:
+                hits[b] += 1
+    found = []
+    # the bass is out when it is far under its usual level for a bar or more
+    there = bass > np.percentile(bass, 80) - 18
+    start = 0
+    for b in range(1, n + 1):
+        if b == n or there[b] != there[start]:
+            if not there[start] and b - start >= 4 and start:
+                found.append((start, 'bass out'))
+                if b < n:
+                    found.append((b, f'bass back after {b - start} beats'))
+            start = b
+    # the drums' usual hits to a beat over a bar, against the bar before
+    for b in range(4, n - 3):
+        was, now = np.median(hits[b - 4:b]), np.median(hits[b:b + 4])
+        if was and now >= 2 * was and hits[b] >= 2 * was and not (found and any(e == b - 1 and 'drums' in w for e, w in found)):
+            found.append((b, f'drums {was:g} to {now:g} hits a beat'))
+    quiet = np.array([b >= 4 and mix[b] < np.median(mix[b - 4:b]) - 8 for b in range(n)])
+    for b in range(4, n - 4):
+        if quiet[b] and not quiet[b - 1]:
+            found.append((b, f'hush, {mix[b] - np.median(mix[b - 4:b]):.0f} dB'))
+    jump = np.array([mix[b:b + 4].mean() - mix[b - 4:b].mean() if 4 <= b <= n - 4 else 0 for b in range(n)])
+    for b in range(4, n - 4):
+        if jump[b] >= 4 and jump[b] == jump[max(0, b - 4):b + 5].max() and mix[b] - mix[b - 1] > 2:
+            found.append((b, f'drop, +{jump[b]:.0f} dB'))
+    print('  time    bar  beat')
+    for b, what in sorted(found):
+        t = offset + b * beat
+        print(f'{int(t // 60)}:{t % 60:05.2f} {b // 4:5d} {b % 4 + 1:3d}   {what}')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('audio')
@@ -123,6 +179,7 @@ def main():
     ap.add_argument('--report', action='store_true')
     ap.add_argument('--fit', metavar='DRUMS', help='a drum stem to fit the beat grid to, to a few milliseconds')
     ap.add_argument('--levels', action='store_true', help="print each bar's levels, and its lows and highs by sixteenth")
+    ap.add_argument('--builds', metavar='STEMS', help='list the builds, hushes and drops, from a folder with drums.wav and bass.wav')
     a = ap.parse_args()
 
     sr, x = load(a.audio)
@@ -172,7 +229,9 @@ def main():
             json.dump(out, f, indent=1)
     if a.levels:
         print_levels(x, sr, offset, bar, nbars)
-    if a.report or not (a.out or a.levels):
+    if a.builds:
+        print_builds(a.builds, x, sr, offset, beat)
+    if a.report or not (a.out or a.levels or a.builds):
         print(f"{os.path.basename(a.audio)}: {dur:.2f} s, {bpm:.2f} BPM, first downbeat at {offset:.3f} s, {nbars} bars")
         for s in sections:
             print(f"  {s['name']:6s} bars {s['bars'][0]:3d}-{s['bars'][1]:3d}  {s['from']:7.2f}-{s['to']:7.2f} s  {s['level']:6.1f} dB")

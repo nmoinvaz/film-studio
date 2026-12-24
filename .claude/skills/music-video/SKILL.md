@@ -25,6 +25,12 @@ uv run --with scipy --with numpy py/songmap.py film/song/song.wav --bpm <that te
   with `offset + k * bar`. Within 20 ms everywhere means the song is on a steady grid and can be cut by bars.
 - Keep Demucs on the pinned torch above. The ACE-Step project's torch can't run it on the GPU, and the CPU was only half
   done after 13 minutes.
+- Before planning a scene, list the song's builds and drops with `songmap.py ... --builds film/song/stems/htdemucs/song`,
+  and write each one's time beside the scene that covers it. Give every build one picture that tightens as the hits come
+  faster (a coaster on its chain, a panel cracking once for each snare), hold still in the hush, and let the biggest
+  change of the scene land on the drop. A gag placed there by bar count, however absurd, was "boring" to the user, who
+  heard the song "speeding up and about to drop" over a picture that ignored it.
+- When the bass drops out, take something away from the picture too, such as its colour, and give it back with the bass.
 - `songmap.py --fit` fits the grid to the drum stem's attacks and prints the median miss. A few milliseconds means the
   bar grid can be trusted from start to end. Always use it: without the fit, "Mine Tonight" got its first downbeat a
   whole beat late. `--levels` shows where a kick drops out or a fill starts, bar by bar.

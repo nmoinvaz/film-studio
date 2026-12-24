@@ -31,7 +31,8 @@
 // wrists, { l, r } with flex and aside in degrees as Reach.bent gives them; and at, { hips, head, ... } as [x, y, z] in
 // meters. Any of them can be left out, and other names than l and r do.
 //
-// sheet, crops, check, pops and moves take --jobs 3 to share the frames out between that many Chrome sessions at once.
+// sheet, crops, check, pops and moves take --jobs 3 to share the frames out between that many Chrome sessions at once,
+// and --hosts as video does, to share them with other Macs too.
 //
 // Every command takes --size 960x540 to render smaller, and --define KEY=value,KEY2=value to set self.KEY in the
 // page before the film loads, so one render can try a variant without editing the film. A value can hold commas.
@@ -266,6 +267,7 @@ ${FW === W && FH === H ? '' : `  // a film of a fixed size draws on a canvas of 
 
 async function sheet(o) {
   const C = config(o), ts = String(o.times || '1').split(',').map(C.time), zoom = Number(o.zoom || 0.5);
+  if (o.cells) return cellColumn(o, C);
   await tile(o, C, ts.map(t => ({ t, from: [0, 0, C.W, C.H] })), Math.round(C.W * zoom), Math.round(C.H * zoom), Number(o.cols || Math.min(3, ts.length)), 'sheet.png');
 }
 
@@ -274,15 +276,43 @@ async function tile(o, C, cells, w, h, cols, name) {
   const rows = Math.ceil(cells.length / cols), pad = 6, out = createCanvas(cols * (w + pad) - pad, rows * (h + pad) - pad), g = out.getContext('2d');
   g.fillStyle = '#000';
   g.fillRect(0, 0, out.width, out.height);
-  await share(o, cells, async (F, { t, from }, i) => {
-    const a = Date.now(), img = await loadImage(await F.shoot(t)), x = (i % cols) * (w + pad), y = Math.floor(i / cols) * (h + pad);
+  const place = (img, i, from) => {
+    const x = (i % cols) * (w + pad), y = Math.floor(i / cols) * (h + pad);
     g.drawImage(img, ...from, x, y, w, h);
-    if (o.label !== 'off') label(g, stamp(t, C.map), x, y);
+    if (o.label !== 'off') label(g, stamp(cells[i].t, C.map), x, y);
+  };
+  if (o.hosts) await tileOnHosts(o, C, cells, w, h, place);
+  else await share(o, cells, async (F, { t, from }, i) => {
+    const a = Date.now();
+    place(await loadImage(await F.shoot(t)), i, from);
     if (o.verbose) console.error(`${t}: ${Date.now() - a} ms`);
   });
   const file = o.out || path.join(C.base, name);
   fs.writeFileSync(file, out.toBuffer('image/png'));
   console.log(file);
+}
+
+// Shares a tile's cells out between the hosts and here, by how many jobs each runs, and places what each sends back.
+async function tileOnHosts(o, C, cells, w, h, place) {
+  const shares = crew(o).map(m => ({ ...m, mine: [] })), slots = shares.flatMap(s => Array(s.jobs).fill(s));
+  cells.forEach((c, i) => slots[i % slots.length].mine.push(i));
+  const used = shares.filter(s => s.mine.length), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shoot-tile-'));
+  await Promise.all(used.filter(s => s.host).map(s => readyHost(s.host, C.cfg, C.base)));
+  await Promise.all(used.map(async ({ host, jobs, mine }, k) => {
+    const out = path.join(dir, `${k}.png`), there = host && `/tmp/shoot-parts/${path.basename(dir)}-${k}.png`;
+    await shootOn(host, o._[0], ['sheet', '--cells', JSON.stringify({ w, h, list: mine.map(i => cells[i]) }), '--jobs', String(jobs), '--out', there || out, ...others(o, ['times', 'at', 'crop', 'cols', 'zoom', 'label'])]);
+    if (host) await fetchFrom(host, there, out);
+    const img = await loadImage(out);
+    mine.forEach((i, j) => place(img, i, [0, j * h, w, h]));
+  }));
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// A host's share of a tile: its cells one under another, without labels or gaps.
+async function cellColumn(o, C) {
+  const { w, h, list } = JSON.parse(o.cells), out = createCanvas(w, h * list.length), g = out.getContext('2d');
+  await share(o, list, async (F, { t, from }, i) => g.drawImage(await loadImage(await F.shoot(t)), ...from, 0, i * h, w, h));
+  fs.writeFileSync(o.out, out.toBuffer('image/png'));
 }
 
 function label(g, text, x, y) {
@@ -308,6 +338,21 @@ async function crops(o) {
   const ts = String(o.times || '1').split(',').map(C.time);
   const [cw, ch, cx, cy] = String(o.crop || `${C.W}:${C.H}:0:0`).split(':').map(Number), zoom = Number(o.zoom || 1);
   return tile(o, C, ts.map(t => ({ t, from: [cx, cy, cw, ch] })), Math.round(cw * zoom), Math.round(ch * zoom), Number(o.cols || Math.min(2, ts.length)), 'crops.png');
+}
+
+// check, pops or moves over the hosts and here: each takes a run of the frames for every job it has, and what they
+// print comes out in the film's order.
+async function onHosts(o, name, fps) {
+  const C = config(o), from = C.time(o.from || 0), to = C.time(o.to || C.cfg.loop), n = Math.round((to - from) * fps), team = crew(o), all = team.reduce((s, m) => s + m.jobs, 0);
+  await Promise.all(team.filter(m => m.host).map(m => readyHost(m.host, C.cfg, C.base)));
+  let a = 0, i = 0;
+  const parts = team.map(m => { i += m.jobs; const b = Math.round(n * i / all), part = { ...m, a, b }; a = b; return part; });
+  const said = await Promise.all(parts.map(({ host, jobs, a: s, b: e }) => shootOn(host, o._[0], [name, '--from', String(from + s / fps), '--to', String(from + e / fps), '--jobs', String(jobs), ...others(o)])
+    .then(text => ({ text }), err => ({ text: err.out || '', err }))));
+  for (const { text } of said) for (const line of text.split('\n')) if (line && !/^all \d+ frames drew$/.test(line)) console.log(line);
+  const failed = said.filter(s => s.err);
+  if (failed.length) throw new Error(failed.map(s => s.err.message).join('\n'));
+  if (name === 'check') console.log(`all ${n} frames drew`);
 }
 
 // Every frame from --from to --to, small unless --size says, in runs of at most per frames: work(F, times, first) takes
@@ -337,6 +382,7 @@ async function every(o, fps, per, prepare, work, lead = 0) {
 // pops: every frame that changes more than twice as much as the three either side of it, away from the cuts
 async function pops(o) {
   const fps = Number(o.fps || 24), change = [];
+  if (o.hosts) return onHosts(o, 'pops', fps);
   let marks = null;
   const { map, from, n } = await every(o, fps, 1200, () => {
     const small = document.createElement('canvas'), g = small.getContext('2d', { willReadFrequently: true });
@@ -376,6 +422,7 @@ async function pops(o) {
 // thousand frames, and lists every frame that throws. Exits non-zero if any did.
 async function check(o) {
   const fps = Number(o.fps || 30), bad = [];
+  if (o.hosts) return onHosts(o, 'check', fps);
   const { map, n } = await every(o, fps, 2400, () => {
     window.tryDraw = ts => ts.map(t => { try { film.draw(ctx, t); return null; } catch (e) { return String((e && e.stack) || e).split('\n').filter(l => !l.includes('pptr:')).slice(0, 2).join(' | '); } });
   }, async (F, ts) => {
@@ -396,6 +443,7 @@ async function check(o) {
 
 // moves: wrists bent past what a wrist does, and jumps in the figure's speed, from the film's own probe(t)
 async function moves(o) {
+  if (o.hosts) return onHosts(o, 'moves', Number(o.fps || 30));
   const fps = Number(o.fps || 30), most = { flex: Number(o.flex || 32), back: Number(o.back || 42), aside: Number(o.aside || 20) }, jolt = Number(o.jolt || 3), P = [];
   const { map, n } = await every(o, fps, 600, () => {}, async (F, ts) => { P.push(...await F.page.evaluate(ts => window.probe(ts), ts)); return `${P.length} read`; });
   P.sort((a, b) => a.t - b.t);
@@ -512,6 +560,36 @@ function run(cmd, argv) {
 function hostList(spec) {
   return String(spec || '').split(',').filter(Boolean).map(h => { const [host, n] = h.split(':'); return { host, jobs: Math.max(1, Number(n) || 1) }; });
 }
+// Everyone who draws: this machine with its --jobs, unless that is 0, and the hosts.
+function crew(o) {
+  const here = o.jobs === undefined ? 2 : Number(o.jobs);
+  return [...(here > 0 ? [{ host: null, jobs: here }] : []), ...hostList(o.hosts)];
+}
+// The options a command was given, less those its shares are given their own of.
+function others(o, but = []) {
+  const skip = ['_', 'from', 'to', 'out', 'chunk', 'jobs', 'hosts', 'single', 'silent', 'reuse', 'only', ...but];
+  return Object.entries(o).filter(([k]) => !skip.includes(k)).flatMap(([k, v]) => (v === true ? [`--${k}`] : [`--${k}`, String(v)]));
+}
+// Starts shoot on a host, or here without one.
+function launch(host, configPath, argv) {
+  const stdio = { stdio: ['ignore', 'pipe', 'pipe'] };
+  if (!host) return spawn(process.execPath, [__filename, configPath, ...argv], stdio);
+  return spawn('ssh', onHost(host, `cd && node ${[mirror(__filename), mirror(configPath), ...argv].map(quote).join(' ')}`), stdio);
+}
+// Runs shoot on a host or here to its end, for what it prints.
+function shootOn(host, configPath, argv) {
+  return new Promise((resolve, reject) => {
+    const p = launch(host, configPath, argv);
+    let out = '', err = '';
+    p.stdout.on('data', d => { out += d; });
+    p.stderr.on('data', d => { err += d; });
+    p.on('close', code => (code === 0 ? resolve(out) : reject(Object.assign(new Error(`${argv[0]}${host ? ` on ${host}` : ''} exited with ${code}\n${err.slice(-2000)}`), { out }))));
+  });
+}
+async function fetchFrom(host, there, here) {
+  await run('scp', ['-q', '-o', 'BatchMode=yes', `${host}:${there}`, here]);
+  await run('ssh', ['-o', 'BatchMode=yes', host, `rm -f ${quote(there)}`]);
+}
 // Where a folder of this machine sits on a host, so the film finds the toolkit beside it as it does here.
 const mirror = p => path.posix.join('.cache/shoot-hosts', path.resolve(p));
 const quote = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -580,8 +658,7 @@ async function video(o) {
     }
   }
   // each chunk gets every option this render was given, except its range, output and the chunking itself
-  const passOn = Object.entries(o).filter(([k]) => !['_', 'from', 'to', 'out', 'chunk', 'jobs', 'hosts', 'single', 'silent', 'reuse', 'only'].includes(k))
-    .flatMap(([k, v]) => (v === true ? [`--${k}`] : [`--${k}`, String(v)]));
+  const passOn = others(o);
   const done = parts.map(([a, b], i) => (copied[i] ? b - a : 0)), start = Date.now();
   const report = () => {
     const f = done.reduce((s, v) => s + v, 0), el = (Date.now() - start) / 1000;
@@ -593,10 +670,7 @@ async function video(o) {
     // a host writes its chunk to its own /tmp, and it is copied here once it's done
     const there = host && `/tmp/shoot-parts/${path.basename(dir)}-${path.basename(out)}`;
     return new Promise((resolve, reject) => {
-      const p = host
-        ? spawn('ssh', onHost(host, `cd && node ${[mirror(__filename), mirror(configPath), ...range, '--out', there, ...passOn].map(quote).join(' ')}`),
-          { stdio: ['ignore', 'pipe', 'pipe'] })
-        : spawn(process.execPath, [__filename, configPath, ...range, '--out', out, ...passOn], { stdio: ['ignore', 'pipe', 'pipe'] });
+      const p = launch(host, configPath, [...range, '--out', there || out, ...passOn]);
       let log = '';
       p.stdout.on('data', d => { log += d; });
       p.stderr.on('data', d => {
@@ -606,10 +680,7 @@ async function video(o) {
       });
       p.on('close', async code => {
         if (code === 0 && host) {
-          try {
-            await run('scp', ['-q', '-o', 'BatchMode=yes', `${host}:${there}`, out]);
-            await run('ssh', ['-o', 'BatchMode=yes', host, `rm -f ${quote(there)}`]);
-          } catch (e) { log += `\n${e.message}`; code = 1; }
+          try { await fetchFrom(host, there, out); } catch (e) { log += `\n${e.message}`; code = 1; }
         }
         if (code === 0 && fs.existsSync(out)) { done[i] = b - a; report(); resolve(out); return; }
         // a chunk that died here leaves its page behind, and one on a host is cleared by its next copy
@@ -620,11 +691,12 @@ async function video(o) {
   }
   const todo = parts.map((_, i) => i).filter(i => !copied[i]);
   let next = 0;
+  const drew = new Map();
   async function worker(host) {
     while (next < todo.length) {
       const i = todo[next++];
       for (let tries = 1; ; tries++) {
-        try { await renderPart(i, host); break; } catch (e) {
+        try { await renderPart(i, host); drew.set(host, (drew.get(host) || 0) + parts[i][1] - parts[i][0]); break; } catch (e) {
           if (tries >= 3) throw e;
           done[i] = 0;
           process.stderr.write(`\nchunk ${i}${host ? ` on ${host}` : ''} failed, rendering it again\n`);
@@ -635,7 +707,7 @@ async function video(o) {
   const used = slots.slice(0, todo.length);
   await Promise.all([...new Set(used.filter(Boolean))].map(h => readyHost(h, cfg, base)));
   await Promise.all(used.map(worker));
-  process.stderr.write('\n');
+  process.stderr.write(`\ndrew ${[...drew].map(([h, f]) => `${f} ${h ? `on ${h}` : 'here'}`).join(', ') || 'nothing'} in ${((Date.now() - start) / 1000).toFixed(0)} s\n`);
   const list = path.join(dir, 'list.txt');
   // ffmpeg reads the list's paths relative to the list, which sits beside the chunks
   fs.writeFileSync(list, parts.map(([a]) => `file '${path.basename(partFile(a))}'`).join('\n') + '\n');

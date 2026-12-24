@@ -407,8 +407,16 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
   above a roof line read as "the conductor's head is cut off".
 - Give every shot something new on every beat, the quiet ones too. A portrait held for four beats was "a single image" and
   the user disliked it both times. The same shush told in three panels, the man nearer in each, kept the joke and the hush.
-- Have big things meet, not miss: a train that burst through a mountain, left its shape in it and wore its snow as a hat
-  was what the user wanted from a train that jumped over one.
+- Have big things meet, not miss: a train that burst through a mountain was what the user wanted from a train that jumped
+  over one. Build both as solids and draw them with the cast's own renderer. The same crash in flat cartoon shapes looked
+  "weak and childish, not matching the style", and so did a flat pigeon beside modelled people.
+- Let one event hold the scenes after it. The user's best note on the Control film was that its dark chapter should be the
+  inside of the mountain, so the train goes in on one hit and comes out four bars of black later on another.
+- Land a change from ink to colour on the measured moment a stem comes back, not on a bar line. Strip the picture down over
+  the beats before it. A change half a bar off "doesn't seem to go with the music".
+- Keep a train or any long scrolling thing under about a quarter of the frame's width a beat at 130 BPM, and have it cross
+  one row while the others hold still. At twice that the user called it "too fast for my eyes" in two scenes.
+- Give every dancer a spin of their own, and have it come round every other bar with the film's own move between.
 - Thread one silent bystander through a comic film, such as a pigeon that boards with everyone else, and give it a small
   thing to do in each place. It costs one drawing and gives every scene a second joke.
 - Give a dance film one move of its own, and make it with `move` in `js/onbeat.js`. Play three to the song side by side for

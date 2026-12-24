@@ -416,6 +416,17 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
   inside of the mountain, so the train goes in on one hit and comes out four bars of black later on another.
 - Land a change from ink to colour on the measured moment a stem comes back, not on a bar line. Strip the picture down over
   the beats before it. A change half a bar off "doesn't seem to go with the music".
+- Give each scene a hook in its first two beats, and a reason to go to the next. The user asked for every scene to
+  "grab" and "flow smoothly" after a draft where good scenes were joined by bare cuts. Each join can be something that
+  happens: a push through a door's window into the carriage, a jackpot that turns out to be one window of a train, a
+  pigeon with a stop sign that halts it for the ticket inspection.
+- Fix a slow scene with more places to look from before adding things to the frame. A man fighting his own hand was
+  the film's slowest dance until every beat got its own shot. A page of panels came alive when the camera read it a
+  panel at a time and pulled back to the whole page last.
+- Pose a figure before aiming a close view at it. A view worked out from the last pose made the first frame of the shot
+  small and off center.
+- Give a prop a voice. The hand became a puppet whose mouth followed `py/mouth.py` run on the vocal stem, so the sung
+  lines came from it. Two drawn eyes on the knuckles were enough to make it somebody.
 - Keep a train or any long scrolling thing under about a quarter of the frame's width a beat at 130 BPM, and have it cross
   one row while the others hold still. At twice that the user called it "too fast for my eyes" in two scenes.
 - Give every dancer a spin of their own, and have it come round every other bar with the film's own move between.

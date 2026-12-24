@@ -1,0 +1,17 @@
+{
+  "title": "On the beat, turns",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 4,
+  "film": {
+    "global": "OnBeatTricks",
+    "scripts": [
+      "../../js/onbeat.js",
+      "tricks-study.js"
+    ]
+  },
+  "out": "dist/tricks.html"
+}

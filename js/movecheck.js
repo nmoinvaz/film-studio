@@ -262,7 +262,10 @@ const CASES = {
     const hand = { beats: 4, both: true, keys: [{ at: 0, hip: [0, -0.1, 0], l: [-0.42, -0.3, 0.42], r: [-0.42, -0.1, 0.5] }, { at: 2, l: [0.62, -0.1, 0.44], r: [0.62, -0.1, 0.44], lf: [0.12, 0.42, 0.42] }, { at: 3, hip: [0.12, -0.16, 0.08], l: [0.5, -0.5, -0.4], r: 'grab', lf: [0.2, 0, 0.3], rf: [0.24, 0, -0.16], rt: [20, 30] }] };
     // a spin starts and ends facing the way it began, and no 240th of it turns more than twice as far as an even one would
     const whirl = o => () => { const T = 2 * Math.PI * (o.turns || 1), at = u => J('onbeat').whirl(u, o), N = 240, step = i => Math.abs(at(i / N) - at((i - 1) / N)); let order = 0; for (let i = 1; i < N; i++) if (step(i) > 2.6 * Math.abs(T) / N) order++; return { reach: Math.max(Math.abs(at(0)), Math.abs(at(1)), Math.abs(at(1 - 1e-6) - T), Math.abs(at(1e-6))), order }; };
+    // a somersault leaves and meets the floor upright, never turns back, and is fastest in the middle of the air
+    const flip = o => () => { const T = 2 * Math.PI * (o.turns || -1), at = u => J('onbeat').flip(u, o), N = 240, step = i => (at(i / N).turn - at((i - 1) / N).turn) * Math.sign(T); let order = 0; for (let i = 1; i <= N; i++) if (step(i) < 0 || step(i) > step(N / 2) + 1e-9) order++; return { reach: Math.max(Math.abs(at(0).turn), Math.abs(at(1).turn - T), Math.abs(at(0).up), Math.abs(at(1).up), Math.abs(at(0.5).up - (o.high || 0.5))), order }; };
     return [
+      ['a backflip', flip({})], ['a front flip', flip({ turns: 1, high: 0.8 })], ['twice over', flip({ turns: -2, high: 1.1 })],
       ['a spin', whirl({})], ['a spin the other way', whirl({ turns: -1 })], ['two turns, no wind-up', whirl({ turns: 2, wind: 0 })],
       ['a move made by hand', fits(hand)],
       ['near its own tempo', run(116, { from: 1, beats: 16 })], ['faster song', run(174, { from: 1, beats: 16 })], ['slower song', run(80, { from: 1, beats: 16 })],

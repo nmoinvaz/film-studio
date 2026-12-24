@@ -35,6 +35,9 @@
 //   OnBeat.whirl(u, o)   how far round a spin has gone, in radians, at u from 0 to 1: a wind-up the other way, once round, and a
 //                        little past before it settles. Add it to wear's yaw, with the foot stood on under the body. o is
 //                        turns (1), negative to go the other way, wind and past, as shares of a turn (0.06, 0.03)
+//   OnBeat.flip(u, o)    a somersault in the air at u from 0, leaving the floor, to 1, landing: { turn, up }. turn is radians about the
+//                        axis across the body, to give wear as tilt, and up how high to lift at. It turns fastest in the
+//                        middle, while he's tucked. o is turns (-1, backward; 1 forward) and high, in metres (0.5)
 //   OnBeat.fits(m)       what is wrong with a made move's keys: reach, how far a hand is asked past its arm's length, leg, how
 //                        far a foot is past its leg's in hip heights, and order, how many keys are out of order or both grab
 //
@@ -69,6 +72,9 @@
   }
   function whirl(u, { turns = 1, wind = 0.06, past = 0.03 } = {}) {
     if (u <= 0 || u >= 1) return 0; const s = Math.sign(turns), e = io((u - 0.16) / 0.7), a = -wind * Math.sin(Math.PI * clamp(u / 0.3)) * (1 - e), b = past * Math.sin(Math.PI * clamp((u - 0.8) / 0.2)) * e; return Math.PI * 2 * (turns * e + s * (a + b));
+  }
+  function flip(u, { turns = -1, high = 0.5 } = {}) {
+    const v = clamp(u); return { turn: Math.PI * 2 * turns * (v - 0.55 * Math.sin(2 * Math.PI * v) / (2 * Math.PI)), up: 4 * high * v * (1 - v) };
   }
   function create(data, { bpm = 120 } = {}) {
     const CL = data.clips, spb = 60 / bpm;
@@ -193,5 +199,5 @@
     }
     return { at, info, check, dancer, clips: Object.keys(CL) };
   }
-  return { create, fits, whirl };
+  return { create, fits, whirl, flip };
 });

@@ -1,0 +1,21 @@
+// OnBeat tricks study: the turns that go over a made move, js/onbeat.js's whirl and flip, as stick figures.
+// On the left a spin seen from above and from the front. On the right a backflip and a front flip in keys, with the path of
+// the hips. The strips under them are how far round each has gone, against an even turn in grey.
+//   t plays them, four seconds to a go.
+const OnBeatTricks = { create(env) {
+  const W = env.width, H = env.height, INK = '#1d1a22', RED = '#e0245a', BLUE = '#2468f2', TAU = Math.PI * 2, clamp = v => Math.min(1, Math.max(0, v)), lerp = (a, b, k) => a + (b - a) * k;
+  // side-on joints about the hips in metres, x the way he faces: stood, and tucked with the hands on the shins
+  const STOOD = { neck: [0, 0.5], head: [0.02, 0.68], elbow: [0.05, 0.76], hand: [0.06, 1.0], knee: [0.03, -0.42], foot: [0, -0.86] }, TUCK = { neck: [0.16, 0.44], head: [0.32, 0.52], elbow: [0.38, 0.24], hand: [0.4, 0.0], knee: [0.38, 0.16], foot: [0.26, -0.24] };
+  function flipper(g, x, y, k, u, turns, c, wide = 1) {
+    const f = OnBeat.flip(u, { turns }), tuck = Math.sin(Math.PI * clamp((u - 0.08) / 0.84)) ** 0.6, a = -f.turn, P = n => { const p = [0, 1].map(i => lerp(STOOD[n][i], TUCK[n][i], tuck)), s = Math.sin(a), q = Math.cos(a); return [x + (p[0] * q - p[1] * s) * k, y - (p[0] * s + p[1] * q + 0.88 + f.up) * k]; }, O = [x, y - (0.88 + f.up) * k];
+    g.lineCap = g.lineJoin = 'round'; const limb = (L, w, col) => { g.strokeStyle = col; g.lineWidth = w * k * wide; g.beginPath(); L.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.stroke(); }; limb([O, P('knee'), P('foot')], 0.11, c); limb([O, P('neck')], 0.15, INK); limb([P('neck'), P('elbow'), P('hand')], 0.08, c); g.fillStyle = INK; g.beginPath(); g.arc(...P('head'), 0.12 * k, 0, TAU); g.fill(); return O;
+  }
+  function strip(g, x, y, w, h, u, at) { g.strokeStyle = 'rgba(29,26,34,0.3)'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y - h); g.stroke(); g.strokeStyle = RED; g.lineWidth = 5; g.beginPath(); for (let i = 0; i <= 80; i++) g.lineTo(x + w * i / 80, y - h * at(i / 80)); g.stroke(); g.fillStyle = BLUE; g.beginPath(); g.arc(x + w * u, y - h * at(u), 11, 0, TAU); g.fill(); }
+  return { draw(g, t) {
+    const u = clamp(((t % 4) - 0.5) / 2.6); g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, W, H); g.fillStyle = INK; g.textAlign = 'left'; g.font = '600 34px sans-serif'; g.fillText('Turns that go over a made move', 60, 74); g.font = '22px sans-serif'; g.fillText('Red is how far round, against an even turn in grey. Faint figures are the keys.', 60, 110);
+    const say = (s, x) => { g.fillStyle = INK; g.textAlign = 'center'; g.font = '600 24px sans-serif'; g.fillText(s, x, 190); };
+    say('whirl', 300); const a = OnBeat.whirl(u, {}), c = Math.cos(a), s = Math.sin(a), k = 300, x = 300, y = 720; g.lineCap = 'round'; const L = (P, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); P.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.stroke(); };
+    L([[x, y], [x, y - 0.86 * k]], 34, BLUE); L([[x, y - 0.86 * k], [x, y - 1.4 * k]], 44, INK); for (const d of [-1, 1]) L([[x + d * 0.17 * c * k, y - 1.36 * k], [x + d * 0.6 * c * k, y - 1.3 * k]], 24, d > 0 ? RED : BLUE); g.fillStyle = INK; g.beginPath(); g.arc(x, y - 1.58 * k, 38, 0, TAU); g.fill(); if (c > 0) { g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x + s * 28, y - 1.58 * k, 9, 0, TAU); g.fill(); } g.strokeStyle = 'rgba(29,26,34,0.3)'; g.lineWidth = 3; g.beginPath(); g.ellipse(x, y + 14, 130, 30, 0, 0, TAU); g.stroke(); L([[x, y + 14], [x + s * 130, y + 14 + c * 30]], 6, RED); strip(g, 150, 1000, 300, 170, u, v => OnBeat.whirl(Math.min(v, 1 - 1e-6), {}) / TAU);
+    [['flip, turns -1', -1, 900], ['flip, turns 1', 1, 1540]].forEach(([name, turns, x]) => { say(name, x); g.strokeStyle = 'rgba(29,26,34,0.3)'; g.lineWidth = 3; g.beginPath(); g.moveTo(x - 260, 760); g.lineTo(x + 260, 760); g.stroke(); const way = turns < 0 ? -1 : 1; g.save(); g.globalAlpha = 0.13; for (const v of [0, 0.25, 0.5, 0.75, 1]) flipper(g, x + way * lerp(-190, 190, v), 756, 230, v, turns, BLUE); g.restore(); flipper(g, x + way * lerp(-190, 190, u), 756, 230, u, turns, RED); strip(g, x - 150, 1000, 300, 170, u, v => OnBeat.flip(v, { turns }).turn / (TAU * turns)); });
+  } };
+} };

@@ -4,7 +4,7 @@ loudness envelope (0..99 at 30 per second), the times of its note onsets, and ho
 The drum stem is also split into kick (below 150 Hz) and snare and hats (above 2 kHz). Vocals are included
 when the song has a vocal stem.
 
-Split the song into stems with Demucs first (6 stems: drums, bass, guitar, piano, other, vocals):
+Split the song into stems with Demucs first (6 stems: drums, bass, guitar, piano, other, vocals; a 4 stem split works too):
     uv run --project ~/Source/ACE-Step-1.5 --with demucs python -m demucs -n htdemucs_6s -o stems song.wav
     uv run --with scipy --with numpy py/band.py stems/htdemucs_6s/song band.json --bpm 108.329 --bars 66
 
@@ -86,8 +86,8 @@ def main():
     bar = 240 / a.bpm
     parts, raw = {}, {}
     for name in ('drums', 'bass', 'guitar', 'piano', 'other', 'vocals'):
-        # vocals only when the song has a vocal stem worth following
-        if name == 'vocals' and not os.path.exists(os.path.join(a.stems, name + '.wav')):
+        # a four stem split has no guitar or piano, and a song may have no vocals worth following
+        if name != 'drums' and not os.path.exists(os.path.join(a.stems, name + '.wav')):
             continue
         sr, x = load(os.path.join(a.stems, name + '.wav'))
         n = int(len(x) / sr * FPS)

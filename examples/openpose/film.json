@@ -1,0 +1,12 @@
+{
+  "title": "Pose video",
+  "art": { "width": 832, "height": 480 },
+  "smooth": true,
+  "loop": 5.0625,
+  "film": {
+    "global": "Film",
+    "scripts": ["../../js/charcoal.js", "../../js/people.js", "../../js/body3d.js", "../../js/walk.js", "../../js/gesture.js",
+      "../../js/openpose.js", "film.js"]
+  },
+  "out": "dist/openpose.html"
+}

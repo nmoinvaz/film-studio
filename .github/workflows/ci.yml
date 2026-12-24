@@ -33,6 +33,8 @@ jobs:
           for m in walk stand seat handle throw gesture pair swing leap; do
             node js/pix.js sheet examples/movement/$m.json --times 0.5 --zoom 0.25 --out sheet-movement-$m.png
           done
+      - name: Pose guide renders
+        run: node js/pix.js sheet examples/openpose/film.json --times 0,0.8,2.2,3.3 --out sheet-openpose.png
       - name: Music tools
         run: |
           python py/styles.py funk --bars 4 --melody auto --out /tmp/funk.wav --report

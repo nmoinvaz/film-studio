@@ -36,6 +36,7 @@ film-studio/
 │   ├── typing.js        drawn figures: hands on a laptop or keyboard, keys struck on the beat, Enter, the trackpad
 │   ├── turn.js          drawn figures: turning round in the round, in a swivel chair or stepping on the spot, lit
 │   ├── swing.js         drawn figures: swinging an axe, a maul or a sledge overhead, each blow landing on its hit
+│   ├── openpose.js      drawn figures as OpenPose sticks on black, to steer an AI video model with their movement
 │   ├── flight.js        figures flying into and out of portals and tunnels, and the camera diving after them
 │   ├── jump.js          figures jumping as an animator draws it: anticipation, pop, tuck, reach and landing,
 │   │                    and a run that leaps gaps when it is told to, for a chase or a game
@@ -99,6 +100,7 @@ film-studio/
 ├── examples/
 │   ├── skyline/         a 16-second dusk loop with a cue-synced score
 │   ├── platformer/      a 12-second level: tilemap, jumps, bonks, particles, cracks, chiptune score
+│   ├── openpose/        a 5-second pose video for an AI video model: a man walks in, turns and waves
 │   └── movement/        a study film for each movement module, every move in profile, three-quarter and front
 └── .github/workflows/ci.yml   renders, scores, builds and checks the examples on every push
 ```
@@ -436,6 +438,16 @@ node js/shoot.js examples/movement/turn.json sheet --times 100,101 --cols 1 --zo
 node js/pix.js sheet examples/movement/swing.json --times 100,200.75 --zoom 0.5 --out swing.png    # a blow's keys, the hit from three sides
 node js/pix.js sheet examples/movement/leap.json --times 100,200,400 --zoom 0.5 --out leap.png      # a leap's keys, its arc, a ledge climbed
 ```
+
+### openpose.js: figures as a pose guide for an AI model
+Video and picture models that take a pose, such as ControlNet's OpenPose and Wan's Fun Control, read coloured sticks on black: 18 body points, each limb and joint in a set colour. This draws the figures the movement modules pose that way, so a move planned here can be handed to a model that paints the person.
+- **`OpenPose.create(B3).points(g, look, pose, x, y, s, yaw)`** takes what `Body3D.draw` takes and gives the 18 points in the picture. A point out of sight is `null`: the eyes and nose of someone facing away, the far ear in profile.
+- **`OpenPose.draw(g, people, { width, height, size })`** paints black, then each person's points, the last in front. `size` is half a limb's thickness, 4 by default, which is what the models learned at about 512 pixels.
+- A film that draws only this is a pose video once it is rendered. Match the model's own size, rate and length, such as 832x480, 16 fps and 81 frames for Wan. It is already a pose, so give it to the model with no preprocessor:
+```sh
+node js/pix.js video examples/openpose/film.json --fps 16 --scale 1 --out pose.mp4
+```
+- There are no finger points. In one test with Wan 2.2 Fun Control the body followed the guide and slow gestures came out well, but fast hands smeared.
 
 ### flight.js: flying into and out of portals
 Move every figure that flies into or out of a portal or tunnel through this. A figure that shrinks into a portal's centre vanishes there and reappears at the tunnel's edge in the next shot. Here every way in brings the figure to one held flying pose at one held spot, so every ride starts where the last shot left it. Geometry only: it gives positions, scales, radii and zooms, and the film draws them.
@@ -901,7 +913,7 @@ Each key is one character, and `.` is always transparent. Draw sprites by hand i
 
 `.github/workflows/ci.yml` runs on every push, on Ubuntu:
 
-1. Syntax checks, sprite checks, `movecheck` over every movement module, and a frame of each movement study.
+1. Syntax checks, sprite checks, `movecheck` over every movement module, a frame of each movement study, and a pose guide.
 2. It renders a style, runs the audio report, mixes and subtitles two spoken lines, and scores, builds and page-checks both examples.
 3. It exports a video and scaffolds a fresh film.
 

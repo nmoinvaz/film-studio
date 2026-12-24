@@ -94,6 +94,7 @@ film-studio/
 │   ├── mouth.py         lip shapes (open, round, wide) at 30 fps from a vocal stem
 │   ├── lyricmatch.py    where a song's words fit a film's idea, by time and bar, never printing a lyric
 │   ├── filmcheck.py     a finished video against its film: frames, black and still stretches, sound against the song
+│   ├── pacing.py        where a finished film goes slow: motion and new pictures for every bar of its song
 │   ├── framediff.py     two renders of the same frames compared, to prove a change left a film as it was
 │   ├── photo2pixel.py   photo or crop to pixel art, with palette fitting, dithering and outlines
 │   ├── portrait.py      face-aware pixel portraits: skin ramps, feature lines, rim light
@@ -982,6 +983,7 @@ Each key is one character, and `.` is always transparent. Draw sprites by hand i
 | `pix check page.html --phone` | A pass/fail report, desktop screenshots, and phone shots with `--phone` |
 | `js/shoot.js film.json video --fps 60` | The same for three.js and WebGL films, which `pix` can't draw, rendered in 30 s chunks two at a time: also `sheet`, `still`, `crops` (one region of each frame at full size), `check` (every frame drawn small, listing any that throw), `pops` (every frame that jumps beside its neighbours, away from the cuts), `moves` (wrists bent too far and sudden changes of a figure's speed, read from the film's `probe(t)`) and `probe`. `crops --at 45.5b:0.5:0.4:600` gives each time a region of its own, and `--jobs 3` shares a sheet, crops, a check or a scan between that many Chromes. Sheets and crops label each frame, unless given `--label off`. Sheets, stills, crops and checks use the lighter `chrome-headless-shell` when puppeteer has one installed, and `CHROME` set to a browser's path uses that for everything. Times can be in bars, as `45.5b`. `--reuse film-v3.mp4 --only 147b-151b` renders only the chunks that touch the changed times and copies the rest from the earlier render |
 | `py/filmcheck.py film.json film-v1.mp4` | A pass/fail report on a finished video: missing frames, sound against the song in ms, and any black, still or silent stretches. `--hits 16,48` says how far from those bars the picture changes |
+| `py/pacing.py film.json film-v2.mp4 --against film-v1.mp4` | The bars where little moves and few new pictures land, by time, beside an earlier draft. `--all` lists every bar |
 | `py/framediff.py before.png after.png --cells 4x4` | Which frames of two sheets differ, by how many pixels and how much |
 
 `pix check` reports whether the film started, blank frames, the loop seam, the time per frame, the audio length against the loop, and page errors. It exits non-zero on problems.

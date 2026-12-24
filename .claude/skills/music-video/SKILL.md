@@ -505,6 +505,9 @@ python3 player/build.py film/film.json && node js/pix.js check film/dist/film.ht
   Do the same with a finished draft the user never saw, so the numbers match what they watched.
 - Run `.venv/bin/python py/filmcheck.py film/film.json film-v3.mp4` on every finished file. It fails on missing frames
   or sound that is off the song, and lists black, still and silent stretches to judge.
+- Find the slow stretches with `.venv/bin/python py/pacing.py film/film.json film-v3.mp4 --against film-v2.mp4`, on a
+  small draft before the full render. It lists the bars where little moves and few new pictures land. Listen to the
+  song there before filling them, since a hush before a drop is meant to be still.
 - Look at the finished file itself with `.claude/skills/music-video/frames.sh film-v3.mp4 /tmp/v3.png 29.97 30 33.2`,
   which pulls those frames out of the video and tiles them: the join between reused chunks, the last frames before a
   fade. `CROP=w:h:x:y` looks at one region.

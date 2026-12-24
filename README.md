@@ -10,6 +10,7 @@ film-studio/
 │   ├── pixelkit.js      raster core: palettes, dithering, shapes, blits, sprites, fonts, SVG paths, screen
 │   ├── scenery.js       procedural backdrops: stars, streak clouds, ridges, skylines, ruins, fire, dunes, retro sun, tiles
 │   ├── timeline.js      bars and beats, keyframe tweens and smooth tracks, hops, named cues
+│   ├── song.js          what a song is doing now: bars on a steady or drifting beat, loudness, hits so far, strongest hits
 │   ├── transitions.js   iris, mosaic, dithered flash and dissolve, wipes, shake, cracked glass
 │   ├── particles.js     stateless emitters: trails, bursts, fireworks, dust, sparkles, confetti, smoke, weather
 │   ├── level.js         text tilemaps, boxes moved through them, follow cameras, actor paths and jump arcs, block bumps
@@ -232,6 +233,17 @@ Everything draws into layers of packed pixels: `{ w, h, d: Uint32Array }`, where
 - **`tween(keys)`** eases between values.
 - **`track(keys)`** is a smooth Hermite path, with `hold: true` keys that stop dead.
 - **`hop(t, t0, t1, a, b, h)`** gives jump arcs.
+
+### song.js: what the song is doing now
+Reads the files `songmap.py` and `band.py` write, so a film doesn't write its own clock and hit counter.
+```js
+const S = Song.create({ map: JSON.parse(SONGMAP), band: JSON.parse(BAND_JSON) });
+const b = S.barAt(t), wind = S.level('bass', t, 0.3), boil = S.count('hats', t), flare = S.hit('kick', t);
+```
+- **The clock:** `at(bar, beat, step)` is seconds and `barAt(t)` the way back. `tempo: { beats }`, every beat of a band that drifts, takes the place of `map`.
+- **An instrument now:** `level(part, t, smooth)` is its loudness, 0 to 1. `count` is how many times it has struck, a number that steps on each hit and suits a drawing's boil. `since`, `until` and `recent` place its hits, and `hit` is 1 on a hit and dies away.
+- **`strongest(part, a, z, { gap, floor })`** picks its loudest hits between two bars, spaced apart, to give each its own thing on screen.
+- Asking for a part the song doesn't have stops with a list of those it does.
 
 ### transitions.js
 - **`iris`** closes to a circle.
@@ -785,6 +797,8 @@ uv run --with sentence-transformers py/lyricmatch.py lyrics.json --songmap songm
 ```
 
 `songmap.py --fit` lays the beat grid through the drum stem, good to a few milliseconds, and says how far the beats miss it. Without it the first downbeat can come out a beat late. `--levels` prints each bar's lows, mids and highs, and the lows and highs by sixteenth, for seeing where a kick drops out or a fill starts.
+
+`js/song.js` reads `songmap.json` and `band.json` in the film.
 
 `songjumps.py` scores every possible cut by how alike the bars on either side sound. Songs repeat themselves, so the best cut usually jumps from one pass of a passage to a later pass of the same one, and scores above 0.95 are inaudible. Cutting on phrase lines between different sections is what sounds clipped. To trim a finished film a few bars at a time, `--skips 2,4,8 --min 0.9` lists every short cut that scores that well. `band.json` and `mouth.json` go to the film as text globals. `band.py --fold` prints which 32nds of the bar each part's hits fall on, and with `--mix song.wav` the whole mix's lows and highs too, for placing action on a kick or a clap the onset lists missed. `lyricmatch.py` finds the passage whose words fit the film's idea. It scores each sung line of a Whisper transcription (`--transcribe` writes one from the vocal stem) against the idea put in your own words, lists the best windows of `--bars` bars, and with `--gist` names what each line is about. It prints times, bars and scores, never a lyric. The Claude Code skill in `.claude/skills/music-video` walks through the whole process.
 

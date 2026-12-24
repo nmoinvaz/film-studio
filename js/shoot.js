@@ -33,7 +33,9 @@
 // sheet, crops, check, pops and moves take --jobs 3 to share the frames out between that many Chrome sessions at once.
 //
 // Every command takes --size 960x540 to render smaller, and --define KEY=value,KEY2=value to set self.KEY in the
-// page before the film loads, so one render can try a variant without editing the film. A value can hold commas. probe writes the film's
+// page before the film loads, so one render can try a variant without editing the film. A value can hold commas.
+// A film laid out in pixels of one size, whatever width it is given, says "fixed": true beside its art's width and
+// height. It then draws at that size and is shrunk to --size, where it would otherwise show its top left corner. probe writes the film's
 // own probe(t) for every step, for timing events to when their subject is in frame. video writes the next
 // draft, film-v1.mp4, film-v2.mp4 and so on, and never overwrites one.
 //
@@ -176,8 +178,9 @@ async function inbox() {
 
 async function open(configPath, defs) {
   const { cfg, base } = film(configPath);
+  const own = [cfg.art.width, cfg.art.height];
   if (SIZE) [cfg.art.width, cfg.art.height] = SIZE;
-  const W = cfg.art.width, H = cfg.art.height;
+  const W = cfg.art.width, H = cfg.art.height, [FW, FH] = cfg.art.fixed ? own : [W, H];
   const texts = Object.entries(cfg.film.texts || {}).map(([k, f]) => `const ${k} = ${JSON.stringify(fs.readFileSync(path.join(base, f), 'utf8'))};`).join('\n');
   const scripts = cfg.film.scripts.map(f => `<script src="${new URL('file://' + path.join(base, f)).href}"></script>`).join('\n');
   const html = `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000">
@@ -188,8 +191,12 @@ ${scripts}
   const cv = document.createElement('canvas'); cv.width = ${W}; cv.height = ${H}; document.body.appendChild(cv);
   const ctx = cv.getContext('2d');
   const film = ${cfg.film.global || 'Film'}.create({ makeCanvas: (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; },
-    Path2D, width: ${W}, height: ${H} });
-  // draw may return a promise, for a frame built over many passes, such as a path-traced one
+    Path2D, width: ${FW}, height: ${FH} });
+${FW === W && FH === H ? '' : `  // a film of a fixed size draws on a canvas of its own, shrunk onto the page's
+  { const full = document.createElement('canvas'); full.width = ${FW}; full.height = ${FH};
+    const g = full.getContext('2d'), draw = film.draw.bind(film), shrink = c => { c.imageSmoothingQuality = 'high'; c.drawImage(full, 0, 0, ${W}, ${H}); };
+    film.draw = (c, t) => { const r = draw(g, t); return r && r.then ? r.then(() => shrink(c)) : shrink(c); }; }
+`}  // draw may return a promise, for a frame built over many passes, such as a path-traced one
   window.shoot = async (t, type) => { await film.draw(ctx, t); return cv.toDataURL(type || 'image/png'); };
   // the same picture, posted to a url by a worker while the next frame draws: packed as type, or raw RGBA without one
   // the body is a Blob, since Chrome takes 25 times as long to post a typed array

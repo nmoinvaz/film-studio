@@ -397,6 +397,8 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
   (`Timeline.reel` gives them), or every cut is listed too. Such a scan found a bubble flying through the lens that no
   contact sheet had shown. Look at the frame either side of each one it lists. Scan a film of held drawings at its own
   drawing rate, such as `--fps 13`, or every new drawing is listed.
+- When a film is laid out in fixed pixels, put `"fixed": true` beside its art's size in `film.json`. Without it `--size`,
+  `pops` and small drafts show only the frame's top left corner, and a scan passes on a quarter of the picture.
 - Dance a rigged figure from a recording with `js/onbeat.js`, never from blended poses, and run its `check` on every
   passage first. In the Control film a check found wrists jumping 50 cm in one step whenever a dancer turned round, which
   half-beat contact sheets had not shown.

@@ -21,6 +21,7 @@ stretches of it, a vowel held three times as long, and join(tracks, gap) makes o
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -36,10 +37,15 @@ HOP, BANDS, LOW, HIGH = 0.005, 30, 90.0, 9000.0
 
 
 def load(path, start=0.0, end=None, rate=22050):
-    """A stretch of a recording as a mono float array at `rate`, by way of afconvert."""
+    """A stretch of a recording as a mono float array at `rate`, by way of afconvert or else ffmpeg."""
     with tempfile.TemporaryDirectory() as tmp:
         wav = os.path.join(tmp, 'whole.wav')
-        subprocess.run(['afconvert', '-f', 'WAVE', '-d', f'LEI16@{rate}', '-c', '1', path, wav], check=True)
+        if shutil.which('afconvert'):
+            subprocess.run(['afconvert', '-f', 'WAVE', '-d', f'LEI16@{rate}', '-c', '1', path, wav], check=True)
+        elif shutil.which('ffmpeg'):
+            subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', path, '-ar', str(rate), '-ac', '1', wav], check=True)
+        else:
+            raise SystemExit('reading a recording needs afconvert or ffmpeg')
         w = wave.open(wav)
         w.setpos(min(w.getnframes(), int(start * rate)))
         n = w.getnframes() - w.tell() if end is None else int((end - start) * rate)

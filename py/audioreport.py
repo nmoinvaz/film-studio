@@ -9,7 +9,8 @@ balance (sub, low, mid, high, air).
     audioreport.py score.wav --sections 0:4,4:20,20:40      one row per time range (seconds)
     audioreport.py score.flac --json                        machine-readable
 
-Reads WAV directly. Other formats are converted with afconvert or ffmpeg if present.
+Reads 16 and 32 bit WAV directly. Other formats, 24 bit and float WAV among them, are converted with
+afconvert or ffmpeg if present.
 """
 import argparse
 import json
@@ -25,16 +26,25 @@ from scipy import signal
 BANDS = [('sub', 20, 60), ('low', 60, 250), ('mid', 250, 2000), ('high', 2000, 8000), ('air', 8000, 20000)]
 
 
+def _plain(path):
+    """Whether a file is a WAV that read can take as it is: 16 or 32 bit whole numbers."""
+    try:
+        with wave.open(path) as w:
+            return w.getsampwidth() in (2, 4)
+    except (wave.Error, EOFError):
+        return False
+
+
 def read(path):
     """Return (samples as float (n, 2), sample rate)."""
-    if not path.lower().endswith('.wav'):
+    if not _plain(path):
         tmp = tempfile.NamedTemporaryFile(suffix='.wav', delete=False).name
         if shutil.which('afconvert'):
             subprocess.run(['afconvert', '-f', 'WAVE', '-d', 'LEI16', path, tmp], check=True)
         elif shutil.which('ffmpeg'):
             subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', path, tmp], check=True)
         else:
-            raise SystemExit('only WAV can be read without afconvert or ffmpeg')
+            raise SystemExit('only 16 and 32 bit WAV can be read without afconvert or ffmpeg')
         path = tmp
     with wave.open(path) as w:
         sr, ch, width = w.getframerate(), w.getnchannels(), w.getsampwidth()

@@ -14,7 +14,9 @@
 //     found by the name body if left out).
 //   hold(o)   puts it with its middle at `at`, its face along normal and its top along up, the elbow toward pole. roll is how
 //     far it may turn about its normal to ease the wrist (0.35) and give how far that normal may lean (0.12, more when
-//     nobody is reading it). It returns where the thing is now, C, q, N, U and R, with strain, the wrist's bend in
+//     nobody is reading it). most, { flex, back, aside } in radians, holds the wrist inside those bends toward the palm, the
+//     other way and sideways, and turns the thing instead. { flex: 0.45, back: 0.6, aside: 0.3 } looks easy. It returns where
+//     the thing is now, C, q, N, U and R, with strain, the wrist's bend in
 //     degrees, over, how far the forearm has turned, and miss, how far short of `at` it fell. Pose the body first.
 //   check(p)   the fit and the hold p in centimetres and degrees: fingertip (the worst tip off the thing), sunk (the deepest
 //     a finger goes into it), wrist and miss. Over about 50 degrees of wrist looks broken. On things 64 to
@@ -75,11 +77,11 @@ const Grip = (function () {
     // the hand's place and turn when the thing is at a place, rolled by a about its normal
     const place = (at, N, U, a) => { const U1 = U.clone().applyAxisAngle(N, a), R1 = U1.clone().cross(N), p = V(), q = new THREE.Quaternion(); M.makeBasis(R1, U1, N).setPosition(at).multiply(toHand).decompose(p, q, V()); return { p, q }; };
     const elbowAt = (S, w, pole, a) => { const v = w.clone().sub(S), d = Math.min(v.length(), (L1 + L2) * 0.999), x = v.normalize(), along = (L1 * L1 - L2 * L2 + d * d) / (2 * d), up = Math.sqrt(Math.max(0, L1 * L1 - along * along)), y = pole.clone().sub(S); y.addScaledVector(x, -y.dot(x)).normalize().applyAxisAngle(x, a); return { E: S.clone().addScaledVector(x, along).addScaledVector(y, up), W: S.clone().addScaledVector(x, d), y }; };
-    function hold({ at, normal, up, pole, roll = 0.35, swing = 0.9, give = 0.12 }) {
+    function hold({ at, normal, up, pole, roll = 0.35, swing = 0.9, give = 0.12, most = null }) {
       const N = normal.clone().normalize(), U = up.clone().addScaledVector(N, -up.dot(N)).normalize(), S = wp('upperarm');
       const Rt = U.clone().cross(N), lean2 = (v, g, k) => v.clone().applyAxisAngle(Rt, g).applyAxisAngle(U, k);
       const look = ([a, b, g, k]) => { const { p, q } = place(at, lean2(N, g, k), lean2(U, g, k), a), { E, W, y } = elbowAt(S, p, pole, b), d = W.clone().sub(E).normalize(), F = fIn.clone().applyQuaternion(q), flex = Math.asin(clamp(d.dot(nIn.clone().applyQuaternion(q)), -1, 1)), dev = Math.asin(clamp(d.dot(tIn.clone().applyQuaternion(q)), -1, 1));
-        return { p, q, E, y, W, bend: d.angleTo(F), cost: (flex / 0.8) ** 2 + (dev / 0.38) ** 2 + 2 * Math.max(0, 0.2 - d.dot(F)) + (a / (roll + 1e-6)) ** 2 * 0.35 + ((g * g + k * k) / (give * give)) * 0.35 + (Math.max(0, Math.abs(a) - roll) * 40) ** 2 + (b / swing) ** 2 * 0.5 + (Math.max(0, Math.abs(b) - swing * 1.4) * 40) ** 2 }; };
+        return { p, q, E, y, W, bend: d.angleTo(F), cost: (flex / 0.8) ** 2 + (dev / 0.38) ** 2 + 2 * Math.max(0, 0.2 - d.dot(F)) + (a / (roll + 1e-6)) ** 2 * 0.35 + ((g * g + k * k) / (give * give)) * 0.35 + (Math.max(0, Math.abs(a) - roll) * 40) ** 2 + (most ? ((Math.max(0, -flex - most.flex) + Math.max(0, flex - most.back) + Math.max(0, Math.abs(dev) - most.aside)) * 9) ** 2 : 0) + (b / swing) ** 2 * 0.5 + (Math.max(0, Math.abs(b) - swing * 1.4) * 40) ** 2 }; };
       const [x] = settle([0, 0, 0, 0], v => look(v).cost, 0.3, 10), g = look(x);
       rig.reach(side, g.p, S.clone().add(g.y)); names.forEach((k, i) => B[k].quaternion.copy(shape[i]));
       // the forearm turns over with the hand, as a real one does, so the wrist isn't wrung

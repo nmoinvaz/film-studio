@@ -592,6 +592,7 @@ For three.js films drawn in real time that should still look shot: strong colore
 For three.js films with a rigged figure who holds a phone. A hand posed by eye and a phone placed beside it reads as a paddle with a phone stuck on. `grasp.js` is for drawn figures seen from the side, and this is for a skinned model in the round. It needs a rig with `bones`, `meshes`, `reset()`, `fingers()` and `reach()`. The worked example is `~/Source/pixel-films/sucked-in`.
 - **`Grip.create(THREE, rig, { side, size, lean })`** fits the hand to the phone once: its back on the skin of the palm, the fingers behind it and round the far edge, the thumb over the near one.
 - **`hold({ at, normal, up, pole, roll, give })`** brings the hand there and returns where the phone now is. It swings the elbow and turns the phone a little, up to `roll` and `give`, to bend the wrist least. Give more of both when nobody is reading the screen. `strain` is the wrist's bend, and past about 50 degrees it looks broken.
+- **`most: { flex, back, aside }`** in `hold()` keeps the wrist inside those bends, in radians, by moving the elbow and the phone instead.
 - **`check(held)`** measures the fit: tips off the phone, fingers sunk into it, the wrist and how far short the arm fell. Return it from the film's `probe(t)` to scan every shot. In Sucked In that scan found holds bent up to 167 degrees.
 - **`Grip.wrap(THREE, rig, side, dist, { flesh, most, spread })`** closes a hand already in place round anything else, such as the back of a couch or a ledge. `dist(p)` is how far a point is outside the thing, and each finger bends until it touches.
 
@@ -604,7 +605,8 @@ For three.js films with a rigged figure who stands, walks, runs, lands or sits. 
 ### reach.js: an arm that moves from the shoulder
 For three.js films with a rigged figure. Solving only the elbow leaves the shoulder where it rests, so a raised arm looks pinned on and an arm held back looks bent the wrong way. The worked example is `~/Source/pixel-films/sucked-in`.
 - **`Reach.create(THREE, rig, { lift, fore, back, turn })`** returns **`reach(side, wrist, pole)`**. Set `rig.reach` to it and everything that reaches, `grip.js` too, does it this way.
-- **`wring(side, k)`** shares the hand's turning over with the forearm, and **`bent(side)`** measures the elbow and the wrist.
+- **`wring(side, k)`** shares the hand's turning over with the forearm, and **`bent(side)`** measures the elbow and the wrist, with `flex` toward the palm and `aside` toward the thumb in degrees.
+- **`hand(side, fingers, palm, limits)`** points the hand and then lets the wrist give only as far as a wrist does. Set `rig.hand` to it. **`ease(side, limits)`** does the second half alone, for a hand already posed.
 
 ### mocap.js: moving as real people do
 For three.js films with a rigged figure who runs, jumps, lands or waits. Poses blended from numbers read as a stick figure, however carefully each is made. `py/mocap.py` turns BVH recordings, such as the free Carnegie Mellon library, into small clips. The worked example is `~/Source/pixel-films/sucked-in`.

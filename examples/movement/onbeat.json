@@ -1,0 +1,20 @@
+{
+  "title": "On the beat study",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 15,
+  "film": {
+    "global": "OnBeatStudy",
+    "scripts": [
+      "../../js/onbeat.js",
+      "onbeat-study.js"
+    ],
+    "texts": {
+      "CLIP": "onbeat.clip.json"
+    }
+  },
+  "out": "dist/onbeat.html"
+}

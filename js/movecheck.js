@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // movecheck: runs every movement module's own check over its presets and fails when a figure misses its contacts.
 //
-//   node js/movecheck.js                 every module: walk, jump, stand, seat, handle, throw, gesture, pair, grasp, typing, turn, swing
+//   node js/movecheck.js                 every module: walk, jump, stand, seat, handle, throw, gesture, pair, grasp, typing, turn, swing, onbeat
 //   node js/movecheck.js walk pair       just these
 //   node js/movecheck.js --table         every case's worst numbers, not only the failures
 //
@@ -32,8 +32,9 @@ const LIMIT = {
 
 // Limits that hold in one module only, where the same name in another module only describes a move. A swing's pop is a
 // hand or an elbow jumping between frames by more than the swing's speed explains, in centimetres. Grasp's and
-// Typing's pop is the largest step of a wrist between frames, which a fast reach makes large.
-const LIMIT_IN = { swing: { pop: 0.5 } };
+// Typing's pop is the largest step of a wrist between frames, which a fast reach makes large. Onbeat's late is how far
+// a recorded dance's landing falls from the song's beat, and back how far it runs backwards, in milliseconds.
+const LIMIT_IN = { swing: { pop: 0.5 }, onbeat: { late: 1, back: 0.01 } };
 
 // ---------- the cases ----------
 // each module gives [name, fn] pairs; fn returns its check's numbers
@@ -246,6 +247,15 @@ const CASES = {
       ['a maul', run({ tool: 'maul', hits: [1.6, 3.6] })],
       ['a sledge, left handed', run({ tool: 'sledge', hand: 'left', hits: [1.6, 3.2] })],
       ['a small swing at a low block', run({ amp: 0.6, target: [null, -40, 0], through: 20, hits: [1.6, 3.2] })],
+    ];
+  },
+  onbeat() {
+    // a dancer whose count wanders by up to 60 ms either way, against songs slower, faster and far off it
+    const beats = Array.from({ length: 40 }, (_, i) => 0.4 + i * 0.52 + 0.06 * Math.sin(i * 1.7)), clips = { made: { fps: 60, n: 1300, beats, period: 0.52 } };
+    const run = (bpm, o) => () => J('onbeat').create({ clips }, { bpm }).check('made', o);
+    return [
+      ['near its own tempo', run(116, { from: 1, beats: 16 })], ['faster song', run(174, { from: 1, beats: 16 })], ['slower song', run(80, { from: 1, beats: 16 })],
+      ['hard hits', run(130, { from: 3, beats: 16, hit: 0.9 })], ['even', run(130, { from: 3, beats: 16, hit: 0 })], ['two beats a landing', run(130, { from: 0, beats: 16, every: 2 })], ['half a beat a landing', run(130, { from: 0, beats: 8, every: 0.5 })], ['to the end', run(130, { from: 5 })],
     ];
   },
 };

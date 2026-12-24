@@ -56,6 +56,7 @@ film-studio/
 │   ├── plant.js         a rigged three.js figure's feet laid flat on the ground under them, heels and toes lifting
 │   ├── reach.js         a rigged three.js figure's arm moved from the shoulder blade, its elbow bending its own way
 │   ├── mocap.js         real people's recorded movement on a rigged three.js figure, whole or laid over a pose
+│   ├── onbeat.js        recorded dances locked to a song's beat, danced on the spot, broadened and blended
 │   ├── anime.js         drawn films: Japanese cel animation of nine kinds, faces, drawn effects, held timing, film
 │   ├── anime3d.js       three.js models inked and painted as anime cels, over a drawn sea, to go with anime.js
 │   ├── animefx.js       pop anime effects: sound lettering, splinters, bursts, dots, speed lines, fireworks, puffs
@@ -82,6 +83,7 @@ film-studio/
 │   ├── songcut.py       a song and its stems cut to whole bars, with sample-aligned joins
 │   ├── band.py          per-instrument envelopes, onsets and bar levels from Demucs stems
 │   ├── mocap.py         motion capture (BVH) cut into small clips for mocap.js: loops, strides, jumps
+│   ├── onbeat.py        the moments a recorded dance lands, for onbeat.js, and stick-figure sheets to pick one from
 │   ├── mouth.py         lip shapes (open, round, wide) at 30 fps from a vocal stem
 │   ├── lyricmatch.py    where a song's words fit a film's idea, by time and bar, never printing a lyric
 │   ├── filmcheck.py     a finished video against its film: frames, black and still stretches, sound against the song
@@ -425,7 +427,7 @@ Swing every two-handed tool through this. An axe posed by eye lands beside the w
 - **`Swing.check(plan)`** measures the plan through `Turn.pose`, 30 times a second. In centimetres it reports the bit off its mark at each hit (`miss`), a hand off the handle (`held`), a limb short of its target (`reach`), the planted feet's `slide`, `sink` and `hover`, the tool passing into his head or torso (`body`) and a hand, an elbow or a knee jumping between frames (`pop`), and in degrees a wrist bent more than 45 from its forearm (`over`). `bend`, `level`, `top` and `speed` describe the swing.
 
 ### movecheck.js: checking the movement modules
-**`node js/movecheck.js`** runs every movement module's own check over its presets: every gait and route, leap, mood, sitting move, pick-up, throw, gesture, grasp, pair, typing performance, turn and swing. A planted foot that slides, sinks or hovers, or a hand, ball or touch that misses, by more than half a unit fails, and it exits 1, so CI catches a pose that breaks. Name modules to run only those, and pass `--table` for every case's worst numbers.
+**`node js/movecheck.js`** runs every movement module's own check over its presets: every gait and route, leap, mood, sitting move, pick-up, throw, gesture, grasp, pair, typing performance, turn, swing and recorded dance. A planted foot that slides, sinks or hovers, or a hand, ball or touch that misses, by more than half a unit fails, and it exits 1, so CI catches a pose that breaks. Name modules to run only those, and pass `--table` for every case's worst numbers.
 
 ### examples/movement: seeing the moves
 Each movement module has a study film here that draws its moves on a man, a woman or a child in profile, at three-quarters and from the front, with red ticks where planted feet and hands should stay. The time picks the board, as each study's header explains, so one sheet command shows any move. Keep `--zoom` at 0.5 or below, since the default of 2 makes 3840-pixel frames.
@@ -437,6 +439,7 @@ node js/pix.js sheet examples/movement/typing.json --times 4.3,201.2 --zoom 0.5 
 node js/shoot.js examples/movement/turn.json sheet --times 100,101 --cols 1 --zoom 0.5 --out turn.png  # the swivel, the turn round
 node js/pix.js sheet examples/movement/swing.json --times 100,200.75 --zoom 0.5 --out swing.png    # a blow's keys, the hit from three sides
 node js/pix.js sheet examples/movement/leap.json --times 100,200,400 --zoom 0.5 --out leap.png      # a leap's keys, its arc, a ledge climbed
+node js/pix.js sheet examples/movement/onbeat.json --times 1,3.1 --zoom 0.5 --out onbeat.png       # a recorded dance against three tempos
 ```
 
 ### openpose.js: figures as a pose guide for an AI model
@@ -608,6 +611,18 @@ For three.js films with a rigged figure who runs, jumps, lands or waits. Poses b
 - **`under(f, at, yaw)`** is where to put the root, and **`apply(f, { k, only })`** lays the frame on the rig, or part of it over a pose already made: someone really waiting, under an arm that holds a phone.
 - Put the feet back on the film's own ground with `plant.js`, using the frame's `down`. Return the toes to rest by the same amount first, or they dip into the ground. Keep a hand that holds something at least 35 cm in front of its shoulder: a recorded landing swings it behind him, and the wrist flips.
 - Time a jump by the clip's own moments (down, off, highest, touching, deepest, up), so that the feet leave and land on the beat.
+
+### onbeat.js: recorded dances on the beat
+For a rigged three.js figure who dances to a song. A real dancer keeps their own count, so a recording laid over a song drifts off it within a bar. `py/onbeat.py` finds the moments the dancer's movement lands, and this plays the recording so that each one falls on a beat.
+```sh
+.venv/bin/python py/onbeat.py clips.json --dry --sheet dances.png    # stick figures of each clip, with its landings, to pick from
+.venv/bin/python py/onbeat.py clips.json                             # writes the landings into the clips
+```
+- **`OnBeat.create(clips, { bpm })`** gives **`at(name, beat, { from, beats, every, hit, back })`**, the recording's second for a beat of the song. `from` is the second the passage starts at, `beats` how long it runs before it goes round, and `hit` how hard each landing is struck.
+- **`dancer(THREE, rig, mocap)`** dances it on a rig. **`frame(name, beat, o)`** gives a pose and **`wear(frame, { at, yaw })`** puts it on. It takes the dancer's wandering out, so the dance stays on one spot, and holds each planted foot exactly where it came down.
+- `big` pushes every move past the recording's, for a cartoon: 0.3 is broad and 1 wild. **`mix(a, b, k)`** passes from one dance to another, and `join` melts the end of a passage into its start. `back` plays a short passage there and back.
+- **`check(name, o)`** says how far any landing misses its beat. The dancer's own **`check`** measures sliding feet and the largest jump of a hand or foot, in the passage and at its join. Run it through the film's `probe(t)` for every passage used. A jump of more than about 30 cm in a 24th of a beat is a snap, not a move.
+- The worked example is `~/Source/pixel-films/control`.
 
 ### anime.js: films drawn as Japanese animation
 For films that look like anime, made in the same stages: cels inked and painted flat with hard shadows, effects drawn by hand, drawings held for two or three frames of 24, and a camera stage that shoots it all with light from behind. Everything but the camera stage draws on a plain 2D canvas. `finish` needs `gl.js` and `shoot.js`. The worked example is `~/Source/pixel-films/anime-carrier`.

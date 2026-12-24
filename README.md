@@ -63,6 +63,7 @@ film-studio/
 │   ├── anime3d.js       three.js models inked and painted as anime cels, over a drawn sea, to go with anime.js
 │   ├── animefx.js       pop anime effects: sound lettering, splinters, bursts, dots, speed lines, fireworks, puffs
 │   ├── manga.js         a moving comic page: ruled panels, screentone, sound lettering, and the page breaking apart
+│   ├── town3d.js        a Japanese town in anime3d.js: offices, flats, signs, water tanks, and streets that go by or dance
 │   ├── starry.js        drawn films: in the manner of The Starry Night, dashes along currents, rings round lights, whorls
 │   ├── brush.js         one set of drawing calls over ink, charcoal and flat colour, for props worked out as points
 │   ├── rain.js          drawn films: rain that lands, keeps off covered ground, splashes, rings puddles, hangs or runs back
@@ -727,6 +728,17 @@ For films laid out as a printed manga page whose panels move, and where the page
 - **Warping a street into a world.** **`curl({ long, k, x, y, zoom, turn })`** rolls a flat street up at both ends until it closes into a little planet, as `k` goes from 0 to 1. **`stand(g, s, up)`** moves the pen to a place along it, so a dancer or a building drawn there stays straight and undistorted, **`band`** traces the ground, and **`at`** gives the place itself.
 - **Pictures made of panels.** **`tones(picture, columns, rows)`** gives a colour for each panel of a grid, averaged over what the picture shows there. A face needs its own colours and about 64 rows to read. At 16 rows, or in two flat colours, it is noise.
 - Hold figures to a few drawings a beat and move panels and lettering at the full frame rate. Give people drawn into small panels a wider line, about 6, and the wide shot about 2.5.
+
+### town3d.js: a town in ink
+Solid buildings for a film drawn with `anime3d.js`, in place of flat boxes with windows on. Each is built once in metres, inked from one corner and kept as a picture, so a street of them costs next to nothing a frame.
+```js
+const town = Town3D.create(THREE, A3, env, { words: ['踊', '駅前'], accent: '#ff2f6a', tone: M.code });
+town.row(g, { base: 800, at: scroll, high: 300, wide: 130, seed: 4, depth: 1 });
+const { roof } = town.put(g, 'block', 960, 900, { high: 280, roof: true });
+```
+- **`row`** is a street along the page. `at` scrolls it, `depth` (0 to 2) makes it paler and finer the further off it is, `dance(g, i, w, h)` moves the pen before each building and `place(g, x)` puts the street on a curve.
+- **`put`** sets down one of its `kinds`: `office`, `flats`, `pencil`, `glass`, `house`, `board`, `drum`, `block` and `mast`. With `roof: true` the point given is the middle of its roof, for standing somebody on.
+- `tone(t)` paints a tone from white to black, `Manga.code` in a manga film and plain greys otherwise. It draws at the scale the pen is at, so a zoom doesn't thicken its lines.
 
 ### oil.js: painting in oil on a plain canvas
 For films and games that look painted in oil, as `paint.js` paints them, with no WebGL: they render with `pix` and run in any page. A flat drawing is painted over in brushstrokes laid coarse to fine. Broad strokes sweep one way over the big masses, medium ones cover the forms and small ones go only at the edges. Each takes its colour from the drawing under it, a little off its neighbours', with bristle streaks and a tail that runs dry. Drawing is in 960 x 540 logical units, scaled to the canvas, and strokes are the films' size on any screen.

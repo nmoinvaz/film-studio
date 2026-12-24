@@ -107,9 +107,16 @@ function seconds(v, map) {
 // a frame's label: its time, and its bar when there is a song map
 const stamp = (t, map) => `${t.toFixed(2)}s${map ? `  bar ${((t - map.offset) / map.bar).toFixed(2)}` : ''}`;
 
+// a film's json and its folder. Its soundtrack is given as a path or as { src }
+function film(file) {
+  const cfg = JSON.parse(fs.readFileSync(file, 'utf8')), base = path.dirname(path.resolve(file));
+  if (typeof cfg.audio === 'string') cfg.audio = { src: cfg.audio };
+  return { cfg, base };
+}
+
 // what a command needs to know of the film before any Chrome is open
 function config(o) {
-  const cfg = JSON.parse(fs.readFileSync(o._[0], 'utf8')), base = path.dirname(path.resolve(o._[0])), map = songMap(cfg, base);
+  const { cfg, base } = film(o._[0]), map = songMap(cfg, base);
   const [W, H] = SIZE || [cfg.art.width, cfg.art.height];
   return { cfg, base, map, W, H, time: v => seconds(v, map) };
 }
@@ -149,7 +156,7 @@ async function inbox() {
 }
 
 async function open(configPath, defs) {
-  const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8')), base = path.dirname(path.resolve(configPath));
+  const { cfg, base } = film(configPath);
   if (SIZE) [cfg.art.width, cfg.art.height] = SIZE;
   const W = cfg.art.width, H = cfg.art.height;
   const texts = Object.entries(cfg.film.texts || {}).map(([k, f]) => `const ${k} = ${JSON.stringify(fs.readFileSync(path.join(base, f), 'utf8'))};`).join('\n');
@@ -444,8 +451,10 @@ function run(cmd, argv) {
 
 // Renders the range in chunks, each in its own shoot process, then joins them and adds the soundtrack.
 async function video(o) {
+  const heard = film(o._[0]), track = !o.silent && heard.cfg.audio && path.join(heard.base, String(heard.cfg.audio.src));
+  if (track && !fs.existsSync(track)) throw new Error(`no soundtrack at ${track}`);
   if (o.single || o.part) return videoRange(o);
-  const configPath = o._[0], cfg = JSON.parse(fs.readFileSync(configPath, 'utf8')), base = path.dirname(path.resolve(configPath));
+  const configPath = o._[0], { cfg, base } = film(configPath);
   const map = songMap(cfg, base), fps = Number(o.fps || 30), from = seconds(o.from || 0, map), to = seconds(o.to || cfg.loop, map);
   const jobs = Math.max(1, Number(o.jobs || 2)), per = Math.max(1, Math.round(Number(o.chunk || 30) * fps));
   const file = draft(o.out || path.join(base, 'dist', 'film.mp4'));

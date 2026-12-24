@@ -45,17 +45,30 @@
 // The page loads the film's scripts and texts exactly as the player does, waits for the film's ready promise if it
 // has one, then draws each requested time.
 // With oidnDenoise on the path, the page can denoise a path-traced frame through window.oidnDenoise (js/oidn.js).
-// Set CHROME to Chrome's path if it isn't in /Applications.
+// sheet, still, crops and check use chrome-headless-shell when puppeteer's cache holds one (npx @puppeteer/browsers
+// install chrome-headless-shell@stable --path ~/.cache/puppeteer). It starts faster and takes half the memory, but a
+// few pixels come out a shade different, so the rest use Chrome.
+// Set CHROME to a browser's path to use it for everything, or if Chrome isn't in /Applications.
 'use strict';
 const fs = require('fs');
 const http = require('http');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const puppeteer = require('puppeteer-core');
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
 const oidn = require('./oidn');
 let SIZE = null;
-const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+let browserPath = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+// The newest chrome-headless-shell in puppeteer's cache, or null.
+function headlessShell() {
+  const cache = process.env.PUPPETEER_CACHE_DIR || path.join(os.homedir(), '.cache', 'puppeteer');
+  const folders = dir => (fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => path.join(dir, d.name)) : []);
+  const version = dir => path.basename(dir).split('-').pop();
+  return folders(path.join(cache, 'chrome-headless-shell')).sort((a, b) => version(b).localeCompare(version(a), 'en', { numeric: true }))
+    .flatMap(folders).map(dir => path.join(dir, 'chrome-headless-shell')).find(f => fs.existsSync(f)) || null;
+}
 
 function args(argv) {
   const out = { _: [] };
@@ -191,7 +204,7 @@ ${scripts}
   pages.add(pagePath);
   fs.writeFileSync(pagePath, html);
   const browser = await puppeteer.launch({
-    executablePath: CHROME, headless: true,
+    executablePath: browserPath, headless: true,
     // a path-traced frame can take minutes, past puppeteer's default of three
     protocolTimeout: 2 * 3600 * 1000,
     args: ['--allow-file-access-from-files', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=metal', '--enable-webgl', '--hide-scrollbars',
@@ -552,5 +565,6 @@ async function video(o) {
 const o = args(process.argv.slice(2));
 SIZE = o.size ? String(o.size).split('x').map(Number) : null;
 const cmd = o._.splice(1, 1)[0];
+if (!process.env.CHROME && ['sheet', 'still', 'crops', 'check'].includes(cmd)) browserPath = headlessShell() || browserPath;
 ({ sheet, still, crops, check, pops, video, probe: probeCmd }[cmd] || (() => { console.error('usage: shoot.js film.json sheet|still|crops|check|pops|video|probe ...'); process.exit(2); }))(o)
   .then(() => process.exit(0), e => { console.error(e); process.exit(1); });

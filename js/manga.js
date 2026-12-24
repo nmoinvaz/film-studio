@@ -23,6 +23,12 @@
 //   drops(g, x, y, r, o)  blobs of ink or paint thrown out from a point, o.u seconds ago
 //   sfx(g, text, x, y, size, o)  sound lettering cut by hand. o.u is how long it has been up, in drawings, for its pop
 //   crack(x, y, o)        a page's broken pieces round a point; shatter() throws them and cracks() draws where they'll part
+//   tones(picture, m, n)  the picture's colours averaged over a grid m wide and n high, row by row, for a picture made of
+//                         panels. Reads the canvas back, so keep what it returns
+//   curl(o)               a street o.long px from end to end that rolls up into a little planet as o.k goes 0 to 1. Its middle
+//                         is at o.x, o.y, o.zoom shrinks it and o.turn spins it. at(s, up) gives [x, y, angle, scale] for a
+//                         place s along it and up above it, stand(g, s, up) moves the pen there so whatever is drawn at 0, 0
+//                         stands straight up from the ground, and band(g, a, b, top, bottom) traces the ground itself
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.Manga = factory();
@@ -122,7 +128,19 @@ void main() {
         g.save(); g.translate(px, py); g.rotate(turn); g.scale(s, s * (Math.abs(flip) < 0.06 ? 0.06 : flip)); g.translate(-mx, -my); trace(g, p); g.save(); g.clip(); if (flip > 0) g.drawImage(picture, 0, 0); else { g.fillStyle = '#ffffff'; g.fill(); } g.restore(); if (w > 0) { g.strokeStyle = '#ffffff'; g.lineWidth = 9; g.stroke(); g.strokeStyle = ink; g.lineWidth = 3.5; g.stroke(); } g.restore();
       });
     }
-    return { print, code, panel, move, middle, trace, focus, rush, burst, drops, sfx, crack, cracks, shatter, paper, ink };
+    function tones(picture, m, n) {
+      const sheet = (w, h, from) => { const c = env.makeCanvas(w, h), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(from, 0, 0, w, h); return c; };
+      let by = 2 ** Math.max(0, Math.round(Math.log2(picture.height / n))), c = sheet(m * by, n * by, picture); while (by > 1) { by /= 2; c = sheet(m * by, n * by, c); }
+      const d = c.getContext('2d').getImageData(0, 0, m, n).data; return Array.from({ length: m * n }, (_, i) => `rgb(${d[i * 4]},${d[i * 4 + 1]},${d[i * 4 + 2]})`);
+    }
+    function curl({ long = W * 2, k = 0, x = W / 2, y = H * 0.9, zoom = 1, turn = 0 } = {}) {
+      const bend = Math.max(1e-4, k) * TAU / long, R = zoom / bend, cy = y + R;
+      const at = (s, up = 0) => { const a = s * bend + turn, r = Math.max(0, R + up * zoom); return [x + r * Math.sin(a), cy - r * Math.cos(a), a, zoom]; };
+      const stand = (g, s, up = 0) => { const [px, py, a, z] = at(s, up); g.translate(px, py); g.rotate(a); g.scale(z, z); };
+      const band = (g, a, b, top, bottom, n = 96) => trace(g, [...Array.from({ length: n + 1 }, (_, i) => at(lerp(a, b, i / n), top)), ...Array.from({ length: n + 1 }, (_, i) => at(lerp(b, a, i / n), bottom))]);
+      return { at, stand, band, radius: R, middle: [x, cy] };
+    }
+    return { print, code, panel, move, middle, trace, focus, rush, burst, drops, sfx, crack, cracks, shatter, tones, curl, paper, ink };
   }
   return { create, code };
 });

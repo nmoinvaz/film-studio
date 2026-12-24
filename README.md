@@ -722,6 +722,8 @@ For films laid out as a printed manga page whose panels move, and where the page
 - **Panels.** **`panel(g, points, draw, { line, draw, wobble })`** rules a frame of any shape and clips a drawing to it. **`move(points, { dx, dy, rot, size })`** shifts one, for panels that slide in or tumble.
 - **Marks.** **`focus`** draws lines racing in to a point, **`rush`** straight speed lines, **`burst`** a spiked explosion in rings of colour, **`drops`** thrown paint, and **`sfx`** sound lettering that lands big and settles.
 - **Breaking the page.** **`crack(x, y)`** plans the pieces, **`cracks(g, C, u)`** draws the cracks spreading, and **`shatter(g, picture, C, seconds)`** throws the pieces off whatever is drawn under them.
+- **Warping a street into a world.** **`curl({ long, k, x, y, zoom, turn })`** rolls a flat street up at both ends until it closes into a little planet, as `k` goes from 0 to 1. **`stand(g, s, up)`** moves the pen to a place along it, so a dancer or a building drawn there stays straight and undistorted, **`band`** traces the ground, and **`at`** gives the place itself.
+- **Pictures made of panels.** **`tones(picture, columns, rows)`** gives a colour for each panel of a grid, averaged over what the picture shows there. A face needs its own colours and about 64 rows to read. At 16 rows, or in two flat colours, it is noise.
 - Hold figures to a few drawings a beat and move panels and lettering at the full frame rate. Give people drawn into small panels a wider line, about 6, and the wide shot about 2.5.
 
 ### oil.js: painting in oil on a plain canvas

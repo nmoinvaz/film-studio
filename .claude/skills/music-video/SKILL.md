@@ -371,6 +371,10 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
   fixed scream through a whole study read as "the guy's mouth is stuck open lol".
 - Hang a loose shirt's hem from the hips, not the thighs. Weighted to the thighs it rides up as he sits or runs, and
   the user saw it at once.
+- Keep a lamp that casts shadows clear of anything that moves past it, or set its `shadow.camera.near` beyond them. Boxes
+  sliding by a lamp cut its light off for a few frames at a time, which read as a flicker over the whole shot.
+- Change a color in a world drawn through `js/warp.js` on the mesh's own `material`. It clones every material it is
+  given, so the variable that made one no longer reaches the picture.
 - Look for pops before the full render with `node js/shoot.js film/film.json pops --jobs 3`. It lists every frame that
   differs from the last by more than twice its neighbors' usual change. Return `cuts` and `hits` from the film
   (`Anime.reel` gives them), or every cut is listed too. Such a scan found a bubble flying through the lens that no

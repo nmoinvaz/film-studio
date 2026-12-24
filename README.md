@@ -56,7 +56,7 @@ film-studio/
 │   ├── plant.js         a rigged three.js figure's feet laid flat on the ground under them, heels and toes lifting
 │   ├── reach.js         a rigged three.js figure's arm moved from the shoulder blade, its elbow bending its own way
 │   ├── mocap.js         real people's recorded movement on a rigged three.js figure, whole or laid over a pose
-│   ├── onbeat.js        recorded dances locked to a song's beat, danced on the spot, broadened and blended
+│   ├── onbeat.js        recorded dances locked to a song's beat, and moves made by hand, broadened and blended
 │   ├── anime.js         drawn films: Japanese cel animation of nine kinds, faces, drawn effects, held timing, film
 │   ├── anime3d.js       three.js models inked and painted as anime cels, over a drawn sea, to go with anime.js
 │   ├── animefx.js       pop anime effects: sound lettering, splinters, bursts, dots, speed lines, fireworks, puffs
@@ -618,7 +618,7 @@ For three.js films with a rigged figure who runs, jumps, lands or waits. Poses b
 - When a clip is laid along a path of the film's own, set the frame's `hip.x` and `hip.z` to 0 the whole time. Faded out, the clip's own travel throws him forward and back in a few frames.
 - **`shoot.js film.json moves`** lists every wrist bent too far and every sudden change of speed in the film.
 
-### onbeat.js: recorded dances on the beat
+### onbeat.js: dances on the beat
 For a rigged three.js figure who dances to a song. A real dancer keeps their own count, so a recording laid over a song drifts off it within a bar. `py/onbeat.py` finds the moments the dancer's movement lands, and this plays the recording so that each one falls on a beat.
 ```sh
 .venv/bin/python py/onbeat.py clips.json --dry --sheet dances.png    # stick figures of each clip, with its landings, to pick from
@@ -628,6 +628,8 @@ For a rigged three.js figure who dances to a song. A real dancer keeps their own
 - **`dancer(THREE, rig, mocap)`** dances it on a rig. **`frame(name, beat, o)`** gives a pose and **`wear(frame, { at, yaw })`** puts it on. It takes the dancer's wandering out, so the dance stays on one spot, and holds each planted foot exactly where it came down.
 - `big` pushes every move past the recording's, for a cartoon: 0.3 is broad and 1 wild. **`mix(a, b, k)`** passes from one dance to another, and `join` melts the end of a passage into its start. `back` plays a short passage there and back.
 - **`check(name, o)`** says how far any landing misses its beat. The dancer's own **`check`** measures sliding feet and the largest jump of a hand or foot, in the passage and at its join. Run it through the film's `probe(t)` for every passage used. A jump of more than about 30 cm in a 24th of a beat is a snap, not a move.
+- **`move(m, beat, { snap, over, big, mirror, stay })`** dances a move made by hand, for the signature move a film needs and nobody has recorded. A move is a few keys on the count. Each says where the hands are from their own shoulders, where the feet are from the middle of the floor, and how the hips, chest and head turn. The body arrives on the beat, runs a little past and settles, and a foot that has to move lifts by itself. `both` does it again from the other side, and a hand set to `'grab'` holds the other wrist. It mixes with a recorded dance.
+- **`OnBeat.fits(m)`** says whether a made move asks a hand or a foot past the length of its limb. Look at the keys and the beats between them on a figure as well, from the front and the side.
 - The worked example is `~/Source/pixel-films/control`.
 
 ### anime.js: films drawn as Japanese animation

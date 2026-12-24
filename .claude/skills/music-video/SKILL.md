@@ -394,6 +394,9 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - Dance a rigged figure from a recording with `js/onbeat.js`, never from blended poses, and run its `check` on every
   passage first. In the Control film a check found wrists jumping 50 cm in one step whenever a dancer turned round, which
   half-beat contact sheets had not shown.
+- Give a dance film one move of its own, and make it with `move` in `js/onbeat.js`. Play three to the song side by side for
+  the user to pick from. Then build the story on it: show where it comes from early on, let each new character catch it,
+  and end on it. In the Control film the move is a ticket gate, seen in the first shots as commuters tap through one.
 - Call `updateMatrixWorld` on the camera before turning a point on the screen into a place in the scene. An arm aimed with
   the last frame's camera missed its mark, and by a different amount in each chunk of a render.
 - Add `--jobs 3` to `sheet`, `crops`, `check`, `pops` and `moves`, but not while a render is running.

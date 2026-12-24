@@ -555,6 +555,70 @@ def birdsong(dur, v=1.0, density=1.0, low=2200, high=6000, seed_=11):
     return out * v * 0.2
 
 
+def boom(v=1.0, size=1.0, seed_=9):
+    """An explosion (stereo): a crack, a blast that darkens as it dies away, and a low drop under them. size 0.4 is a
+    grenade across the street, 1 a car going up and 2 a building, longer and deeper."""
+    r = np.random.default_rng(seed_)
+    n = int((1.2 + 1.4 * size) * SR)
+    t = tt(n)
+    f = 26 + (110 / size - 26) * np.exp(-t / (0.12 * size))
+    drop = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.clip(t / 0.003, 0, 1) * np.exp(-t / (0.3 + 0.22 * size))
+    out = np.zeros((n, 2))
+    for ch in range(2):
+        src = r.standard_normal(n)
+        crack = signal.sosfilt(bp(800, 6000), src) * np.exp(-t / 0.045)
+        blast = signal.sosfilt(lp(900 / size), src) * np.exp(-t / (0.22 + 0.2 * size))
+        rumble = signal.sosfilt(lp(120), src) * np.clip(t / 0.08, 0, 1) * np.exp(-t / (0.4 + 0.45 * size))
+        out[:, ch] = crack * 0.5 + blast * 5 * np.sqrt(size) + rumble * 6 + drop * 1.1
+    out = np.tanh(out * 0.9)
+    return out * np.clip((n - np.arange(n)) / (0.2 * SR), 0, 1)[:, None] * v
+
+
+def flyby(dur, v=1.0, peak=0.45, near=1.0, side=1, seed_=13):
+    """A jet or a fast machine going past in dur seconds (stereo): a roar and a hiss that swell to `peak` of the way
+    through, its whine falling as it goes by. near 0.5 passes far off and slowly, 2 close and sudden. side 1 goes
+    from left to right and -1 from right to left."""
+    r = np.random.default_rng(seed_)
+    n = int(dur * SR)
+    t = tt(n) / dur
+    past = (t - peak) * near / 0.16
+    e = 0.06 + 0.94 / (1 + past ** 2)
+    whine = np.sin(2 * np.pi * np.cumsum(1050 - 350 * past / np.sqrt(1 + past ** 2)) / SR)
+    roar = signal.sosfilt(bp(40, 420), r.standard_normal(n))
+    hiss = signal.sosfilt(bp(700, 5200), r.standard_normal(n))
+    # the hiss is heard as it comes, and the low roar is what it leaves behind
+    y = (roar * (4 + 3 * np.tanh(past)) + hiss * (0.9 - 0.4 * np.tanh(past)) + whine * 0.12) * e
+    y *= np.clip(t * dur / 0.1, 0, 1) * np.clip((1 - t) * dur / 0.3, 0, 1)
+    p = side * past / np.sqrt(1 + past ** 2) * 0.85
+    y = np.stack([y * np.cos((p + 1) * np.pi / 4), y * np.sin((p + 1) * np.pi / 4)], 1)
+    return y / np.abs(y).max() * 0.9 * v
+
+
+def alarm(dur, v=1.0, low=620, high=830, rate=1.2):
+    """A two-tone alarm for dur seconds, going from high to low and back `rate` times a second."""
+    n = int(dur * SR)
+    t = tt(n)
+    p = 2 * np.pi * np.cumsum(np.where((t * rate) % 1 < 0.5, high, low)) / SR
+    y = np.sin(p) + 0.3 * np.sin(3 * p) + 0.12 * np.sin(5 * p)
+    return y * np.clip(t / 0.01, 0, 1) * np.clip((dur - t) / 0.05, 0, 1) * 0.6 * v
+
+
+def fire(dur, v=1.0, crackle=1.0, seed_=17):
+    """A fire burning for dur seconds (stereo), looping without a seam: a low, uneven roar and the snap of the wood.
+    crackle 0 is a steady blaze and 2 a fresh, spitting one."""
+    r = np.random.default_rng(seed_)
+    n = int(dur * SR)
+    fr = np.fft.rfftfreq(n, 1 / SR)
+    shape = (fr / 120) / (1 + (fr / 120) ** 2) / (1 + (fr / 900) ** 2)
+    slow = _shaped(r, n, (fr < 5) * (fr > 0))
+    out = np.stack([_shaped(r, n, shape) * (0.7 + 0.3 * slow), _shaped(r, n, shape) * (0.7 + 0.3 * np.roll(slow, n // 7))], 1)
+    for _ in range(int(dur * 16 * crackle)):
+        m = int(r.uniform(0.004, 0.02) * SR)
+        snap = signal.sosfilt(bp(1200, 7000), r.standard_normal(m)) * np.exp(-tt(m) / 0.003)
+        _scatter(out, snap * r.uniform(0.1, 1) ** 2, r.uniform(0, dur), r.uniform(-0.7, 0.7))
+    return out * v * 0.4
+
+
 # ------------------------------------------------------------------ songs, buses, mixing
 class Bus:
     def __init__(self, n):

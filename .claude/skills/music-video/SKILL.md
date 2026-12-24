@@ -400,6 +400,17 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - Dance a rigged figure from a recording with `js/onbeat.js`, never from blended poses, and run its `check` on every
   passage first. In the Control film a check found wrists jumping 50 cm in one step whenever a dancer turned round, which
   half-beat contact sheets had not shown.
+- Never let a panel's edge, a gutter or an inset cross a face. Measure each figure's own chin and belt at every drawing and
+  cut there. Gutters set from one dancer cut the others across the mouth, and the user saw it at once. The same goes for
+  what is drawn over people: check each inset against the heads under it.
+- Show a figure that comes up from behind an edge as far as the belt, with both arms joined on. A head and a loose hand
+  above a roof line read as "the conductor's head is cut off".
+- Give every shot something new on every beat, the quiet ones too. A portrait held for four beats was "a single image" and
+  the user disliked it both times. The same shush told in three panels, the man nearer in each, kept the joke and the hush.
+- Have big things meet, not miss: a train that burst through a mountain, left its shape in it and wore its snow as a hat
+  was what the user wanted from a train that jumped over one.
+- Thread one silent bystander through a comic film, such as a pigeon that boards with everyone else, and give it a small
+  thing to do in each place. It costs one drawing and gives every scene a second joke.
 - Give a dance film one move of its own, and make it with `move` in `js/onbeat.js`. Play three to the song side by side for
   the user to pick from. Then build the story on it: show where it comes from early on, let each new character catch it,
   and end on it. In the Control film the move is a ticket gate, seen in the first shots as commuters tap through one.

@@ -68,6 +68,7 @@ film-studio/
 │   ├── carry.js         boxes lifted, crates pushed or dragged on a rope, bottles handed over and shoes tied, with hands that hold them
 │   ├── held.js          mugs, scissors, balls, a bat and a club as three.js meshes that know how a hand takes them, for grip.js
 │   ├── mouth.js         chewing, drinking and blowing a gum bubble on a rigged three.js face
+│   ├── face.js          a rigged three.js face that talks sound by sound, listens, laughs, cries, and watches things move
 │   ├── mocap.js         real people's recorded movement on a rigged three.js figure, whole or laid over a pose
 │   ├── onbeat.js        recorded dances locked to a song's beat, and moves made by hand, broadened and blended
 │   ├── anime.js         drawn films: Japanese cel animation of nine kinds, faces, drawn effects, held timing, film
@@ -718,6 +719,17 @@ uv run --with cmudict --with numpy --with scipy py/lipsync.py line.wav "My mom b
 ```
 - It writes the time of every sound and word, and how much the voice leans on each word. Against a speech engine's own marks for five lines, words began within 48 ms, and half of them within 33 ms or less.
 - `--say "Moinvaz=M OY1 N V AE2 Z"` spells out a name the dictionary doesn't have, and `--show line.png` draws the voice with each sound marked on it.
+
+### face.js: talking, laughing, crying, watching
+One expression held is a mask, and a mouth that only opens and shuts is a puppet's.
+```js
+const face = Face.create(THREE, rig);
+pose(rig, t); face.wear(face.talk(t, { sounds: LINE, from: 2 })); face.watch(t, ball);
+```
+- **`talk(t, { sounds })`** takes a line from `py/lipsync.py`. The lips meet on m, b and p, the lower one goes under the teeth for f and v, they round before an oo, and each sound leans on the next. Load `mouth.js` too, for the teeth and tongue. `track` takes a voice from `py/mouth.py` instead.
+- **`listen`** nods just after the words that count. **`laugh`** and **`cry`** come in bursts of breath that shake the shoulders and die away. **`tears(scene, { side })`** run down the skin.
+- **`watch(t, target)`** moves the eyes first and the head after them.
+- **`mix(a, b, k)`** and **`blend(...)`** put them together, and `wear` puts the result on once the body is posed.
 
 ### flow.js: movement that isn't on strings
 Load it with every recording. A body reads as a puppet when its feet slide and hover, when its fingers are cast in one shape, and when every part starts and stops at once.

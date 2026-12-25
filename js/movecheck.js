@@ -44,7 +44,7 @@ const LIMIT = {
 // what easing between the keys gives, and short how far a level falls below what it must clear, past its give.
 const LIMIT_IN = { swing: { pop: 0.5 }, onbeat: { late: 1, back: 0.01, reach: 0.05, leg: 0.03, order: 0 },
   rain: { jump: 0.01, wet: 0.5, off: 0.5 }, umbrella: { stretch: 0.01, poke: 3, bare: 0 }, phone: { off: 2, early: 0.02, under: 0.01, brief: 0 },
-  body: { past: 1, snap: 6, slip: 0.01, changed: 0, missed: 0, wrong: 1.5 }, solid: { wide: 1e-3 }, flow: { over: 1e-6, jolt: 1, short: 5e-4, key: 1e-6, off: 1e-6 }, throw: { fall: 0.01, under: 0.01 } };
+  body: { past: 1, snap: 6, slip: 0.01, changed: 0, missed: 0, wrong: 1.5 }, solid: { wide: 1e-3 }, flow: { over: 1e-6, jolt: 1, short: 5e-4, key: 1e-6, off: 1e-6 }, face: { parted: 0.1, still: 0, jolt: 0.14, past: 0, late: 0.12 }, throw: { fall: 0.01, under: 0.01 } };
 
 // ---------- the cases ----------
 // each module gives [name, fn] pairs; fn returns its check's numbers
@@ -349,6 +349,17 @@ const CASES = {
       ['through four poses', path([[0, 0], [1, 40], [2.2, 90], [3, 110], [4, 180]])], ['there and back', path([[0, 0], [1, 60], [2, 20], [3, 20], [4, 90]])], ['a quick one between slow ones', path([[0, 0], [1.8, 10], [2.1, 80], [4, 95]])],
       ['a roll over corners', level(t => Math.max(...[[0.9, 0.3], [0.9, -0.3], [-0.9, 0.3], [-0.9, -0.3]].map(([x, y]) => -(x * Math.sin(t * 3) + y * Math.cos(t * 3)))))], ['hands and feet in turn', level(t => Math.abs(Math.sin(t * 4)) * 0.2)],
       ['steps, a ramp and a hill', () => { const g = F.ground([{ x: [-1, 1], z: [1, 2], y: 0.2 }, { x: [-1, 1], z: [1.5, 2], y: 0.4 }, { x: [-1, 1], z: [3, 5], y: [0, 0.5] }, (x, z) => z > 6 ? (z - 6) * 0.1 : 0]); return { off: Math.max(...[[0, 0, 0], [0, 1.2, 0.2], [0, 1.7, 0.4], [2, 1.7, 0], [0, 4, 0.25], [0, 8, 0.2]].map(([x, z, y]) => Math.abs(g.at(x, z) - y)), Math.abs(g.slope(0, 4)[1] - 0.25), Math.abs(g.slope(0, 8)[1] - 0.1), Math.abs(g.slope(0, 1.2)[1])) }; }],
+    ];
+  },
+  face() {
+    const F = J('face'), step = 1 / 60, line = L => { let t = 0.2; const sounds = L.map(([n, d]) => { const q = [t, t + d, n]; t += d; return q; }); return { seconds: t + 0.2, sounds, words: [[0.2, t, 'word', 1]] }; };
+    const over = (f, to) => { let jolt = 0, past = 0, last = null; for (let t = 0; t < to; t += step) { const v = f(t), u = { ...v.units, breath: 5 * v.chest, nod: 3 * v.head, tip: 3 * v.side, shrug: v.shoulders }; for (const n in u) { if (!(n in v.units)) { if (last) jolt = Math.max(jolt, Math.abs(u[n] - last[n])); continue; } past = Math.max(past, u[n] - 1, -u[n]); if (last) jolt = Math.max(jolt, Math.abs(u[n] - (last[n] || 0))); } last = u; } return { past: Math.max(0, past - 1e-9), jolt }; };
+    // the lips come together on every m, b and p, and the jaw drops between them
+    const talk = L => () => { const q = line(L), f = t => F.talk(t, { sounds: q }); let parted = 0, still = 0, late = 0; for (const [a, b, n] of q.sounds) { const S = Array.from({ length: 9 }, (_, i) => f(a + (b - a) * i / 8)); if (/^[MBP]$/.test(n)) { const shut = S.map(v => v.shut || 0); parted = Math.max(parted, 1 - Math.max(...shut)); late = Math.max(late, Math.abs((shut.indexOf(Math.max(...shut)) / 8 - 0.5) * (b - a))); } if (/^A[AE]$/.test(n) && Math.max(...S.map(v => v.units.jawOpen || 0)) < 0.25) still++; } return { parted, still, late, ...over(f, q.seconds) }; };
+    return [
+      ['mama, baby, papa', talk([['M', 0.08], ['AA', 0.14], ['M', 0.07], ['AH', 0.1], ['B', 0.07], ['EY', 0.16], ['B', 0.06], ['IY', 0.12], ['P', 0.08], ['AA', 0.14], ['P', 0.08], ['AH', 0.12]])],
+      ['said slowly', talk([['M', 0.16], ['AE', 0.3], ['P', 0.16], ['AA', 0.32], ['B', 0.15], ['OW', 0.34]])],
+      ['a laugh', () => over(t => F.laugh(t, { from: 0.3, to: 7 }), 8)], ['crying', () => over(t => F.cry(t, { from: 0.3, to: 8 }), 9)], ['someone listening', () => over(t => F.listen(t, { from: 0.3, to: 6, seed: 2 }), 7)],
     ];
   },
 };

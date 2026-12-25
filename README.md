@@ -62,6 +62,7 @@ film-studio/
 │   ├── plant.js         a rigged three.js figure's feet laid flat on the ground under them, heels and toes lifting
 │   ├── reach.js         a rigged three.js figure's arm moved from the shoulder blade, its elbow bending its own way
 │   ├── flow.js          feet that stand, fingers that trail and poses that run through one another, so a figure doesn't move like a puppet
+│   ├── weight.js        a rigged figure that leans to bear what it lifts, pushes or pulls, its weight kept over its feet
 │   ├── held.js          mugs, scissors, balls, a bat and a club as three.js meshes that know how a hand takes them, for grip.js
 │   ├── mouth.js         chewing, drinking and blowing a gum bubble on a rigged three.js face
 │   ├── mocap.js         real people's recorded movement on a rigged three.js figure, whole or laid over a pose
@@ -721,6 +722,16 @@ body.steady(t, pose); run.stand(t); rig.fingers('l', run.trail('l', shape, t));
 - **`check()`** on a reading gives the slide, the hover and how far the toes point up off the floor, before and after.
 - **`Flow.ground(shapes)`** is ground that isn't flat: steps and boxes as `{ x, z, y }`, a ramp with two heights for `y`, or a function of `x` and `z`. Give it to `read` as `{ ground }`. A foot that is down stands on what is under it, tilted to a ramp, one in the air clears an edge, and the hips rise and sink with the feet. Add `carry: true` for a recording made on a flat floor, whose body has to be lifted over a curb it never met.
 - **`read(mocap, name, { lying: true })`** is for getting down to the floor and up again. It lays the body on whatever part is lowest and keeps it from sinking or floating. **`Flow.touch(THREE, rig, solid)`** takes the points it rests on from the figure's own skin. Points set by hand left it 7 cm up.
+
+### weight.js: loads that weigh something
+People recorded miming with empty hands stand as if a crate were made of air. This works out where the weight falls, the load, the push and the speeding up reckoned in, and leans the body until it falls between the feet.
+```js
+const weight = Weight.create(THREE, rig, { kg: 80 });
+const brace = weight.plan(pose, { from: 0, to: 6, load: t => [{ kg: 25, at: box(t) }] });    // once
+pose(t); brace(t);                                                                            // then the hands back on the box
+```
+- A push or a pull is `{ force, at }` in newtons. **`off(t)`** says how far outside the feet the weight falls, before and after.
+- **`Weight.heave({ at })`** is a clock that slows as a load is taken up, because nothing heavy leaves the floor at once.
 
 ### solid.js: how thick a body is
 A skeleton is only lines, so two arms cross and a hand sinks into a back with every joint in its range. This measures the skin and the clothes from the meshes, whoever it is.

@@ -41,7 +41,8 @@
 // and --hosts as video does, to share them with other Macs too.
 //
 // Every command takes --size 960x540 to render smaller, and --define KEY=value,KEY2=value to set self.KEY in the
-// page before the film loads, so one render can try a variant without editing the film. A value can hold commas.
+// page before the film loads, so one render can try a variant without editing the film. A value can hold commas, and
+// --define can be given more than once.
 // A film laid out in pixels of one size, whatever width it is given, says "fixed": true beside its art's width and
 // height. It then draws at that size and is shrunk to --size, where it would otherwise show its top left corner. probe writes the film's
 // own probe(t) for every step, for timing events to when their subject is in frame. video writes the next
@@ -99,7 +100,7 @@ function args(argv) {
     if (a.startsWith('--')) {
       const k = a.slice(2), next = argv[i + 1];
       if (next === undefined || next.startsWith('--')) out[k] = true;
-      else { out[k] = next; i++; }
+      else { out[k] = k === 'define' && out[k] ? `${out[k]},${next}` : next; i++; }
     } else out._.push(a);
   }
   return out;

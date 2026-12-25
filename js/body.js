@@ -38,6 +38,8 @@
 //   Body.landings(track, fps)   where one figure comes down from a jump onto its feet, from its moments in order, each { t, at, feet } as take()
 //     gives them. Each landing is { t, fell, tilt, toes }: how far its hips fell in leg lengths, then the worst of its feet in the
 //     fifth of a second after: how far a sole that stays put is from level, and how far its toes are bent up, in degrees
+//   Body.leaps(track, fps)   where one joint jumps in a single frame far more than in the frames round it, as a solver that changed its mind
+//     makes it: { t, joint, by }, by in leg lengths. A frame where most of the body jumps is a cut, and left out
 //   Body.draw(g, at, bad, { x, y, size })   a figure as sticks, from in front of its own chest, from its side and its hands
 //     close up, what is broken ringed. at is where each bone is, as take() gives it. It is about 1.8 sizes wide and 1 high
 //   Body.marks(at, bad, { each })   where to ring what is wrong in the picture, each { p, r, joints }
@@ -419,6 +421,15 @@
     }
     return out;
   }
+  function leaps(track, fps) {
+    const names = ['head', ...['lowerarm', 'hand', 'middle_03', 'calf', 'foot'].flatMap(n => [`${n}_l`, `${n}_r`])].filter(n => track[0] && track[0].at[n]), n = track.length, least = 0.025 * (60 / fps) ** 2, out = [];
+    const whole = i => i > 0 && i < n - 1 && track[i + 1].t - track[i - 1].t < 2.5 / fps, legs = q => len(sub(q.at.thigh_l, q.at.calf_l)) + len(sub(q.at.calf_l, q.at.foot_l)), jerk = names.map(k => track.map((q, i) => whole(i) ? len(sub(sub(track[i + 1].at[k], q.at[k]), sub(q.at[k], track[i - 1].at[k]))) / legs(q) : 0));
+    for (let i = 1; i < n - 1; i++) {
+      const L = names.map((joint, j) => { const by = jerk[j][i]; if (by < least) return null; const W = []; for (let k = 3; k <= 8; k++) for (const m of [i - k, i + k]) if (m > 0 && m < n - 1) W.push(jerk[j][m]); W.sort((a, b) => a - b); return by > 4 * (W[W.length >> 1] || 0) ? { t: track[i].t, joint, by } : null; }).filter(Boolean);
+      if (!L.length || L.length > names.length / 2) continue; const top = L.reduce((a, b) => b.by > a.by ? b : a), last = out.at(-1); if (last && top.t - last.t < 0.12) { if (top.by > last.by) Object.assign(last, top); } else out.push(top);
+    }
+    return out;
+  }
   function watch(THREE) {
     const known = new Map(), up = THREE.Skeleton.prototype.update; let on = false, seen = [];
     THREE.Skeleton.prototype.update = function () {
@@ -430,5 +441,5 @@
     const take = () => { on = false; const all = new Map(); for (const [k, now] of seen) all.set(`${k.core.rest.head.p.map(v => v.toFixed(3))}|${now.head.map(v => v.toFixed(3))}|${now.hand_l.map(v => v.toFixed(3))}`, [k, now]); seen = []; return [...all.values()].map(([k, now]) => { const { D, at } = k.core.read(now), m = k.core.measure(D, at); return { id: k.id, at, bad: over(m), feet: k.core.feet(D, m) }; }); };
     return { start() { on = true; seen = []; }, take };
   }
-  return { create, core, plain, about, watch, landings, over, marks, draw, RANGE };
+  return { create, core, plain, about, watch, landings, leaps, over, marks, draw, RANGE };
 });

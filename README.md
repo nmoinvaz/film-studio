@@ -106,6 +106,7 @@ film-studio/
 │   ├── cast.py          rigged people of any age and build for three.js films, made with Blender and MakeHuman from a JSON file
 │   ├── onbeat.py        the moments a recorded dance lands, for onbeat.js, and stick-figure sheets to pick one from
 │   ├── mouth.py         lip shapes (open, round, wide) at 30 fps from a vocal stem
+│   ├── lipsync.py       when each sound of a spoken line is said, from the recording and its words, for face.js
 │   ├── lyricmatch.py    where a song's words fit a film's idea, by time and bar, never printing a lyric
 │   ├── filmcheck.py     a finished video against its film: frames, black and still stretches, sound against the song
 │   ├── pacing.py        where a finished film goes slow: motion and new pictures for every bar of its song
@@ -709,6 +710,14 @@ const b = mouth.bubble(t, { start: 3 }); rig.face(b.face); mouth.tuck(); gum.set
 - **`tuck()`** draws the teeth back while the lips are together, where they would show at the corners of a mouth that doesn't quite shut.
 - **`inner(units, { tip, out })`** takes the place of `tuck` for a mouth that opens wide. The lower teeth go down with the jaw and the tongue rises or comes out. Left alone, the face units move only the skin.
 - **`seal(units)`** is the `mouthClose` that brings the lips together along their whole line. Pressed lips meet in the middle and still gape at the corners. **`open(units)`** is the widest gap left, in millimetres.
+
+### lipsync.py: every sound of a line
+`mouth.py` hears how loud and how bright a voice is, which does for a singer in a wide shot. It can't tell an m from an n, so the lips never meet. This is told the words and finds each sound in the recording.
+```sh
+uv run --with cmudict --with numpy --with scipy py/lipsync.py line.wav "My mom bought five blue fish." --out line.json
+```
+- It writes the time of every sound and word, and how much the voice leans on each word. Against a speech engine's own marks for five lines, words began within 48 ms, and half of them within 33 ms or less.
+- `--say "Moinvaz=M OY1 N V AE2 Z"` spells out a name the dictionary doesn't have, and `--show line.png` draws the voice with each sound marked on it.
 
 ### flow.js: movement that isn't on strings
 Load it with every recording. A body reads as a puppet when its feet slide and hover, when its fingers are cast in one shape, and when every part starts and stops at once.

@@ -54,6 +54,7 @@ film-studio/
 │   ├── warp.js          bends a whole three.js scene, with its shadows, into one point, or curls its ground up
 │   ├── clothes.js       keeps a rigged figure's boots under its trousers, its seams from standing up in spikes, its shoes from creasing, and its brows on its skin
 │   ├── solid.js         how thick a rigged figure is, so arms, chests and two people don't sink into each other
+│   ├── together.js      two rigged figures who touch: handshakes, high fives, a hand on an arm, led turns, with palms that meet
 │   ├── clouds.js        real clouds round a clearing in a three.js scene, marched as a volume, and forked lightning
 │   ├── cinema.js        finishes real-time three.js films: HDR, light shafts through haze, bloom, motion blur, a lens
 │   ├── grip.js          a phone, pliers, scissors, a card, a mug, a ball or a bat held properly in a rigged three.js figure's hand, or the hand closed round anything
@@ -732,6 +733,17 @@ solid.inside(); solid.inside(partner);              // where its parts are insid
 - **`shove(side)`** moves a hand and its forearm straight out of the chest, the belly and the other arm.
 - **`girth`** is how thick each part is, for a figure of any build.
 - **`skin(at)`** is the nearest skin as one smooth surface, so a palm laid on a back doesn't jump from point to point as the back moves. **`about(at, r)`** picks out the points near a place once, for many questions about it.
+
+### together.js: two people who touch
+Two recordings played side by side have hands that miss by a hand's length or pass through an arm. This finds where they touch from the recording itself and brings both people to it.
+```js
+const two = Together.create(THREE, { rig: him, solid: hisSolid, body: hisBody }, { rig: her, solid: herSolid, body: herBody });
+const touch = two.plan(pose, [{ a: 'r', b: 'r', how: 'shake', from: 0.7, to: 1.9 }], { from: 0, to: 2.5 });   // once
+pose(t); touch(t);
+```
+- `how` is `shake`, `clap`, `hold` or `lead`. **`{ who: 'b', hand: 'l', on: /spine/ }`** lays a hand on the other's back or shoulder instead, where it stays as they move, with the fingers bent round what is under them.
+- **`space(pose, o)`** says how far apart the two have to stand to be out of each other, **`look(who, k)`** turns one's head to the other's eyes, and **`check()`** says how deep any part of one is in the other.
+- **`Together.hands`** is one person's hands, for `carry.js`: where each palm is, `put` to lay it somewhere, `close` to bend the fingers round it and `calm` to go through a whole hold once, so that nothing twitches in it.
 
 ### clothes.js: clothes that stay on
 Garments made apart are tied to the bones each in its own way, so they come through each other as a figure bends. Run these once, with the figure standing at rest.

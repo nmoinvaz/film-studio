@@ -63,6 +63,7 @@ film-studio/
 │   ├── reach.js         a rigged three.js figure's arm moved from the shoulder blade, its elbow bending its own way
 │   ├── flow.js          feet that stand, fingers that trail and poses that run through one another, so a figure doesn't move like a puppet
 │   ├── weight.js        a rigged figure that leans to bear what it lifts, pushes or pulls, its weight kept over its feet
+│   ├── carry.js         boxes lifted, crates pushed or dragged on a rope, bottles handed over and shoes tied, with hands that hold them
 │   ├── held.js          mugs, scissors, balls, a bat and a club as three.js meshes that know how a hand takes them, for grip.js
 │   ├── mouth.js         chewing, drinking and blowing a gum bubble on a rigged three.js face
 │   ├── mocap.js         real people's recorded movement on a rigged three.js figure, whole or laid over a pose
@@ -732,6 +733,16 @@ pose(t); brace(t);                                                              
 ```
 - A push or a pull is `{ force, at }` in newtons. **`off(t)`** says how far outside the feet the weight falls, before and after.
 - **`Weight.heave({ at })`** is a clock that slows as a load is taken up, because nothing heavy leaves the floor at once.
+
+### carry.js: things carried, pushed, pulled and passed
+Hands recorded with nothing in them drift apart and pass through where a crate would be. This works out the path the thing must have taken from what the hands did, leaves it still until it is taken, and lays the hands on it. The hands come from `Together.hands`.
+```js
+const box = Carry.box(THREE, me, pose, { from: 0, to: 6, take: 2.1, drop: 5.6, size: [0.4, 0.3, 0.3] });      // once
+pose(t); brace(t); const p = box.at(t); crate.position.copy(p.at); crate.rotation.y = p.yaw; box.hold(t);
+```
+- **`box`** is lifted by its sides, **`push`** goes along the floor and never back, and **`pull`** drags a thing on a rope whose line `rope(t)` gives.
+- **`pass(THREE, me, you, pose, { when })`** hands a bottle or a cup over, one hand low and one high, both on it for a moment.
+- **`tie(THREE, me, pose, { foot })`** ties a shoe for someone down on one knee. The front knee swings out to make room, the back bends until both hands reach, and `laces(t)` gives the lines to draw.
 
 ### solid.js: how thick a body is
 A skeleton is only lines, so two arms cross and a hand sinks into a back with every joint in its range. This measures the skin and the clothes from the meshes, whoever it is.

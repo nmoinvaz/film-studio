@@ -94,7 +94,7 @@ const Flow = (function () {
       rig.reset(); const w = Math.round(0.28 * fps), floor = all.map((_, i) => { let m = Infinity; for (let j = Math.max(0, i - w); j <= Math.min(N - 1, i + w); j++) m = Math.min(m, all[j]); let e = Infinity; for (let j = Math.max(0, i - 3); j <= Math.min(N - 1, i + 3); j++) e = Math.min(e, prop[j]); return Math.min(m, 0.075, e + 0.03); }), on = {}, speed = (a, i) => { const p = a[Math.max(0, i - 2)], q = a[Math.min(N - 1, i + 2)], dt = (Math.min(N - 1, i + 2) - Math.max(0, i - 2)) / fps; return [Math.hypot(q.x - p.x, q.z - p.z) / dt, Math.abs(q.y - p.y) / dt]; };
       for (const s of 'lr') { on[s] = {}; for (const k of ['heel', 'ball']) { const a = P[s][k], is = a.map((p, i) => { const [x, y] = speed(a, i); return p.y - floor[i] < near && x < slow && y < 0.4; }), r = runs(is, 3, 4); on[s][k] = new Array(N).fill(false); for (const [c, d] of r) for (let i = c; i <= d; i++) on[s][k][i] = true; } }
       // after a fall of more than 0.3 m, when the body falls as anything does, whatever is lowest stops it, however high it was recorded. A foot the recording has standing there is left as it is
-      const landed = {}, tow = {}, ways = { l: [], r: [] }; for (const s of 'lr') { landed[s] = new Array(N).fill(0); tow[s] = new Array(N).fill(far); } { const d = Math.max(1, Math.round(fps / 30)), g = mass.map((_, i) => { const a = clamp(i, d, N - 1 - d); return (mass[a - d] + mass[a + d] - 2 * mass[a]) * (fps / d) ** 2; }), foot = i => Math.min(...[...'lr'].flatMap(s => [P[s].heel[i].y, P[s].ball[i].y]));
+      const landed = {}, tow = {}, ways = { l: [], r: [] }; for (const s of 'lr') { landed[s] = new Array(N).fill(0); tow[s] = new Array(N).fill(far); } const aloft = new Array(N).fill(false); { const d = Math.max(1, Math.round(fps / 30)), g = mass.map((_, i) => { const a = clamp(i, d, N - 1 - d); return (mass[a - d] + mass[a + d] - 2 * mass[a]) * (fps / d) ** 2; }), foot = i => Math.min(...[...'lr'].flatMap(s => [P[s].heel[i].y, P[s].ball[i].y]));
         // a body only leaves the ground as fast as it takes to stay up that long
         const rate = i => (mass[Math.min(N - 1, i + 1)] - mass[Math.max(0, i - 1)]) * fps / 2, flies = (a, b) => a === 0 || Math.max(...[-2, -1, 0, 1, 2, 3].map(j => rate(clamp(a + j, 0, N - 1)))) > 3 * (b - a) / fps;
         const free = runs(g.map((v, i) => v < -6 && Math.min(foot(i), prop[i]) > 0.03), 2, 0.07 * fps), air = runs(all.map((_, i) => Math.min(foot(i), prop[i]) > 0.12 || free.some(([a, b]) => i >= a && i <= b)), 2, 0.07 * fps).filter(([a, b]) => free.some(([c, e]) => c <= b && e >= a) && flies(a, b));
@@ -110,7 +110,7 @@ const Flow = (function () {
               plant(s, c, e, e - Math.round(0.06 * fps), e + Math.round(0.1 * fps)); for (let i = c; i <= e; i++) on[s].heel[i] = i >= from + 0.05 * fps && (to !== next || i <= to - 0.07 * fps);
             }
           }
-        }); for (const [a, b] of air) for (let i = a; i <= b; i++) for (const s of 'lr') on[s].heel[i] = on[s].ball[i] = false;
+        }); for (const [a, b] of air) for (let i = a; i <= b; i++) { aloft[i] = true; for (const s of 'lr') on[s].heel[i] = on[s].ball[i] = false; }
         // a body that isn't falling stands on something, so where it floats, the feet that hardly move are down
         const up = i => air.some(([a, b]) => i >= a - 1 && i <= b + 1), idle = runs(all.map((_, i) => !up(i) && prop[i] > foot(i) + 0.02 && ![...'lr'].some(s => on[s].heel[i] || on[s].ball[i])), 0, 0.12 * fps);
         for (const [a, b] of idle) {
@@ -120,7 +120,9 @@ const Flow = (function () {
       // a foot at rest on its heel, its ball only a little up, is flat on the floor
       for (const s of 'lr') for (const [a, b] of runs(P[s].ball.map((p, i) => { const [x, y] = speed(P[s].ball, i); return on[s].heel[i] && p.y - floor[i] < 0.065 && x < 0.25 && y < 0.25; }), 3, 0.2 * fps)) for (let i = a; i <= b; i++) on[s].ball[i] = true;
       // how much the ball of each foot is up off the floor, and how much the whole foot is
-      const ballUp = {}, footUp = {}; for (const s of 'lr') { const up = P[s].ball.map((p, i) => on[s].ball[i] ? 0 : io((p.y - floor[i] - 0.025) / 0.05)); ballUp[s] = smooth(up, 0.03 * fps); footUp[s] = smooth(up.map((v, i) => on[s].heel[i] ? 0 : v), 0.03 * fps); }
+      // a body recorded floating rests on whatever of it is lowest, unless it is in flight
+      const under1 = all.map((v, i) => aloft[i] ? floor[i] : Math.max(floor[i], Math.min(v, prop[i])));
+      const ballUp = {}, footUp = {}; for (const s of 'lr') { const up = low => P[s].ball.map((p, i) => on[s].ball[i] ? 0 : io((p.y - low[i] - 0.025) / 0.05)); ballUp[s] = smooth(up(floor), 0.03 * fps); footUp[s] = smooth(up(under1).map((v, i) => on[s].heel[i] ? 0 : v), 0.03 * fps); }
       // how far the whole body moves up or down to put its lowest planted foot on the floor
       let rise = new Array(N).fill(NaN); for (let i = 0; i < N; i++) { let m = Infinity; for (const s of 'lr') for (const k of ['heel', 'ball']) if (on[s][k][i]) m = Math.min(m, P[s][k][i].y); if (m < Infinity) rise[i] = -m; }
       const known = rise.map((v, i) => isNaN(v) ? -1 : i).filter(i => i >= 0); rise = rise.map((v, i) => { if (!isNaN(v)) return v; if (!known.length) return 0; const b = known.find(j => j > i), a = [...known].reverse().find(j => j < i); return a === undefined ? rise[b] : b === undefined ? rise[a] : rise[a] + (rise[b] - rise[a]) * (i - a) / (b - a); }); rise = smooth(rise, 0.07 * fps);

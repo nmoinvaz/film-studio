@@ -394,6 +394,15 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - When movement reads as a puppet on strings, look at the speed, the feet, the fingers and the poses' keys, in that order:
   a recording at the wrong speed, feet that slide or hover, a hand cast in one shape, and joints that all stop at each key.
   `js/flow.js` looks after the last three. Render body studies at 60 frames a second, or fast moves step.
+- A check sees only the joints it measures. A flip's landing was labelled "nothing wrong" with its toes folded straight up,
+  since nothing measured the toes, and the user saw it at once. Go through every landing frame by frame, cropped to the
+  feet, and look at every chapter on contact sheets of 10 to 15 frames a second before saying a movement is right. That
+  pass also found a boot showing through a trouser leg, spikes of cloth, a brow sunk in the skin during a blink, and a walk
+  leaning backward, none of which any number had flagged.
+- Check that a slowed or cropped recording's last pose can be held. A flip at 0.42 speed ended on the hop he caught himself
+  with, which read as a lean no one could stand in. Compare the center of the body with the feet, then move `from` or the
+  rate. Use another part of a take whose foot is read backward for seconds, since nothing can tell where that foot stood.
+- A recording whose T-pose wasn't upright makes the figure lean. Take the lean out with `Mocap`'s `calm(name)`.
 - Ring a fault in a picture with one thin line a little wider than the fault. Thick rings with a halo hid what was wrong.
 - Check once that a rig's fingers bend toward the palm. A flipped sign bent every hand in a film backwards, and in small
   or loose hands it passed for a pose until the user saw a close-up.

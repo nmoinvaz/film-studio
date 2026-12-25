@@ -778,6 +778,7 @@ For three.js films with a rigged figure who runs, jumps, lands or waits. Poses b
 - Put the feet back on the film's own ground with `plant.js`, using the frame's `down`. Return the toes to rest by the same amount first, or they dip into the ground. Keep a hand that holds something at least 35 cm in front of its shoulder: a recorded landing swings it behind him, and the wrist flips.
 - Time a jump by the clip's own moments (down, off, highest, touching, deepest, up), so that the feet leave and land on the beat.
 - **`bound(jump, spots, o)`** repeats a recorded jump from place to place as one continuous movement, each landing sinking into the next takeoff. Give each spot its place, the way he faces and when he lands and leaves. Jumps played one at a time start and stop, which reads as jerky.
+- **`join(name, [{ clip, from, to }, ...])`** makes one recording of several, such as a walk, a run, a jump and a landing. Each part goes on from where and which way the last one ends, and the two meet at the moment they are most alike. Every join comes back with its cost. Under about 6 it can't be seen. `flow.js` reads the result as one recording.
 - When a clip is laid along a path of the film's own, set the frame's `hip.x` and `hip.z` to 0 the whole time. Faded out, the clip's own travel throws him forward and back in a few frames.
 - **`shoot.js film.json moves`** lists every wrist bent too far and every sudden change of speed in the film.
 

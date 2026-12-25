@@ -27,10 +27,15 @@
 //     foot stands ({ l, r } and its yaw, with f.down for how much of it bears), and which spot he was last on. His hips keep their speed as he leaves and as he lands. o takes fall (gravity, 7, below the real
 //     9.8 for a longer hang), lead (how far ahead of his feet his hips are as he leaves, 0.3 m), sink (how much further than
 //     the landing itself takes him he goes down, 0.16 m) and wide (between his feet, 0.24 m).
+//   join(name, parts, { blend: 0.3, look: 0.25 })   makes one clip out of several, [{ clip, from, to, mirror, blend, look }, ...], so a walk
+//     runs into a run, a jump and a landing with no cut. Each part goes on from the place and the way he faces where the last one ends.
+//     The join is made where the two are most alike, up to twice look seconds before `to` and after `from`, and takes blend seconds. It
+//     returns { seconds, joins, parts }, each join with its time and its cost: under about 6 it can't be seen. Flow reads it as one recording
 //   clips               what there is, each with seconds, mean (its hips' average place) and for a stride its pace in metres
 //   high, ball          the hips' height over the balls of the feet on this rig, and theirs over the ground
 const Mocap = (function () {
   'use strict';
+  const io = k => k * k * (3 - 2 * k), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
   function create(THREE, rig, data, { span = 0 } = {}) {
     const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), B = rig.bones, NAMES = data.bones, wp = n => B[n].getWorldPosition(V()), wq = b => b.getWorldQuaternion(Q()), ID = Q();
     const other = NAMES.map(n => NAMES.indexOf(/_l$/.test(n) ? n.slice(0, -1) + 'r' : /_r$/.test(n) ? n.slice(0, -1) + 'l' : n)), lean = {};
@@ -70,8 +75,29 @@ const Mocap = (function () {
         const yaw = c && h ? turned(a.yaw[0], a.yaw[1], io(seg(s0 / Tg, 0.25, 0.75))) : a.yaw[c ? 0 : 1]; return { f, hips, on: ball0(a, t, yaw), yaw, air: 0, spot: i };
       };
     }
-    const clips = Object.fromEntries(Object.entries(CL).map(([n, c]) => [n, { seconds: (c.loop ? c.n : c.n - 1) / c.fps, loop: !!c.loop, pace: c.pace ? c.pace * high : 0, mean: [0, 1, 2].map(a => { let m = 0; for (let i = 0; i < c.n; i++) m += c.hip[i * 3 + a]; return m / c.n / 1e4; }) }]));
-    return { frame, at, mix, under, apply, calm, bound, clips, high, ball, T };
+    // several clips run into each other as one. Each is turned and moved to go on from where the last one is, at the moment the two are most alike
+    function join(name, parts, { blend = 0.3, look = 0.25, fps = 60 } = {}) {
+      const Y = V(0, 1, 0), KEY = ['pelvis', 'spine_03', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r'], long = n => (CL[n].n - 1) / CL[n].fps;
+      const P = parts.map(q => ({ blend, look, from: 0, to: long(q.clip), ...q })), way = f => { const v = V(0, 0, 1).applyQuaternion(f.q.pelvis); return Math.atan2(v.x, v.z); }, get1 = (q, t) => frame(q.clip, t, { mirror: q.mirror }), speed = (q, t) => { const a = get1(q, t - 0.03), b = get1(q, t + 0.03); return b.hip.sub(a.hip).divideScalar(0.06); };
+      const joins = []; P[0].yaw = 0; P[0].at = V(); P[0].start = 0; let out = P[0].to;
+      for (let k = 1; k < P.length; k++) {
+        const a = P[k - 1], b = P[k]; let best = null;
+        for (let x = Math.max(a.from + 0.1, out - 2 * a.look); x <= out + 1e-6; x += 1 / 30) { const f = get1(a, x), ya = way(f), va = speed(a, x).applyAxisAngle(Y, -ya); for (let y = b.from; y <= b.from + 2 * b.look + 1e-6; y += 1 / 30) { const g = get1(b, y), yb = way(g), vb = speed(b, y).applyAxisAngle(Y, -yb), u = Q().setFromAxisAngle(Y, ya - yb); let e = 0.6 * va.distanceTo(vb) + 2 * Math.abs(f.hip.y - g.hip.y); for (const n of KEY) e += f.q[n].angleTo(u.clone().multiply(g.q[n])) * (/thigh|calf|foot/.test(n) ? 1.2 : 0.6); if (!best || e < best.e) best = { e, x, y, turn: ya - yb, f, g }; } }
+        b.yaw = a.yaw + best.turn; const p = best.f.hip.clone().applyAxisAngle(Y, a.yaw).add(a.at), q = best.g.hip.clone().applyAxisAngle(Y, b.yaw); b.at = V(p.x - q.x, 0, p.z - q.z); a.end = best.x; b.go = best.y; joins.push({ at: 0, cost: best.e, blend: b.blend }); out = b.to;
+      }
+      P[0].go = P[0].from; P[P.length - 1].end = P[P.length - 1].to; let T = 0; P.forEach((q, i) => { q.start = T; T += q.end - q.go; if (i) joins[i - 1].at = q.start; });
+      const N = Math.round(T * fps) + 1, c = { fps, n: N, q: [], hip: [], down: [] }, last = {};
+      const put = (q, t) => { const f = get1(q, q.go + t - q.start), u = Q().setFromAxisAngle(Y, q.yaw); for (const n of NAMES) f.q[n].premultiply(u); f.hip.applyAxisAngle(Y, q.yaw).add(q.at); return f; };
+      for (let i = 0; i < N; i++) {
+        const t = Math.min(T, i / fps); let k = 0; while (k + 1 < P.length && t >= P[k + 1].start) k++; let f = put(P[k], t); const b = P[k].blend / 2, d = (P[k + 1] || {}).blend / 2;
+        if (k && t < P[k].start + b) f = mix(put(P[k - 1], t), f, io(0.5 + (t - P[k].start) / (2 * b))); else if (P[k + 1] && t > P[k + 1].start - d) f = mix(f, put(P[k + 1], t), io(0.5 + (t - P[k + 1].start) / (2 * d)));
+        for (const n of NAMES) { const v = f.q[n]; if (last[n] && last[n].dot(v) < 0) v.set(-v.x, -v.y, -v.z, -v.w); last[n] = v.clone(); c.q.push(v.x * 1e4, v.y * 1e4, v.z * 1e4, v.w * 1e4); } c.hip.push(f.hip.x * 1e4, f.hip.y * 1e4, f.hip.z * 1e4); c.down.push(...f.down.map(v => 100 * v));
+      }
+      CL[name] = c; clips[name] = told(c); return { seconds: T, joins, parts: P.map(q => ({ clip: q.clip, at: q.start, from: q.go, to: q.end, yaw: q.yaw })) };
+    }
+    const told = c => ({ seconds: (c.loop ? c.n : c.n - 1) / c.fps, loop: !!c.loop, pace: c.pace ? c.pace * high : 0, mean: [0, 1, 2].map(a => { let m = 0; for (let i = 0; i < c.n; i++) m += c.hip[i * 3 + a]; return m / c.n / 1e4; }) });
+    const clips = Object.fromEntries(Object.entries(CL).map(([n, c]) => [n, told(c)]));
+    return { frame, at, mix, under, apply, calm, bound, join, clips, high, ball, T };
   }
   return { create };
 })();

@@ -2,7 +2,7 @@
 // movecheck: runs every movement module's own check over its presets and fails when a figure misses its contacts.
 //
 //   node js/movecheck.js                 every module: walk, jump, stand, seat, handle, throw, gesture, pair, grasp, typing, turn, swing, onbeat,
-//                                        rain, umbrella, phone, body
+//                                        rain, umbrella, phone, body, flow
 //   node js/movecheck.js walk pair       just these
 //   node js/movecheck.js --table         every case's worst numbers, not only the failures
 //
@@ -40,9 +40,11 @@ const LIMIT = {
 // centimetre, and its early and brief in seconds. Body's past is how many degrees a joint is outside its range, snap how
 // far a bone turns while the pose changes by one degree, slip how far settling moves a hand or a foot, in millimetres, and
 // changed how many healthy poses it touches, wrong how far a joint's angle is from the one it was given.
+// Flow's over is how far a curve passes its keys, jolt the largest change of its speed in a sixtieth of a second, as a share of
+// what easing between the keys gives, and short how far a level falls below what it must clear, past its give.
 const LIMIT_IN = { swing: { pop: 0.5 }, onbeat: { late: 1, back: 0.01, reach: 0.05, leg: 0.03, order: 0 },
   rain: { jump: 0.01, wet: 0.5, off: 0.5 }, umbrella: { stretch: 0.01, poke: 3, bare: 0 }, phone: { off: 2, early: 0.02, under: 0.01, brief: 0 },
-  body: { past: 1, snap: 6, slip: 0.01, changed: 0, missed: 0, wrong: 1.5 }, throw: { fall: 0.01, under: 0.01 } };
+  body: { past: 1, snap: 6, slip: 0.01, changed: 0, missed: 0, wrong: 1.5 }, flow: { over: 1e-6, jolt: 1, short: 5e-4, key: 1e-6 }, throw: { fall: 0.01, under: 0.01 } };
 
 // ---------- the cases ----------
 // each module gives [name, fn] pairs; fn returns its check's numbers
@@ -326,6 +328,16 @@ const CASES = {
       ['a jammed neck found', () => ({ missed: Bd.over(C.measure(turn(turn(turn(C.still(), /^head$/, [0, 1, 0], 64), /^head$/, [1, 0, 0], 38), /^head$/, [0, 0, 1], 25))).some(q => q.what === 'all') ? 0 : 1 })],
       ['a back twisted right round', settled(-150, 150, a => turn(C.still(), /^(neck_01|head|clavicle|upperarm|lowerarm|hand|index|middle|ring|pinky|thumb|spine_0[23])/, [0, 1, 0], a), true)],
       ['every break found', () => ({ missed: breaks.filter(([j, re, ax, deg]) => { const D = turn(C.still(), re, ax, deg), bad = Bd.over(C.measure(D, C.place(D))); return !bad.some(q => (j === 'finger' ? /^index/ : new RegExp(`^${j}`)).test(q.joint)); }).length })],
+    ];
+  },
+  flow() {
+    const F = J('flow'), io = k => k * k * (3 - 2 * k), sharp = f => { let m = 0; for (let t = 0.05; t < 3.95; t += 1 / 60) m = Math.max(m, Math.abs(f(t + 1 / 60) - 2 * f(t) + f(t - 1 / 60))); return m; };
+    const eased = K => t => { let i = 0; while (i < K.length - 2 && t >= K[i + 1][0]) i++; const [a, p] = K[i], [b, q] = K[i + 1]; return p + (q - p) * io(Math.min(1, Math.max(0, (t - a) / (b - a)))); };
+    const path = K => () => { const f = F.path(K); let over = 0; for (let t = 0; t <= 4; t += 0.01) { let i = 0; while (i < K.length - 2 && t >= K[i + 1][0]) i++; const lo = Math.min(K[i][1], K[i + 1][1]), hi = Math.max(K[i][1], K[i + 1][1]); over = Math.max(over, f(t) - hi, lo - f(t)); } return { over, key: Math.max(...K.map(([t, v]) => Math.abs(f(t) - v))), jolt: sharp(f) / sharp(eased(K)) }; };
+    const level = (need, o = {}) => () => { const f = F.level(need, { from: 0, to: 4, give: 0.01, ...o }); let short = 0; for (let t = 0; t <= 4; t += 1 / 60) short = Math.max(short, need(t) - f(t) - 0.01); return { short, jolt: sharp(f) / sharp(need) }; };
+    return [
+      ['through four poses', path([[0, 0], [1, 40], [2.2, 90], [3, 110], [4, 180]])], ['there and back', path([[0, 0], [1, 60], [2, 20], [3, 20], [4, 90]])], ['a quick one between slow ones', path([[0, 0], [1.8, 10], [2.1, 80], [4, 95]])],
+      ['a roll over corners', level(t => Math.max(...[[0.9, 0.3], [0.9, -0.3], [-0.9, 0.3], [-0.9, -0.3]].map(([x, y]) => -(x * Math.sin(t * 3) + y * Math.cos(t * 3)))))], ['hands and feet in turn', level(t => Math.abs(Math.sin(t * 4)) * 0.2)],
     ];
   },
 };

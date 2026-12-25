@@ -58,6 +58,7 @@ film-studio/
 │   ├── body.js          how a person's joints work together: neck, fingers, elbows, knees and wrists kept within their range
 │   ├── plant.js         a rigged three.js figure's feet laid flat on the ground under them, heels and toes lifting
 │   ├── reach.js         a rigged three.js figure's arm moved from the shoulder blade, its elbow bending its own way
+│   ├── flow.js          feet that stand, fingers that trail and poses that run through one another, so a figure doesn't move like a puppet
 │   ├── mocap.js         real people's recorded movement on a rigged three.js figure, whole or laid over a pose
 │   ├── onbeat.js        recorded dances locked to a song's beat, and moves made by hand, broadened and blended
 │   ├── anime.js         drawn films: Japanese cel animation of nine kinds, faces, drawn effects, held timing, film
@@ -484,6 +485,7 @@ node js/pix.js sheet examples/movement/leap.json --times 100,200,400 --zoom 0.5 
 node js/pix.js sheet examples/movement/onbeat.json --times 1,3.1 --zoom 0.5 --out onbeat.png       # a recorded dance against three tempos
 node js/pix.js sheet examples/movement/rain.json --times 4,100,200 --zoom 0.5 --out rain.png       # an umbrella in the rain, going up, in three mediums
 node js/pix.js sheet examples/movement/phone.json --times 3,100,200 --zoom 0.5 --out phone.png     # a tap, its six moments, the screens
+node js/pix.js sheet examples/movement/flow.json --times 1.6,100 --zoom 0.5 --out flow.png         # an arm on strings and one that flows, a body off the floor, a dribble
 node js/pix.js sheet examples/movement/body.json --times 2,100,200 --zoom 0.5 --out body.png       # a glance, a fist and a turning hand, alone and through body.js
 ```
 
@@ -669,6 +671,18 @@ For three.js films with a rigged figure who holds a phone. A hand posed by eye a
 - **`Grip.wrap(THREE, rig, side, dist, { flesh, most, spread })`** closes a hand already in place round anything else, such as the back of a couch or a ledge. `dist(p)` is how far a point is outside the thing, and each finger bends until it touches.
 - **`Grip.pliers(THREE, rig, { side, length, bow, thick, turn })`** holds a tool with two handles, such as pliers, shears or a ticket punch. **`at(open)`** squeezes it from 1 to 0 with the fingers hooked over the outer handle, and returns a matrix for each lever. Build the levers along `Grip.lever(o)`. Point the hand with its fingers toward the camera, so the tool shows flat with the fingers across it. The worked example is `scene/props.js` in `~/Source/pixel-films/control`.
 - **`Grip.card(THREE, rig, { side, thick })`** holds a ticket, a card or a comic's cover flat on the fingers with the thumb over its edge. **`at()`** returns the card's matrix, with its origin under the thumb. The card leans a little in the hand, so turn the hand by the difference from the way the card should face, as `pinch` in that film does.
+
+### flow.js: movement that isn't on strings
+Load it with every recording. A body reads as a puppet when its feet slide and hover, when its fingers are cast in one shape, and when every part starts and stops at once.
+```js
+const flow = Flow.create(THREE, rig), run = flow.read(mocap, 'salsa');       // once
+body.steady(t, pose); run.stand(t); rig.fingers('l', run.trail('l', shape, t));
+```
+- **`read(mocap, name)`** goes through a recording once for where each heel and ball of the foot is down. **`stand(t)`** brings the hips to where the feet carry them and holds each foot where it came down, flat, with no knee bent backward. In the 20 recordings tried whose feet stand on the ground, the median slide went from 24 cm a second to 5 and the hover from 37 mm to under 3.
+- **`trail(side, shape, t)`** lags the fingers behind the hand, the little one most.
+- **`Flow.path(keys)`** is a curve through a pose's keys that doesn't stop at each one, and **`Flow.late(fn, by)`** delays the elbow, the wrist and the fingers a little more each.
+- **`Flow.level(fn, { from, to })`** turns the height a body needs to clear the floor into a smooth curve. Worked out afresh each frame, it jolts the whole body when another part comes down.
+- **`check()`** on a reading gives the slide and the hover before and after.
 
 ### body.js: a body that fits together
 Every other movement module looks after one action. This one looks after the joints under all of them, on any rigged three.js figure with the game-engine rig's bone names. Load it for every film with rigged people.

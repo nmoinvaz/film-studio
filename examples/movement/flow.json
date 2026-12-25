@@ -1,0 +1,18 @@
+{
+  "title": "Flow study: an arm on strings, and one that moves through",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 8,
+  "film": {
+    "global": "FlowStudy",
+    "scripts": [
+      "../../js/flow.js",
+      "../../js/throw.js",
+      "flow-study.js"
+    ]
+  },
+  "out": "dist/flow.html"
+}

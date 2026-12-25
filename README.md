@@ -53,6 +53,7 @@ film-studio/
 │   ├── oidn.js          denoises a path-traced frame with Open Image Denoise, handed to shoot.js pages
 │   ├── warp.js          bends a whole three.js scene, with its shadows, into one point, or curls its ground up
 │   ├── clothes.js       keeps a rigged figure's boots under its trousers, its seams from standing up in spikes, its shoes from creasing, and its brows on its skin
+│   ├── drape.js         skirts, coats and long hair on a rigged figure that swing, wrap and fall under their own weight
 │   ├── solid.js         how thick a rigged figure is, so arms, chests and two people don't sink into each other
 │   ├── together.js      two rigged figures who touch: handshakes, high fives, a hand on an arm, led turns, with palms that meet
 │   ├── partner.js       a lift, a dip and a hug for two rigged figures of any height, posed from their own measurements
@@ -785,6 +786,16 @@ Clothes.mend(THREE, trousers, { off: 0.25 });   // a seam tied to the wrong bone
 Clothes.follow(THREE, skin, brows);         // the brows keep to the skin through a blink
 Clothes.soften(THREE, shoes, foot, ball, tip, { over: 0.09 });   // a shoe bends over the ball of the foot, with no crease
 ```
+
+### drape.js: skirts, coats and hair that swing
+A skinned skirt goes wherever the thighs go: a knee comes through it, and it hangs still in a spin. This lets a garment's own points go below where it fits and keeps them off the body moving under them.
+```js
+const skirt = Drape.create(THREE, rig, solid, { mesh: rig.meshes.suit, free: p => (0.95 - p.y) / 0.08 });
+scene.add(skirt.mesh); skirt.bake(pose, { from: 0, to: 8 });       // once, so any moment can be drawn on its own
+pose(t); skirt.wear(t);
+```
+- `shape` recuts it, wider at the hem to fly out or longer to make a coat of a jacket, and `cut` opens its front. `sew` closes a vent. `heavy`, `air`, `stiff` and `keep` make it wool, silk or hair.
+- **`check()`** gives how deep it is in the body, how far it jumps and how far it stretches.
 
 ### body.js: a body that fits together
 Every other movement module looks after one action. This one looks after the joints under all of them, on any rigged three.js figure with the game-engine rig's bone names. Load it for every film with rigged people.

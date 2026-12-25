@@ -327,7 +327,7 @@ async function readyHost(host, film, file) {
   const all = [path.resolve(__dirname, '..'), path.dirname(file), ...(film.site ? [film.site] : []), ...(film.needs || [])].map(d => path.resolve(d));
   for (const d of all.filter((x, i) => all.indexOf(x) === i)) {
     await run('ssh', ['-o', 'BatchMode=yes', host, `mkdir -p ${quote(mirror(d))}`]);
-    await run('rsync', ['-a', '-e', 'ssh -o BatchMode=yes', '--delete', '--copy-unsafe-links', '--exclude=.git', '--exclude=.venv', '--exclude=dist/', '--exclude=review/', '--exclude=parts/', '--exclude=.parts-*', '--exclude=.shoot-*', `${d}/`, `${host}:${mirror(d)}/`]);
+    await run('rsync', ['-a', '-e', 'ssh -o BatchMode=yes', '--delete', '--copy-unsafe-links', '--exclude=.git', '--exclude=.venv', '--exclude=dist/', '--exclude=review/', '--exclude=parts*/', '--exclude=.parts-*', '--exclude=.shoot-*', `${d}/`, `${host}:${mirror(d)}/`]);
   }
 }
 

@@ -52,6 +52,7 @@ film-studio/
 │   ├── photoreal.js     photographed films: three.js scenes path traced, a lens, materials, miniature figures
 │   ├── oidn.js          denoises a path-traced frame with Open Image Denoise, handed to shoot.js pages
 │   ├── warp.js          bends a whole three.js scene, with its shadows, into one point, or curls its ground up
+│   ├── clothes.js       keeps a rigged figure's boots under its trousers, its seams from standing up in spikes, and its brows on its skin
 │   ├── clouds.js        real clouds round a clearing in a three.js scene, marched as a volume, and forked lightning
 │   ├── cinema.js        finishes real-time three.js films: HDR, light shafts through haze, bloom, motion blur, a lens
 │   ├── grip.js          a phone, pliers, scissors, a card, a mug, a ball or a bat held properly in a rigged three.js figure's hand, or the hand closed round anything
@@ -714,6 +715,14 @@ body.steady(t, pose); run.stand(t); rig.fingers('l', run.trail('l', shape, t));
 - **`clear(t, { pose })`**, called after `stand`, takes an arm the recording has inside a leg round the outside of it. `pose(t)` is the figure as the film poses it.
 - **Toes** bend only as a hinge, flat where the ball of the foot is down and straight in the air, and a foot in the air hangs. **`toes(side)`** says how far they are bent up, for a check.
 - **`check()`** on a reading gives the slide, the hover and how far the toes point up off the floor, before and after.
+
+### clothes.js: clothes that stay on
+Garments made apart are tied to the bones each in its own way, so they come through each other as a figure bends. Run these once, with the figure standing at rest.
+```js
+Clothes.cover(THREE, trousers, boots);      // the boot shafts under the trouser legs are no longer drawn
+Clothes.mend(THREE, trousers, { off: 0.25 });   // a seam tied to the wrong bone no longer stands up in a spike
+Clothes.follow(THREE, skin, brows);         // the brows keep to the skin through a blink
+```
 
 ### body.js: a body that fits together
 Every other movement module looks after one action. This one looks after the joints under all of them, on any rigged three.js figure with the game-engine rig's bone names. Load it for every film with rigged people.

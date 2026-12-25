@@ -36,7 +36,7 @@ const Reach = (function () {
       return angle(flat(F[side].front.clone().applyQuaternion(wq(u)), ax), flex.normalize(), ax);
     }
     function reach(side, target, pole) {
-      const c = B[`clavicle_${side}`], w = was[side]; if (w && Math.abs(c.quaternion.dot(w.post)) > 1 - 1e-9) { c.quaternion.copy(w.pre); c.updateMatrixWorld(true); } const pre = c.quaternion.clone(), out = side === 'l' ? 1 : -1;
+      const c = B[`clavicle_${side}`], w = was[side]; if (w && Math.abs(c.quaternion.dot(w.post)) > (1 - 1e-9) * c.quaternion.length() * w.post.length()) { c.quaternion.copy(w.pre); c.updateMatrixWorld(true); } const pre = c.quaternion.clone(), out = side === 'l' ? 1 : -1;
       const [X, Y, Z] = axes(), S = wp(`upperarm_${side}`), L = F[side].len, d = target.clone().sub(S), far = clamp((d.length() / L - 0.85) / 0.3), up = d.dot(Y) / L, on = d.dot(Z) / L, a = lift * io(clamp((up + 0.55) / 1.5)) + 0.12 * far * clamp(up * 2, -1, 1), b = on > 0 ? fore * clamp(on) + 0.12 * far * clamp(on * 2) : -back * clamp(-on * 1.6);
       turn(c, Z, a * out); turn(c, Y, -b * out); was[side] = { pre, post: c.quaternion.clone() }; solve(side, target, pole);
       const E = wp(`lowerarm_${side}`), ax = E.clone().sub(wp(`upperarm_${side}`)).normalize(), f = wp(`hand_${side}`).sub(E).normalize(), n = f.addScaledVector(ax, -f.dot(ax)).length(), k = share * io(clamp((n - 0.05) / 0.3)); void X;

@@ -44,7 +44,7 @@ const LIMIT = {
 // what easing between the keys gives, and short how far a level falls below what it must clear, past its give.
 const LIMIT_IN = { swing: { pop: 0.5 }, onbeat: { late: 1, back: 0.01, reach: 0.05, leg: 0.03, order: 0 },
   rain: { jump: 0.01, wet: 0.5, off: 0.5 }, umbrella: { stretch: 0.01, poke: 3, bare: 0 }, phone: { off: 2, early: 0.02, under: 0.01, brief: 0 },
-  body: { past: 1, snap: 6, slip: 0.01, changed: 0, missed: 0, wrong: 1.5 }, solid: { wide: 1e-3 }, flow: { over: 1e-6, jolt: 1, short: 5e-4, key: 1e-6 }, throw: { fall: 0.01, under: 0.01 } };
+  body: { past: 1, snap: 6, slip: 0.01, changed: 0, missed: 0, wrong: 1.5 }, solid: { wide: 1e-3 }, flow: { over: 1e-6, jolt: 1, short: 5e-4, key: 1e-6, off: 1e-6 }, throw: { fall: 0.01, under: 0.01 } };
 
 // ---------- the cases ----------
 // each module gives [name, fn] pairs; fn returns its check's numbers
@@ -348,6 +348,7 @@ const CASES = {
     return [
       ['through four poses', path([[0, 0], [1, 40], [2.2, 90], [3, 110], [4, 180]])], ['there and back', path([[0, 0], [1, 60], [2, 20], [3, 20], [4, 90]])], ['a quick one between slow ones', path([[0, 0], [1.8, 10], [2.1, 80], [4, 95]])],
       ['a roll over corners', level(t => Math.max(...[[0.9, 0.3], [0.9, -0.3], [-0.9, 0.3], [-0.9, -0.3]].map(([x, y]) => -(x * Math.sin(t * 3) + y * Math.cos(t * 3)))))], ['hands and feet in turn', level(t => Math.abs(Math.sin(t * 4)) * 0.2)],
+      ['steps, a ramp and a hill', () => { const g = F.ground([{ x: [-1, 1], z: [1, 2], y: 0.2 }, { x: [-1, 1], z: [1.5, 2], y: 0.4 }, { x: [-1, 1], z: [3, 5], y: [0, 0.5] }, (x, z) => z > 6 ? (z - 6) * 0.1 : 0]); return { off: Math.max(...[[0, 0, 0], [0, 1.2, 0.2], [0, 1.7, 0.4], [2, 1.7, 0], [0, 4, 0.25], [0, 8, 0.2]].map(([x, z, y]) => Math.abs(g.at(x, z) - y)), Math.abs(g.slope(0, 4)[1] - 0.25), Math.abs(g.slope(0, 8)[1] - 0.1), Math.abs(g.slope(0, 1.2)[1])) }; }],
     ];
   },
 };

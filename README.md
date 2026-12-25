@@ -717,6 +717,8 @@ body.steady(t, pose); run.stand(t); rig.fingers('l', run.trail('l', shape, t));
 - **`Flow.create(THREE, rig, { solid })`**, with a `Solid`, has `clear` go by that figure's own thickness, and takes an arm out of the other arm and the chest too. `clear(t, { hands: false })` moves only the elbows, for hands that hold something.
 - **Toes** bend only as a hinge, flat where the ball of the foot is down and straight in the air, and a foot in the air hangs. **`toes(side)`** says how far they are bent up, for a check.
 - **`check()`** on a reading gives the slide, the hover and how far the toes point up off the floor, before and after.
+- **`Flow.ground(shapes)`** is ground that isn't flat: steps and boxes as `{ x, z, y }`, a ramp with two heights for `y`, or a function of `x` and `z`. Give it to `read` as `{ ground }`. A foot that is down stands on what is under it, tilted to a ramp, one in the air clears an edge, and the hips rise and sink with the feet. Add `carry: true` for a recording made on a flat floor, whose body has to be lifted over a curb it never met.
+- **`read(mocap, name, { lying: true })`** is for getting down to the floor and up again. It lays the body on whatever part is lowest and keeps it from sinking or floating. **`Flow.touch(THREE, rig, solid)`** takes the points it rests on from the figure's own skin. Points set by hand left it 7 cm up.
 
 ### solid.js: how thick a body is
 A skeleton is only lines, so two arms cross and a hand sinks into a back with every joint in its range. This measures the skin and the clothes from the meshes, whoever it is.

@@ -6,12 +6,18 @@
 //   const f = mocap.frame('salsa', t); rig.reset(); rig.place(mocap.under(f, at, yaw), yaw); mocap.apply(f);
 //   run.stand(t); rig.fingers('l', run.trail('l', shape, t));
 //
-//   Flow.create(THREE, rig, { touch })   rig as js/mocap.js takes it, with step(side, ankle, pole). It leaves the rig reset. touch is
+//   Flow.create(THREE, rig, { touch, solid })   rig as js/mocap.js takes it, with step(side, ankle, pole). It leaves the rig reset. touch is
 //     [[bone, point, radius], ...] over the body, the points in each bone's own frame. A figure on its hands, head or back needs it, or
 //     its feet are taken to stand.
+//   Flow.touch(THREE, rig, solid, { on })   those points, taken from the skin by a Solid: the furthest of each part, every way round
 //   read(mocap, name, o)   goes through a recording once for where each heel and ball of the foot is down. o.slow is the fastest a foot on
 //     the ground moves, 0.45 m/s, near how far above the lowest one still counts, 0.035 m, and far how far a foot may stray before it is
 //     let go to stand somewhere new, 0.09 m. It returns:
+//     o.lying is for someone who lies or sits on the floor: the back and the hips rest on it, and a leg recorded under it bends up onto it,
+//     where otherwise the body is raised until the feet are clear. It goes by the touch points on the trunk, the thighs and the head.
+//     o.ground, from Flow.ground, is what the feet stand on, in the clip's own space, for a recording made on stairs or a slope. With
+//     o.carry the recording was made on a flat floor and is carried over that ground: each foot comes down on it, tipped as it
+//     slopes, a foot in the air clears it, and the body rises and sinks with the two feet.
 //       stand(t, { k: 1, hips: true })   call it after the recording is on the rig and the rig is placed on a floor at its own feet's
 //         height. The hips come down or up to put the weight on the ground, and each foot that is down is held there, turning on
 //         its ball or its heel. k eases it off, and hips false leaves the height of the body alone. A body that lands from a fall, or that
@@ -19,15 +25,18 @@
 //         the ball of the foot is down, and the heel comes up where the ankle can bend no further.
 //       clear(t, { k: 1, pose, hands: true })   call it after stand. An arm recorded inside a leg is taken round it, to one side and in good time. A hand on the floor
 //         stays there and only its elbow moves. pose(t) poses the figure at any time as it is before clear, for one that is steadied
-//         With a solid, from js/solid.js, it goes by this figure's own thickness and takes an arm out of the other arm and the
-//         chest too. hands: false moves only the elbows, for hands that hold something
-//         or posed over. It is gone through once
+//         or posed over. It is gone through once. With a solid, from js/solid.js, it goes by this figure's own thickness and takes an
+//         arm out of the other arm and the chest too. hands: false moves only the elbows, for hands that hold something
 //       trail(side, shape, t, k)   a hand shape for rig.fingers with the fingers lagging behind the hand, the little one most
 //       down(t)     how much of each foot is on the ground, [left, right]
 //       toes(side)  how the toes are at this moment: up, how far they are bent up from the sole, in degrees, and lift, how far their tip is
 //         above the ball of the foot, in metres
 //       check()     before and after, the 95th percentile over the feet that are down of slide, how fast one moves, in cm/s, hover, how far off
 //         the floor its sole is, in mm, and toes, how far they point up off the floor, in degrees
+//       plants      every time a foot stands: { side, from, to, x, y, z }, y being how high the ball of it was recorded, to fit steps to
+//   Flow.ground(shapes)   ground made of { x: [a, b], z: [a, b], y }, a step or a box, and { x, z, y: [y0, y1] }, a ramp from y0 at the
+//     first z to y1 at the last, on a floor at 0. A function (x, z) => y stands for any other shape. at(x, z) is its height, the highest
+//     where two overlap, and slope(x, z) how fast it rises toward x and toward z
 //   Flow.path(keys)   a curve through [[t, value], ...], values numbers or arrays, that never overshoots. It stops where the values turn back or
 //     hold, and runs through the keys between, where easing in and out of each would halt at every one
 //   Flow.late(fn, by)   fn, that much later: give the elbow, the wrist and the fingers of a posed arm a little more delay each
@@ -61,6 +70,13 @@ const Flow = (function () {
     return t => { const x = clamp((t - from) * fps, 0, N - 1.0001), i = Math.floor(x); return a[i] + (a[i + 1] - a[i]) * (x - i); };
   }
 
+  function ground(shapes) {
+    const inside = (v, r) => !r || (v >= r[0] && v <= r[1]), fns = shapes.filter(q => typeof q === 'function'), S = shapes.filter(q => typeof q !== 'function').map(q => { const ramp = Array.isArray(q.y), g = ramp ? (q.y[1] - q.y[0]) / (q.z[1] - q.z[0]) : 0; return { on: (x, z) => inside(x, q.x) && inside(z, q.z), y: (x, z) => ramp ? q.y[0] + g * (z - q.z[0]) : q.y, slope: () => [0, g] }; });
+    for (const f of fns) S.push({ on: () => true, y: f, slope: (x, z) => [(f(x + 0.04, z) - f(x - 0.04, z)) / 0.08, (f(x, z + 0.04) - f(x, z - 0.04)) / 0.08] });
+    const top = (x, z) => { let best = null, y = 0; for (const q of S) if (q.on(x, z) && q.y(x, z) > y) { y = q.y(x, z); best = q; } return [y, best]; };
+    return { at: (x, z) => top(x, z)[0], slope: (x, z) => { const q = top(x, z)[1]; return q ? q.slope(x, z) : [0, 0]; } };
+  }
+
   // a run of numbers smoothed by a bell s samples wide
   const smooth = (a, s) => { const r = Math.ceil(s * 2.5), w = Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-(((i - r) / s) ** 2) / 2)); return a.map((_, i) => { let e = 0, n = 0; for (let j = -r; j <= r; j++) { const k = clamp(i + j, 0, a.length - 1); e += a[k] * w[j + r]; n += w[j + r]; } return e / n; }); };
   // each frame given the most of any within r frames of it
@@ -86,13 +102,14 @@ const Flow = (function () {
     // the way a foot's sole runs, and the way up from it
     const hinge = s => { const line = spot(s, 'ball').sub(spot(s, 'heel')).normalize(); return { line, rise: line.clone().cross(sole[s].side.clone().applyQuaternion(wq(`foot_${s}`))).normalize() }; };
 
-    function read(mocap, name, { slow = 0.45, near = 0.035, far = 0.09, fps = 60 } = {}) {
-      const long = mocap.clips[name].seconds, N = Math.max(2, Math.round(long * fps) + 1), P = {}, H = { l: [], r: [] }, hipAt = { l: [], r: [] }, ankle = { l: [], r: [] }, all = [], rootAt = [], mass = [], rests = touch.filter(([b]) => !/^(foot|ball)_/.test(b.name)), prop = [];
-      for (const s of 'lr') P[s] = { heel: [], ball: [] };
+    function read(mocap, name, { slow = 0.45, near = 0.035, far = 0.09, fps = 60, ground: land = null, carry = false, lying = false } = {}) {
+      const long = mocap.clips[name].seconds, N = Math.max(2, Math.round(long * fps) + 1), P = {}, H = { l: [], r: [] }, hipAt = { l: [], r: [] }, ankle = { l: [], r: [] }, all = [], rootAt = [], mass = [], rests = touch.filter(([b]) => !(lying ? /^(foot|ball|calf)_/ : /^(foot|ball)_/).test(b.name)), prop = [], trunk = [], back = rests.filter(([b]) => /^(pelvis|spine|thigh|head)/.test(b.name));
+      // heights are kept over the ground under each point: U is that ground, and E how high each foot goes over a flat floor
+      const U = {}, E = {}, hill = land && carry; let raise = null; for (const s of 'lr') { P[s] = { heel: [], ball: [] }; U[s] = { heel: [], ball: [] }; }
       for (let i = 0; i < N; i++) {
         const f = mocap.frame(name, i / fps); rig.reset(); rig.place(mocap.under(f, V(), 0), 0); mocap.apply(f); let low = Infinity;
-        for (const s of 'lr') { for (const k of ['heel', 'ball']) { const p = spot(s, k); P[s][k].push(p); low = Math.min(low, p.y); } hipAt[s].push(wp(`thigh_${s}`)); ankle[s].push(wp(`foot_${s}`)); const q = wq(`hand_${s}`); H[s].push({ p: wp(`hand_${s}`), f: hand[s].f.clone().applyQuaternion(q), n: hand[s].n.clone().applyQuaternion(q) }); }
-        prop.push(Math.min(Infinity, ...rests.map(([b, p, r]) => b.localToWorld(p.clone()).y - (r || 0)))); all.push(low); rootAt.push(rig.root.position.clone()); { let y = 0, w = 0; for (const [n, k] of MASS) if (B[n]) { y += k * wp(n).y; w += k; } mass.push(y / w); }
+        for (const s of 'lr') { for (const k of ['heel', 'ball']) { const p = spot(s, k), u = land ? land.at(p.x, p.z) : 0; U[s][k].push(u); if (!carry) p.y -= u; P[s][k].push(p); low = Math.min(low, p.y); } hipAt[s].push(wp(`thigh_${s}`)); ankle[s].push(wp(`foot_${s}`)); const q = wq(`hand_${s}`); H[s].push({ p: wp(`hand_${s}`), f: hand[s].f.clone().applyQuaternion(q), n: hand[s].n.clone().applyQuaternion(q) }); }
+        const lowest1 = L => Math.min(Infinity, ...L.map(([b, p, r]) => { const q = b.localToWorld(p.clone()); return q.y - (r || 0) - (land && !carry ? land.at(q.x, q.z) : 0); })); prop.push(lowest1(rests)); trunk.push(lying ? lowest1(back) : Infinity); all.push(low); rootAt.push(rig.root.position.clone()); { let y = 0, w = 0; for (const [n, k] of MASS) if (B[n]) { y += k * wp(n).y; w += k; } mass.push(y / w); }
       }
       rig.reset(); const w = Math.round(0.28 * fps), floor = all.map((_, i) => { let m = Infinity; for (let j = Math.max(0, i - w); j <= Math.min(N - 1, i + w); j++) m = Math.min(m, all[j]); let e = Infinity; for (let j = Math.max(0, i - 3); j <= Math.min(N - 1, i + 3); j++) e = Math.min(e, prop[j]); return Math.min(m, 0.075, e + 0.03); }), on = {}, speed = (a, i) => { const p = a[Math.max(0, i - 2)], q = a[Math.min(N - 1, i + 2)], dt = (Math.min(N - 1, i + 2) - Math.max(0, i - 2)) / fps; return [Math.hypot(q.x - p.x, q.z - p.z) / dt, Math.abs(q.y - p.y) / dt]; };
       for (const s of 'lr') { on[s] = {}; for (const k of ['heel', 'ball']) { const a = P[s][k], is = a.map((p, i) => { const [x, y] = speed(a, i); return p.y - floor[i] < near && x < slow && y < 0.4; }), r = runs(is, 3, 4); on[s][k] = new Array(N).fill(false); for (const [c, d] of r) for (let i = c; i <= d; i++) on[s][k][i] = true; } }
@@ -128,6 +145,7 @@ const Flow = (function () {
       const ballUp = {}, footUp = {}; for (const s of 'lr') { const up = low => P[s].ball.map((p, i) => on[s].ball[i] ? 0 : io((p.y - low[i] - 0.025) / 0.05)); ballUp[s] = smooth(up(floor), 0.03 * fps); footUp[s] = smooth(up(under1).map((v, i) => on[s].heel[i] ? 0 : v), 0.03 * fps); }
       // how far the whole body moves up or down to put its lowest planted foot on the floor
       let rise = new Array(N).fill(NaN); for (let i = 0; i < N; i++) { let m = Infinity; for (const s of 'lr') for (const k of ['heel', 'ball']) if (on[s][k][i]) m = Math.min(m, P[s][k][i].y); if (m < Infinity) rise[i] = -m; }
+      if (lying) for (let i = 0; i < N; i++) { const by = isNaN(rise[i]) ? 0 : rise[i], k = 1 - io((trunk[i] + by - 0.1) / 0.1); if (k > 0) rise[i] = by * (1 - k) - trunk[i] * k; }
       const known = rise.map((v, i) => isNaN(v) ? -1 : i).filter(i => i >= 0); rise = rise.map((v, i) => { if (!isNaN(v)) return v; if (!known.length) return 0; const b = known.find(j => j > i), a = [...known].reverse().find(j => j < i); return a === undefined ? rise[b] : b === undefined ? rise[a] : rise[a] + (rise[b] - rise[a]) * (i - a) / (b - a); }); rise = smooth(rise, 0.07 * fps);
       // where each foot is kept from: the ball holds it if it is down, or else the heel, and it passes from one to the other where it stands
       const off = {}, spotAt = {}, flat = {}, held = {}, press = {}, heels = {}; for (const s of 'lr') { flat[s] = smooth(on[s].heel.map((v, i) => +(v && on[s].ball[i])), 0.03 * fps); press[s] = smooth(on[s].ball.map(Number), 0.03 * fps); heels[s] = smooth(on[s].heel.map(Number), 0.03 * fps); }
@@ -146,29 +164,33 @@ const Flow = (function () {
         }
         // through the air it goes from how it left the ground to how it will come down
         const ks = D.map((v, i) => v ? i : -1).filter(i => i >= 0); off[s] = D.map((v, i) => { if (v) return v; if (!ks.length) return V(); const b = ks.find(j => j > i), a = [...ks].reverse().find(j => j < i), u = a === undefined || b === undefined ? 0 : io((i - a) / (b - a)), x = a === undefined ? D[b] : D[a], y = b === undefined ? D[a] : D[b]; return x.clone().lerp(y, u).multiplyScalar(b === undefined || a === undefined ? Math.exp(-((Math.min(Math.abs(i - (a ?? 1e9)), Math.abs(i - (b ?? 1e9))) / (0.25 * fps)) ** 2)) : 1); });
-        spotAt[s] = {}; for (const kind of ['heel', 'ball']) { const a = off[s].map((p, i) => { const v = p.clone().add(P[s][kind][i]); v.y += rise[i]; return v; }), b = a.map(() => V()); for (const c of 'xyz') smooth(a.map(p => p[c]), 0.022 * fps).forEach((v, i) => { b[i][c] = v; }); spotAt[s][kind] = b; }
+        E[s] = U[s]; if (hill) { const F1 = {}; for (const kind of ['heel', 'ball']) { const u = P[s][kind].map((p, i) => land.at(p.x + off[s][i].x, p.z + off[s][i].z)); U[s][kind] = u; F1[kind] = u.map((v, i) => { if (held[s][i] || !ks.length) return v; const b = ks.find(j => j > i), a = [...ks].reverse().find(j => j < i); return a === undefined ? u[b] : b === undefined ? u[a] : u[a] + (u[b] - u[a]) * io((i - a) / (b - a)); }); } E[s] = F1; }
+        spotAt[s] = {}; for (const kind of ['heel', 'ball']) { const a = off[s].map((p, i) => { const v = p.clone().add(P[s][kind][i]); v.y += rise[i] + E[s][kind][i]; return v; }), b = a.map(() => V()); for (const c of 'xyz') smooth(a.map(p => p[c]), 0.022 * fps).forEach((v, i) => { b[i][c] = v; }); spotAt[s][kind] = b; }
         for (const c of 'xyz') { const v = smooth(off[s].map(p => p[c]), 0.022 * fps); off[s].forEach((p, i) => { p[c] = v[i]; }); }
         // and never goes through the floor
-        const sunk = off[s].map((p, i) => Math.max(0, deep[i] - (Math.min(high(s, 'heel', i), high(s, 'ball', i)) + rise[i] + p.y))), lift = smooth(sunk.map((_, i) => Math.max(...[-2, -1, 0, 1, 2].map(j => sunk[clamp(i + j, 0, N - 1)]))), 0.03 * fps); off[s].forEach((p, i) => { p.y += lift[i]; });
-      } };
+        const sunk = off[s].map((p, i) => Math.max(0, deep[i] - (Math.min(...['heel', 'ball'].map(k => high(s, k, i) + (hill ? E[s][k][i] - U[s][k][i] : 0))) + rise[i] + p.y))), lift = smooth(sunk.map((_, i) => Math.max(...[-2, -1, 0, 1, 2].map(j => sunk[clamp(i + j, 0, N - 1)]))), 0.03 * fps); off[s].forEach((p, i) => { p.y += lift[i]; }); if (hill) for (const kind of ['heel', 'ball']) spotAt[s][kind].forEach((p, i) => { p.y += lift[i]; });
+      } if (hill) raise = smooth(E.l.ball.map((_, i) => (E.l.ball[i] + E.l.heel[i] + E.r.ball[i] + E.r.heel[i]) / 4), 0.1 * fps); };
       pin();
       // a leg that can't reach its foot brings the hips down
-      { const short = new Array(N).fill(0); for (let i = 0; i < N; i++) for (const s of 'lr') if (held[s][i]) { const h = hipAt[s][i], a = ankle[s][i], x = a.x + off[s][i].x - h.x, z = a.z + off[s][i].z - h.z, y = h.y + rise[i] - (a.y + rise[i] + off[s][i].y), most = leg[s] * 0.98, over = x * x + z * z + y * y > most * most ? y - Math.sqrt(Math.max(0, most * most - x * x - z * z)) : 0; short[i] = Math.max(short[i], over); } if (Math.max(...short) > 1e-4) { const v = smooth(wide(short, 4), 0.05 * fps); rise = rise.map((r, i) => r - v[i]); pin(); } }
+      { const short = new Array(N).fill(0); for (let i = 0; i < N; i++) for (const s of 'lr') if (held[s][i]) { const h = hipAt[s][i], a = ankle[s][i], x = a.x + off[s][i].x - h.x, z = a.z + off[s][i].z - h.z, y = h.y + rise[i] - (a.y + rise[i] + off[s][i].y) + (hill ? raise[i] - (E[s].heel[i] + E[s].ball[i]) / 2 : 0), most = leg[s] * 0.98, over = x * x + z * z + y * y > most * most ? y - Math.sqrt(Math.max(0, most * most - x * x - z * z)) : 0; short[i] = Math.max(short[i], over); } if (Math.max(...short) > 1e-4) { const v = smooth(wide(short, 4), 0.05 * fps); rise = rise.map((r, i) => r - v[i]); pin(); } }
 
+      if (hill) for (const s of 'lr') off[s].forEach((p, i) => { p.y += (E[s].heel[i] + E[s].ball[i]) / 2 - raise[i]; });
       const pick = (a, t) => { const x = clamp(t * fps, 0, N - 1.0001), i = Math.floor(x), k = x - i; return typeof a[0] === 'number' ? a[i] + (a[i + 1] - a[i]) * k : a[i].clone().lerp(a[i + 1], k); }, round = t => mocap.clips[name].loop ? ((t % long) + long) % long : clamp(t, 0, long);
       const firm = {}; for (const s of 'lr') firm[s] = smooth(wide(held[s], 0.08 * fps), 0.035 * fps); const still = {}; for (const s of 'lr') still[s] = ways[s].length ? smooth(landed[s], 0.03 * fps) : null;
       const lag = {}; for (const s of 'lr') { const v = H[s].map((_, i) => { const a = H[s][Math.max(0, i - 2)].p, b = H[s][Math.min(N - 1, i + 2)].p, d = b.clone().sub(a).multiplyScalar(fps / 4), h = H[s][i]; return -0.1 * d.dot(h.n) + 0.045 * d.dot(h.f); }); lag[s] = smooth(v, 0.035 * fps); }
       function stand(t, { k = 1, hips = true } = {}) {
-        t = round(t); const yaw = Math.atan2(...(q => { const v = V(0, 0, 1).applyQuaternion(q); return [v.x, v.z]; })(rig.root.getWorldQuaternion(Q()))), Y = V(0, 1, 0), base = rig.root.position.clone(), was = pick(rootAt, t), up = hips ? pick(rise, t) * k : 0, ground = base.y - was.y, goal = (s, kind) => { const p = pick(P[s][kind], t), q = pick(spotAt[s][kind], t); if (!hips) q.y -= pick(rise, t); p.lerp(q, k); const y = p.y; return p.sub(was).applyAxisAngle(Y, yaw).add(base).setComponent(1, y + ground); }; rig.root.position.y += up; rig.root.updateMatrixWorld(true);
+        t = round(t); const yaw = Math.atan2(...(q => { const v = V(0, 0, 1).applyQuaternion(q); return [v.x, v.z]; })(rig.root.getWorldQuaternion(Q()))), Y = V(0, 1, 0), base = rig.root.position.clone(), was = pick(rootAt, t), up = hips ? (pick(rise, t) + (hill ? pick(raise, t) : 0)) * k : 0, ground = base.y - was.y, goal = (s, kind) => { const p = pick(P[s][kind], t), q = pick(spotAt[s][kind], t); if (land && !hill) p.y += pick(U[s][kind], t); if (!hips) q.y -= pick(rise, t); p.lerp(q, k); const y = p.y; return p.sub(was).applyAxisAngle(Y, yaw).add(base).setComponent(1, y + ground); }; rig.root.position.y += up; rig.root.updateMatrixWorld(true);
+        // the ground under a point in the world: how high it is, the way straight up from it, and the way along it
+        const own = p => p.clone().sub(base).applyAxisAngle(Y, -yaw).add(was), under = p => { if (!land) return ground; const c = own(p); return ground + land.at(c.x, c.z); }, slope = p => { const c = own(p); return land.slope(c.x, c.z); }, upright = p => { if (!land) return Y; const [x, z] = slope(p); return V(-x, 1, -z).normalize().applyAxisAngle(Y, yaw); }, along = (h, p) => { if (!land) return h; const n = upright(p); return h.setY(-(h.x * n.x + h.z * n.z) / n.y).normalize(); };
         for (const s of 'lr') {
           const stands = held[s].some(Boolean), even = pick(flat[s], t) * k, toeOn = pick(press[s], t);
-          const foot = B[`foot_${s}`], q = wq(`foot_${s}`), a = wp(`foot_${s}`), knee = wp(`calf_${s}`), hip = wp(`thigh_${s}`), ball = spot(s, 'ball'), heel = spot(s, 'heel'), v = ball.clone().sub(heel), level = v.clone().setY(0).normalize(), turn = Q().slerp(Q().setFromUnitVectors(v.normalize(), level), v.y > 0 ? Math.max(even, toeOn * k) : even), pivot = ball.clone(), d = goal(s, 'heel').sub(heel).lerp(goal(s, 'ball').sub(ball), toeOn + (1 - toeOn) * 0.5 * (1 - pick(heels[s], t))); d.lerp(pick(off[s], t).multiplyScalar(k).applyAxisAngle(Y, yaw), 1 - pick(firm[s], t)); if (!hips) d.y = 0;
+          const foot = B[`foot_${s}`], q = wq(`foot_${s}`), a = wp(`foot_${s}`), knee = wp(`calf_${s}`), hip = wp(`thigh_${s}`), ball = spot(s, 'ball'), heel = spot(s, 'heel'), v = ball.clone().sub(heel), level = along(v.clone().setY(0).normalize(), ball), N = upright(ball), turn = Q().slerp(Q().setFromUnitVectors(v.normalize(), level), v.y > level.y ? Math.max(even, toeOn * k) : even), pivot = ball.clone(), d = goal(s, 'heel').sub(heel).lerp(goal(s, 'ball').sub(ball), toeOn + (1 - toeOn) * 0.5 * (1 - pick(heels[s], t))); d.lerp(pick(off[s], t).multiplyScalar(k).applyAxisAngle(Y, yaw), 1 - pick(firm[s], t)); if (!hips) d.y = 0;
           // a foot on the ground tips only a little onto its edge
-          { const set = turn.clone().multiply(q), side = sole[s].side.clone().applyQuaternion(set), line = v.clone().applyQuaternion(turn), tip = Math.atan2(-side.y, line.clone().cross(side).y), on = Math.max(toeOn, pick(heels[s], t)) * k * Math.sqrt(Math.max(0, 1 - line.y ** 2)) * (1 - io((Math.abs(tip) - 1.7) / 0.9)); const shin = knee.clone().sub(a).normalize(), lean = c => Math.abs(Math.asin(clamp(side.clone().applyAxisAngle(line, c).dot(shin), -1, 1))), flat1 = (tip - tame(tip, -0.35, 0.35)) * on; let c = flat1; for (let i = 0; i < 6 && lean(c) > Math.max(0.42, lean(0)); i++) c *= 0.7; turn.premultiply(Q().setFromAxisAngle(line, c)); }
+          { const set = turn.clone().multiply(q), side = sole[s].side.clone().applyQuaternion(set), line = v.clone().applyQuaternion(turn), tip = Math.atan2(-side.dot(N), line.clone().cross(side).dot(N)), on = Math.max(toeOn, pick(heels[s], t)) * k * Math.sqrt(Math.max(0, 1 - line.dot(N) ** 2)) * (1 - io((Math.abs(tip) - 1.7) / 0.9)); const shin = knee.clone().sub(a).normalize(), lean = c => Math.abs(Math.asin(clamp(side.clone().applyAxisAngle(line, c).dot(shin), -1, 1))), flat1 = (tip - tame(tip, -0.35, 0.35)) * on; let c = flat1; for (let i = 0; i < 6 && lean(c) > Math.max(0.42, lean(0)); i++) c *= 0.7; turn.premultiply(Q().setFromAxisAngle(line, c)); }
           // a foot that comes down badly recorded stands flat, pointing the way it does once it is read well again
           if (still[s]) { const x = t * fps, n = ways[s].reduce((m, w) => Math.abs(x - w.at) < Math.abs(x - m.at) ? w : m); turn.slerp(Q().setFromUnitVectors(sole[s].fwd, n.way.clone().applyAxisAngle(Y, yaw)).multiply(sole[s].flat).multiply(q.clone().invert()), pick(still[s], t) * k); }
           const put = () => {
-            const to = a.clone().sub(pivot).applyQuaternion(turn).add(pivot).add(d), lowest = Math.min(ball.y, heel.clone().sub(pivot).applyQuaternion(turn).add(pivot).y) + d.y - ground - pick(deep, t); if (hips && lowest < 0) to.y -= lowest * k;
+            const to = a.clone().sub(pivot).applyQuaternion(turn).add(pivot).add(d), heel1 = heel.clone().sub(pivot).applyQuaternion(turn).add(pivot), lowest = land ? Math.min(...[ball, heel1].map(p => p.y + d.y - under(p.clone().add(d)))) : Math.min(ball.y, heel1.y) + d.y - ground - pick(deep, t); if (hips && lowest < 0 && (!land || lowest > -0.05)) to.y -= lowest * k;
             // a leg stops short of dead straight, where the knee would snap, and comes to it gently
             const reach = to.clone().sub(hip), d0 = reach.length(), d1 = leg[s] * 0.98, soft = leg[s] * 0.018; if (d0 > d1) to.copy(hip).addScaledVector(reach, (d1 + soft * (1 - Math.exp((d1 - d0) / soft))) / d0);
             // the knee keeps its own way of bending, but never backward, unless it is bent so far that its way is plain
@@ -181,9 +203,9 @@ const Flow = (function () {
           // a foot in the air hangs: nothing bends it up toward the shin
           const loose = pick(footUp[s], t) * k; if (loose > 0) { const { bent, axis } = cocked(), over = bent - 0.3; if (over > 0) { const w = foot.getWorldQuaternion(Q()).premultiply(Q().setFromAxisAngle(axis, over * loose)); foot.quaternion.copy(foot.parent.getWorldQuaternion(Q()).invert().multiply(w)); foot.updateMatrixWorld(true); } }
           // toes are a hinge: flat on the floor where the ball of the foot is down, near straight in the air, and never through the floor
-          const { line, rise: over1 } = hinge(s), root = spot(s, 'root'), v1 = spot(s, 'tip').sub(root).normalize(), flat1 = Math.atan2(-line.y, over1.y), most = 1.05 - 1.02 * pick(ballUp[s], t) * k, R = Math.hypot(line.y, over1.y), under = ground + pick(deep, t), g = (under - root.y) / 0.055;
-          const close = hips ? 1 - io((root.y - under - 0.004) / 0.03) : 0;
-          let bend = tame(Math.atan2(v1.dot(over1), v1.dot(line)), -0.45, most); bend += (tame(flat1, -0.35, 1.05) - bend) * Math.max(toeOn, close) * io(2 * over1.y); if (hips && R > 1e-3 && g > -R) bend += Math.max(0, Math.min(1.05, Math.asin(clamp(g / R, -1, 1)) - Math.atan2(line.y, over1.y)) - bend);
+          const { line, rise: over1 } = hinge(s), root = spot(s, 'root'), v1 = spot(s, 'tip').sub(root).normalize(), n1 = upright(root), ly = line.dot(n1), oy = over1.dot(n1), flat1 = Math.atan2(-ly, oy), most = 1.05 - 1.02 * pick(ballUp[s], t) * k, R = Math.hypot(ly, oy), floor1 = under(root) + pick(deep, t), g = (floor1 - root.y) * n1.y / 0.055;
+          const close = hips ? 1 - io((root.y - floor1 - 0.004) / 0.03) : 0;
+          let bend = tame(Math.atan2(v1.dot(over1), v1.dot(line)), -0.45, most); bend += (tame(flat1, -0.35, 1.05) - bend) * Math.max(toeOn, close) * io(2 * oy); if (hips && R > 1e-3 && g > -R) bend += Math.max(0, Math.min(1.05, Math.asin(clamp(g / R, -1, 1)) - Math.atan2(ly, oy)) - bend);
           B[`ball_${s}`].quaternion.slerp(Q().setFromAxisAngle(sole[s].side, -bend).multiply(sole[s].toe), k); B[`ball_${s}`].updateMatrixWorld(true);
         }
         return rig;
@@ -215,15 +237,21 @@ const Flow = (function () {
           armTo.call(rig, s, W.addScaledVector(go, free), E.addScaledVector(go, hands ? 1.5 : 2.5)); bs[3].quaternion.copy(bs[2].getWorldQuaternion(Q()).invert().multiply(h)); const on1 = io(long1 / 0.015); if (on1 < 1) bs.forEach((b, i) => b.quaternion.copy(was[i].slerp(b.quaternion, on1))); bs[0].updateMatrixWorld(true);
         }
       }
-      const down = t => ['l', 'r'].map(s => pick(held[s], round(t)));
+      const down = t => ['l', 'r'].map(s => pick(held[s], round(t))), plants = [...'lr'].flatMap(s => runs(held[s].map(Boolean), 0, 3).map(([a, b]) => { const i = (a + b) >> 1, p = P[s].ball[i]; return { side: s, from: a / fps, to: b / fps, x: p.x + off[s][i].x, y: p.y + (land && !hill ? U[s].ball[i] : 0), z: p.z + off[s][i].z }; })).sort((p, q) => p.from - q.from);
       function check() {
-        const go = fix => { const slide = [], hover = [], bent = []; let last = null; for (let i = 0; i < N; i += 2) { const f = mocap.frame(name, i / fps); rig.reset(); rig.place(mocap.under(f, V(), 0), 0); mocap.apply(f); if (fix) stand(i / fps); const now = {}; for (const s of 'lr') { const k = on[s].ball[i] ? 'ball' : on[s].heel[i] ? 'heel' : null; if (!k) continue; const p = spot(s, k); now[s] = [k, p]; hover.push(Math.abs(p.y) * 1000); if (k === 'ball') bent.push(Math.asin(clamp(toes(s).lift / 0.055, -1, 1)) * 180 / Math.PI); if (last && last[s] && last[s][0] === k) slide.push(Math.hypot(p.x - last[s][1].x, p.z - last[s][1].z) * fps / 2 * 100); } last = now; } const top = a => a.length ? +a.sort((x, y) => x - y)[Math.floor(0.95 * (a.length - 1))].toFixed(1) : 0; return { slide: top(slide), hover: top(hover), toes: top(bent) }; };
+        const go = fix => { const slide = [], hover = [], bent = []; let last = null; for (let i = 0; i < N; i += 2) { const f = mocap.frame(name, i / fps); rig.reset(); rig.place(mocap.under(f, V(), 0), 0); mocap.apply(f); if (fix) stand(i / fps); const now = {}; for (const s of 'lr') { const k = on[s].ball[i] ? 'ball' : on[s].heel[i] ? 'heel' : null; if (!k) continue; const p = spot(s, k); now[s] = [k, p]; hover.push(Math.abs(p.y - (land ? land.at(p.x, p.z) : 0)) * 1000); if (k === 'ball') bent.push(Math.asin(clamp(toes(s).lift / 0.055, -1, 1)) * 180 / Math.PI); if (last && last[s] && last[s][0] === k) slide.push(Math.hypot(p.x - last[s][1].x, p.z - last[s][1].z) * fps / 2 * 100); } last = now; } const top = a => a.length ? +a.sort((x, y) => x - y)[Math.floor(0.95 * (a.length - 1))].toFixed(1) : 0; return { slide: top(slide), hover: top(hover), toes: top(bent) }; };
         const before = go(false), after = go(true); rig.reset(); return { before, after };
       }
-      return { stand, clear, trail, down, toes, check };
+      return { stand, clear, trail, down, toes, check, plants };
     }
     rig.reset(); return { read };
   }
-  return { create, path, late, level };
+  // the points of a body that can come to rest on a floor: the furthest skin of each part, every way round
+  function touch(THREE, rig, solid, { on = /^(pelvis|spine|head|thigh|calf|upperarm|lowerarm)/ } = {}) {
+    rig.reset(); rig.root.updateMatrixWorld(true); solid.now(); const by = new Map(), L = []; for (const q of solid.points) if (on.test(q.bone) && rig.bones[q.bone]) { if (!by.has(q.bone)) by.set(q.bone, []); by.get(q.bone).push(q.at.clone()); }
+    const ways = []; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) ways.push(new THREE.Vector3(x, y, z).normalize());
+    for (const [n, P] of by) { const b = rig.bones[n], seen = new Set(); for (const w of ways) { let best = P[0]; for (const p of P) if (p.dot(w) > best.dot(w)) best = p; if (!seen.has(best)) { seen.add(best); L.push([b, b.worldToLocal(best.clone()), 0]); } } } return L;
+  }
+  return { touch, create, ground, path, late, level };
 })();
 if (typeof module !== 'undefined') module.exports = Flow;

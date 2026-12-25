@@ -19,9 +19,10 @@
 //     the names of the joints it moved.
 //   check()   the joints past their range, worst first, each { joint, what, is, by } in degrees, by being how far past
 //   measure()   every joint's angles in degrees. back, neck, nod (the head on the neck) and head (on the chest) have flex,
-//     side and turn. shoulder has back, across and lift. elbow and knee have bend, and off, how far to the side of its own
-//     way it bends. wrist and ankle have flex and turn, and each finger joint, index1 to pinky3, flex, below 0 for backward.
-//     length is the bone furthest from its own length, in per cent.
+//     side and turn, and the last three all, how much of their reach the pose uses with the three together, in per cent.
+//     shoulder has back, across and lift. elbow and knee have bend, and off, how far to the side of its own way it bends.
+//     wrist and ankle have flex and turn, and each finger joint, index1 to pinky3, flex, below 0 for backward. length is the
+//     bone furthest from its own length, in per cent.
 //
 // The ranges are Body.RANGE. In 12,009 recorded frames of real people, mostly dancers, every joint is inside its own at
 // least 97 times in 100. The recordings have no fingers, so those come from anatomy.
@@ -79,9 +80,9 @@
   // how far each joint goes, in degrees. A wrist's flex is toward the palm, its aside toward the thumb and its turn palm up
   const RANGE = {
     back: { flex: [-35, 90], side: [-40, 40], turn: [-50, 50] },
-    neck: { flex: [-45, 45], side: [-35, 35], turn: [-60, 60] },
-    nod: { flex: [-40, 40], side: [-25, 25], turn: [-55, 55] },
-    head: { flex: [-70, 65], side: [-45, 45], turn: [-85, 85] },
+    neck: { flex: [-45, 45], side: [-35, 35], turn: [-60, 60], all: [0, 100] },
+    nod: { flex: [-40, 40], side: [-25, 25], turn: [-55, 55], all: [0, 100] },
+    head: { flex: [-70, 65], side: [-45, 45], turn: [-85, 85], all: [0, 100] },
     shoulder: { back: [-180, 60], across: [-180, 50] },
     elbow: { bend: [-8, 155], off: [-60, 60] },
     wrist: { flex: [-65, 50], aside: [-30, 30], turn: [-65, 95] },
@@ -93,6 +94,8 @@
     length: { off: [-6, 6] },
   };
   const kind = j => { const n = j.replace(/_[lr]$/, ''), m = n.match(/^(index|middle|ring|pinky)([123])$/); return m ? `finger${m[2]}` : /^thumb/.test(n) ? 'thumb' : n; };
+  // how much of a joint's reach a pose uses, as a neck turned right round can't also bend right down
+  const reach = (r, g) => Math.hypot(...['flex', 'side', 'turn'].map(k => r[k] / g[k][r[k] < 0 ? 0 : 1]));
   // the joints of a measured pose that are past their range, worst first
   function over(m, range = RANGE) {
     const bad = [];
@@ -145,6 +148,7 @@
 
     function measure(D, at) {
       const rel = (a, b) => qmul(qinv(D[a]), D[b]), m = { back: split(rel('pelvis', chest)), neck: split(rel(chest, 'neck_01')), nod: split(rel('neck_01', 'head')), head: split(rel(chest, 'head')) };
+      for (const k of ['neck', 'nod', 'head']) m[k].all = 100 * reach(m[k], RANGE[k]);
       for (const s of 'lr') {
         const o = S[s], n = o.n, a = turn(qinv(D[chest]), turn(D[n('upperarm')], o.arm));
         m[n('shoulder')] = { back: Math.asin(clamp(-dot(a, F), -1, 1)) * DEG, across: Math.asin(clamp(-dot(a, o.out), -1, 1)) * DEG, lift: Math.acos(clamp(-dot(a, U), -1, 1)) * DEG };
@@ -170,7 +174,7 @@
     // the pose with every joint brought inside its range, and the names of those that moved
     function settle(was, { keep = [], range = RANGE } = {}) {
       const D = { ...was }, moved = new Set(), skip = new Set(keep), rel = (a, b) => qmul(qinv(D[a]), D[b]), far = (a, b) => Math.abs(a - b) > 1e-3;
-      const three = (r, k) => ({ flex: letgo(r.flex, range[k].flex), side: letgo(r.side, range[k].side), turn: letgo(r.turn, range[k].turn) }), differs = (a, b) => far(a.flex, b.flex) || far(a.side, b.side) || far(a.turn, b.turn);
+      const three = (r, k) => { const v = { flex: letgo(r.flex, range[k].flex), side: letgo(r.side, range[k].side), turn: letgo(r.turn, range[k].turn) }, u = reach(v, range[k]), s = u > 0.9 ? (1 - 0.1 * Math.exp((0.9 - u) / 0.1)) / u : 1; return { flex: v.flex * s, side: v.side * s, turn: v.turn * s }; }, differs = (a, b) => far(a.flex, b.flex) || far(a.side, b.side) || far(a.turn, b.turn);
       const past = (r, k) => over({ [k]: r }, range).length > 0;
       if (!skip.has('head')) {
         const h = split(rel(chest, 'head')), n = split(rel(chest, 'neck_01')), h1 = three(h, 'head'), n1 = three(n, 'neck');
@@ -210,7 +214,7 @@
 
     // the head turned to face along a direction in the world
     function look(D, want, k = 1, { turn: most = 70, up = 45, down = 45 } = {}) {
-      const v = turn(qinv(D[chest]), norm(want)), y = letgo(Math.atan2(dot(v, L), dot(v, F)) * DEG, [-most, most]), x = hold(-Math.asin(clamp(dot(v, U), -1, 1)) * DEG, [-up, down]) * (1 - 0.5 * io((Math.abs(y) - 40) / 50));
+      const v = turn(qinv(D[chest]), norm(want)), y = letgo(Math.atan2(dot(v, L), dot(v, F)) * DEG, [-most, most]), x = hold(-Math.asin(clamp(dot(v, U), -1, 1)) * DEG, [-up, down]) * (1 - 0.6 * io((Math.abs(y) - 30) / 40));
       const to = s => qmul(D[chest], qmul(about(U, y * s), about(L, x * s))); return { neck_01: slerp(D.neck_01, to(0.42), k), head: slerp(D.head, to(1), k) };
     }
 

@@ -16,9 +16,14 @@
 //   seat(b)       where that goes, for gum.set: hung from the lips along the way they point, tipped and let out on its neck just enough
 //     to clear the face
 //   shut(units)   how much mouthClose keeps the lips together with those units on
+//   seal(units, { more: 0.04 })   the same, but from one corner of the lips to the other, for an m, b or p. Pressed or rolled lips meet in the middle and part
+//     at the corners, which shut doesn't see. open(units) is the widest gap left along that line, in millimetres more than at rest
 //   lips()        where the lips are now: { at, out, up, gap }, the gap between them in metres. deep(p, r) is how far a ball there goes into the face
 //   tuck(by = 0.018)   call it after rig.face. It draws the teeth and tongue back while the lips are together, by metres, where they
 //     would show at the corners of a mouth that doesn't quite shut. They come forward as it opens
+//   inner(units, { tip: 0, out: 0 })   call it after rig.face, in place of tuck, for a mouth that opens wide. The lower teeth go down with the jaw, which
+//     they don't on their own, and the tongue with them, its tip raised to the back of the upper teeth by tip and put out between them by out,
+//     each 0 to 1. The teeth are still drawn back while the lips are together
 //   check(b)      gap, in millimetres, how far the lips are apart, and sunk, how deep the bubble is in the face
 const Mouth = (function () {
   'use strict';
@@ -41,6 +46,10 @@ const Mouth = (function () {
     for (const a of top) for (const b of low) { const d = Math.hypot(P.getY(a) - P.getY(b), P.getZ(a) - P.getZ(b)); if (d > 0.012) continue; const s = d - 0.8 * P.getZ(a); if (!seam || s < seam.s) seam = { s, a, b }; }
     const { a: U, b: L } = seam, rest = P.getY(U) - P.getY(L), parts = f => Object.entries(f).reduce((s, [n, w]) => n in D ? s + w * (A(n).getY(U) - A(n).getY(L)) : s, 0), close = -parts({ mouthClose: 1 });
     const shut = f => clamp((parts({ ...f, mouthClose: 0 })) / close, 0, 1);
+    // every place along the lips where the two touch at rest
+    let line = null; const meets = () => { if (line) return line; const up = [], down = []; for (let i = 0; i < P.count; i++) { if (Math.abs(P.getX(i)) > 0.03 || Math.abs(P.getY(i) - P.getY(L)) > 0.015 || P.getZ(i) < P.getZ(L) - 0.035) continue; const s = -J.getY(i) / most; if (s < 0.35) up.push(i); else if (s > 0.55) down.push(i); } line = []; for (const a of up) { let best = null; for (const b of down) { const d = Math.hypot(P.getX(a) - P.getX(b), P.getY(a) - P.getY(b), P.getZ(a) - P.getZ(b)); if (!best || d < best.d) best = { a, b, d }; } if (best && best.d < 0.003) line.push([best.a, best.b]); } return line; };
+    const part = (f, a, b) => { let s = 0; for (const n in f) if (n in D && f[n]) s += f[n] * (A(n).getY(a) - A(n).getY(b)); return s; };
+    const seal = (f, { more = 0.04 } = {}) => { let k = 0; for (const [a, b] of meets()) k = Math.max(k, part({ ...f, mouthClose: 0 }, a, b) / -part({ mouthClose: 1 }, a, b)); return clamp(k + more); }, open = f => { let g = -Infinity; for (const [a, b] of meets()) g = Math.max(g, part(f, a, b)); return 1000 * g; };
     const head = rig.bones.head, toWorld = v => mesh.localToWorld(v), at0 = i => { const v = V(); mesh.getVertexPosition(i, v); return toWorld(v); };
     // the face in the head's own space, by how it lies with the lips pushed out to blow
     const space = () => { head.updateWorldMatrix(true, false); const p = V(), q = new THREE.Quaternion(); head.matrixWorld.decompose(p, q, V()); return new THREE.Matrix4().compose(p, q, V(1, 1, 1)); }, BLOW = { jawOpen: 0.1, mouthFunnel: 0.3, mouthPucker: 0.6 };
@@ -63,9 +72,29 @@ const Mouth = (function () {
       if (!back) { back = true; for (const m of inside) { const g = m.geometry = m.geometry.clone(), d = new Float32Array(g.attributes.position.count * 3); for (let i = 2; i < d.length; i += 3) d[i] = -1; g.morphAttributes.position = [new THREE.BufferAttribute(d, 3)]; g.morphTargetsRelative = true; m.updateMorphTargets(); m.material.needsUpdate = true; } }
       const k = 1 - io(seg(lips().gap - rest, 0.001, 0.008)); for (const m of inside) m.morphTargetInfluences[0] = k * by; return k;
     };
+    // the jaw turns about a hinge, found from how jawOpen moves the lower lip and the chin
+    let hinge = null; const jaw = () => {
+      if (hinge) return hinge; const S = []; for (let i = 0; i < P.count; i++) if (-J.getY(i) > 0.7 * most) S.push([P.getY(i), P.getZ(i), J.getY(i), J.getZ(i)]); const n = S.length, m = [0, 1, 2, 3].map(k => S.reduce((s, q) => s + q[k], 0) / n); let a = 0, b = 0; for (const [y, z, dy, dz] of S) { a += (y - m[0]) * (dz - m[3]) - (z - m[1]) * (dy - m[2]); b += (y - m[0]) ** 2 + (z - m[1]) ** 2; }
+      const w = clamp(a / b, 0.2, 0.6); return hinge = { w, y: m[0] - m[3] / w, z: m[1] + m[2] / w };
+    };
+    let made = false; const inner = (units = {}, { tip = 0, out = 0, by = 0.024 } = {}) => {
+      if (!made) { made = true; const h = jaw(), rot = (y, z) => { const c = Math.cos(h.w), s = Math.sin(h.w), u = y - h.y, v = z - h.z; return [u * c - v * s - u, u * s + v * c - v]; };
+        for (const m of inside) {
+          const g = m.geometry = m.geometry.clone(), p = g.attributes.position, tongue = /tongue/i.test(m.name) || p.count < 1000, d = [0, 1, 2, 3].map(() => new Float32Array(p.count * 3)); let zb = Infinity, zf = -Infinity; for (let i = 0; i < p.count; i++) { zb = Math.min(zb, p.getZ(i)); zf = Math.max(zf, p.getZ(i)); }
+          // each tooth goes whole, the gums by which row they are nearer to. Both rows slope toward the back, so the line between them does too
+          const par = [...Array(p.count).keys()], find = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; }, at = new Map(); for (let i = 0; i < p.count; i++) { const k = `${p.getX(i).toFixed(5)},${p.getY(i).toFixed(5)},${p.getZ(i).toFixed(5)}`; if (at.has(k)) par[find(i)] = find(at.get(k)); else at.set(k, i); } const ix = g.index; if (ix) for (let i = 0; i < ix.count; i += 3) { par[find(ix.getX(i + 1))] = find(ix.getX(i)); par[find(ix.getX(i + 2))] = find(ix.getX(i)); }
+          const G = new Map(); for (let i = 0; i < p.count; i++) { const r = find(i), q = G.get(r) || { n: 0, y: 0, z: 0 }; q.n++; q.y += p.getY(i); q.z += p.getZ(i); G.set(r, q); } const T = [...G.values()].filter(q => q.n < 300).map(q => [q.y / q.n, q.z / q.n]), mean = j => T.reduce((v, q) => v + q[j], 0) / Math.max(1, T.length), my = mean(0), mz = mean(1), slope = T.reduce((v, q) => v + (q[0] - my) * (q[1] - mz), 0) / Math.max(1e-9, T.reduce((v, q) => v + (q[1] - mz) ** 2, 0)), above = (y, z) => y - my - slope * (z - mz);
+          for (let i = 0; i < p.count; i++) {
+            const y = p.getY(i), z = p.getZ(i), q = G.get(find(i)), low = tongue ? 1 : (q.n < 300 ? above(q.y / q.n, q.z / q.n) : above(y, z)) < 0 ? 1 : 0, [dy, dz] = rot(y, z), u = clamp((z - zb) / (zf - zb)), k = u ** 2.2; d[0][3 * i + 2] = -1; d[1][3 * i + 1] = low * dy * (tongue ? 0.85 : 1); d[1][3 * i + 2] = low * dz * (tongue ? 0.85 : 1);
+            if (tongue) { d[2][3 * i + 1] = 0.013 * k; d[2][3 * i + 2] = 0.002 * k; d[3][3 * i + 1] = 0.005 * k; d[3][3 * i + 2] = 0.014 * u; }
+          }
+          g.morphAttributes.position = d.map(v => new THREE.BufferAttribute(v, 3)); g.morphTargetsRelative = true; m.updateMorphTargets(); m.material.needsUpdate = true; m.receiveShadow = tongue;
+        } }
+      const j = units.jawOpen || 0, k = out > 0.05 ? 0 : 1 - io(seg(lips().gap - rest, 0.001, 0.006)); for (const m of inside) { const f = m.morphTargetInfluences; f[0] = k * by; f[1] = j; if (f.length > 2) { f[2] = tip * (0.4 + 0.6 * clamp(j / 0.3)) + 0.5 * j * tip; f[3] = out; } } return k;
+    };
     const deep = (c, r) => { const m = space(); let d = 0; for (const v of F) { const w = v.clone().applyMatrix4(m); d = Math.max(d, r - w.distanceTo(c)); } return d; };
     const check = b => { const l = lips(), s = b && b.r > 0 && !b.burst ? seat(b) : null; return { gap: +(1000 * (l.gap - rest)).toFixed(1), sunk: s ? +(1000 * deep(s.middle, b.r)).toFixed(1) : 0 }; };
-    return { chew: (t, o) => { const f = chew(t, o); f.mouthClose = shut(f); return f; }, sip, swallow, bubble, seat, shut, lips, tuck, deep, check, rest };
+    return { chew: (t, o) => { const f = chew(t, o); f.mouthClose = shut(f); return f; }, sip, swallow, bubble, seat, shut, seal, open, lips, tuck, inner, jaw, deep, check, rest };
   }
 
   // the gum itself: a skin that thins as it is blown, and what is left on the lips when it goes

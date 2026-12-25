@@ -55,6 +55,7 @@ film-studio/
 │   ├── clothes.js       keeps a rigged figure's boots under its trousers, its seams from standing up in spikes, its shoes from creasing, and its brows on its skin
 │   ├── solid.js         how thick a rigged figure is, so arms, chests and two people don't sink into each other
 │   ├── together.js      two rigged figures who touch: handshakes, high fives, a hand on an arm, led turns, with palms that meet
+│   ├── partner.js       a lift, a dip and a hug for two rigged figures of any height, posed from their own measurements
 │   ├── clouds.js        real clouds round a clearing in a three.js scene, marched as a volume, and forked lightning
 │   ├── cinema.js        finishes real-time three.js films: HDR, light shafts through haze, bloom, motion blur, a lens
 │   ├── grip.js          a phone, pliers, scissors, a card, a mug, a ball or a bat held properly in a rigged three.js figure's hand, or the hand closed round anything
@@ -766,6 +767,15 @@ pose(t); touch(t);
 - `how` is `shake`, `clap`, `hold` or `lead`. **`{ who: 'b', hand: 'l', on: /spine/ }`** lays a hand on the other's back or shoulder instead, where it stays as they move, with the fingers bent round what is under them.
 - **`space(pose, o)`** says how far apart the two have to stand to be out of each other, **`look(who, k)`** turns one's head to the other's eyes, and **`check()`** says how deep any part of one is in the other.
 - **`Together.hands`** is one person's hands, for `carry.js`: where each palm is, `put` to lay it somewhere, `close` to bend the fingers round it and `calm` to go through a whole hold once, so that nothing twitches in it.
+
+### partner.js: a lift, a dip and a hug
+For what is seldom recorded: one person bearing another. Each move is posed from the two figures' own arms and legs.
+```js
+const lift = Partner.lift(THREE, him, her, { turns: 1 }), touch = Together.create(THREE, him, her).plan(lift.pose, lift.touches, { from: 0, to: lift.seconds });
+lift.pose(t); touch(t);
+```
+- **`lift`** sinks, raises her by the waist, steps round and sets her down into her knees. **`dip`** lowers her back over an arm. **`hug`** has them step in with open arms, hold each other and step back.
+- **`bears(t)`** is how much of the other's weight the first one holds, for `weight.js`.
 
 ### clothes.js: clothes that stay on
 Garments made apart are tied to the bones each in its own way, so they come through each other as a figure bends. Run these once, with the figure standing at rest.

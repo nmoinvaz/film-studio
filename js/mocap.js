@@ -7,7 +7,9 @@
 //   rig.reset(); rig.place(M.under(f, at, yaw), yaw);  // the root, so that his hips are as high over `at` as the clip's
 //   M.apply(f);                                       // or { k: 0.5, only: /spine|neck|head|clavicle|arm_r|hand_r/ }
 //
-//   Mocap.create(THREE, rig, clips)   rig needs root and bones (by the game-engine rig's names, pelvis to ball_r) and reset().
+//   Mocap.create(THREE, rig, clips, { span })   span is how many metres one hip height of travel across the floor is, the rig's own unless given.
+//     Give two people recorded together the same one, such as the mean of their two high, so they keep the distance between them.
+//     rig needs root and bones (by the game-engine rig's names, pelvis to ball_r) and reset().
 //   frame(name, t, o)   the clip at t seconds, with q (each bone's turn in the figure's own space, away from its T-pose), hip
 //     (the hips' place, in hip heights) and down (how much of each foot is on the ground, [left, right], 0 to 1). A loop comes
 //     round and any other clip holds its ends, or with pong: true runs back and forth. o.mirror swaps left and right.
@@ -29,7 +31,7 @@
 //   high, ball          the hips' height over the balls of the feet on this rig, and theirs over the ground
 const Mocap = (function () {
   'use strict';
-  function create(THREE, rig, data) {
+  function create(THREE, rig, data, { span = 0 } = {}) {
     const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), B = rig.bones, NAMES = data.bones, wp = n => B[n].getWorldPosition(V()), wq = b => b.getWorldQuaternion(Q()), ID = Q();
     const other = NAMES.map(n => NAMES.indexOf(/_l$/.test(n) ? n.slice(0, -1) + 'r' : /_r$/.test(n) ? n.slice(0, -1) + 'l' : n)), lean = {};
     // the rig's own T-pose: arms straight out, legs straight down, everything else as it rests
@@ -48,7 +50,7 @@ const Mocap = (function () {
     }
     const at = (name, u, o) => frame(name, u * (CL[name].n - (CL[name].loop ? 0 : 1)) / CL[name].fps, o);
     const mix = (a, b, k) => { const f = { q: {}, hip: a.hip.clone().lerp(b.hip, k), down: a.down.map((v, i) => v + (b.down[i] - v) * k) }; for (const n of NAMES) f.q[n] = a.q[n].clone().slerp(b.q[n], k); return f; };
-    const under = (f, p, yaw = 0, { sway = 1 } = {}) => { const o = V(f.hip.x * high * sway - hipRest.x, ball + f.hip.y * high - hipRest.y, f.hip.z * high * sway - hipRest.z).applyAxisAngle(V(0, 1, 0), yaw); return [p.x + o.x, p.y + o.y, p.z + o.z]; };
+    const under = (f, p, yaw = 0, { sway = 1 } = {}) => { const w = (span || high) * sway, o = V(f.hip.x * w - hipRest.x, ball + f.hip.y * high - hipRest.y, f.hip.z * w - hipRest.z).applyAxisAngle(V(0, 1, 0), yaw); return [p.x + o.x, p.y + o.y, p.z + o.z]; };
     function apply(f, { k = 1, only = null } = {}) {
       const r = rig.root.getWorldQuaternion(Q()); for (const n of NAMES) { const w = k * (only ? only instanceof RegExp ? +only.test(n) : only(n) : 1); if (w <= 0) continue; const b = B[n], want = wq(b.parent).invert().multiply(r.clone().multiply(f.q[n]).multiply(T[n])); if (w >= 1) b.quaternion.copy(want); else b.quaternion.slerp(want, w); b.updateMatrixWorld(true); }
     }

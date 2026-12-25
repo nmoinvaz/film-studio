@@ -18,6 +18,10 @@ all say 120, but some were made at 60, and those play twice too fast. It says so
 are in real seconds, so they double with "rate": 60. To test another library, a body in the air falls at 9.81 m/s2 when the
 rate is right.
 
+beside names a clip earlier in the plan, for two people recorded together: { "her": { "src": "61_01.bvh", "beside": "him" } }. The two
+then share one floor plan, turned and moved alike, with places on it in the first one's hip heights and the height of each one's hips in
+their own. Give both the same from and to, and both figures the same span in js/mocap.js.
+
 mend: true takes out what no body did: a joint that snaps from one frame to the next, as when markers are lost, has the jump
 spread over the frames either side, and the shake is smoothed by a bell shake seconds wide, 0.02 unless given.
 
@@ -209,7 +213,7 @@ def mend(q, hips, fps, shake=0.02, least=14.0, spread=0.1):
     return steady(out), hips, fixed
 
 
-def clip(spec, folder):
+def clip(spec, folder, frames):
     ix, r, p, dt = place(os.path.join(folder, spec["src"]))
     known = recorded(spec["src"])
     if "rate" in spec:
@@ -219,17 +223,26 @@ def clip(spec, folder):
     hip0 = p[0, ix["Hips"], 1] - min(p[0, ix["LeftToeBase"], 1], p[0, ix["RightToeBase"], 1])
     rest = np.swapaxes(r[0], -1, -2)
     a, b = 1 + int(spec.get("from", 0) / dt), min(len(r), 1 + int(spec["to"] / dt)) if "to" in spec else len(r)
-    r, p = r[a:b] @ rest, p[a:b] / hip0
+    first = frames.get(spec.get("beside"))
+    if "beside" in spec and not first:
+        sys.exit(f"mocap: {spec['src']} is beside {spec['beside']}, which isn't earlier in the plan")
+    wide = first["hip0"] if first else hip0
+    r, p = r[a:b] @ rest, p[a:b] / [wide, hip0, wide]
     across = p[:, ix["LeftUpLeg"]] - p[:, ix["RightUpLeg"]]
     yaw = np.unwrap(np.arctan2(-across[:, 2], across[:, 0]))
     face = spec.get("face", "travel" if spec.get("stride") else "mean")
     go = p[-1, ix["Hips"]] - p[0, ix["Hips"]]
     y = {"start": yaw[: max(1, int(0.1 / dt))].mean(), "mean": yaw.mean(), "travel": np.arctan2(go[0], go[2])}[face]
+    if first:
+        y = first["yaw"]
     back = turn("Y", np.array([-y]))[0]
     r, p = back @ r, p @ back.T
     floor = min(np.percentile(p[:, ix[s + "ToeBase"], 1], 3) for s in ("Left", "Right"))
     feet = np.stack([p[:, ix[s + "ToeBase"]] for s in ("Left", "Right")], 1)
     p0 = np.array([p[0, ix["Hips"], 0], floor, p[0, ix["Hips"], 2]]) if not spec.get("still") else np.array([*[feet[:, :, 0].mean()], floor, feet[:, :, 2].mean()])
+    if first:
+        p0 = np.array([first["at"][0], floor, first["at"][2]])
+    spec["frame"] = {"hip0": wide, "yaw": y, "at": p0}
     hips, feet = p[:, ix["Hips"]] - p0, feet - p0
     q = steady(quats(r[:, [ix[n] for n in BONES.values()]]))
     speed = np.linalg.norm(np.gradient(feet, dt, axis=0), axis=-1)
@@ -285,9 +298,10 @@ def main():
         return
     plan, out = sys.argv[1:3]
     folder = os.path.dirname(os.path.abspath(plan))
-    clips = {}
+    clips, frames = {}, {}
     for name, spec in json.load(open(plan)).items():
-        clips[name] = clip(spec, folder)
+        clips[name] = clip(spec, folder, frames)
+        frames[name] = spec["frame"]
         c = clips[name]
         print(f"{name}: {c['n']} frames at {c['fps']} a second, hips {min(c['hip'][1::3]) / 1e4:.2f} to {max(c['hip'][1::3]) / 1e4:.2f}")
     json.dump({"bones": list(BONES), "clips": clips}, open(out, "w"), separators=(",", ":"))

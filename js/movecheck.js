@@ -2,7 +2,7 @@
 // movecheck: runs every movement module's own check over its presets and fails when a figure misses its contacts.
 //
 //   node js/movecheck.js                 every module: walk, jump, stand, seat, handle, throw, gesture, pair, grasp, typing, turn, swing, onbeat,
-//                                        rain, umbrella, phone, body, flow
+//                                        rain, umbrella, phone, body, solid, flow
 //   node js/movecheck.js walk pair       just these
 //   node js/movecheck.js --table         every case's worst numbers, not only the failures
 //
@@ -44,7 +44,7 @@ const LIMIT = {
 // what easing between the keys gives, and short how far a level falls below what it must clear, past its give.
 const LIMIT_IN = { swing: { pop: 0.5 }, onbeat: { late: 1, back: 0.01, reach: 0.05, leg: 0.03, order: 0 },
   rain: { jump: 0.01, wet: 0.5, off: 0.5 }, umbrella: { stretch: 0.01, poke: 3, bare: 0 }, phone: { off: 2, early: 0.02, under: 0.01, brief: 0 },
-  body: { past: 1, snap: 6, slip: 0.01, changed: 0, missed: 0, wrong: 1.5 }, flow: { over: 1e-6, jolt: 1, short: 5e-4, key: 1e-6 }, throw: { fall: 0.01, under: 0.01 } };
+  body: { past: 1, snap: 6, slip: 0.01, changed: 0, missed: 0, wrong: 1.5 }, solid: { wide: 1e-3 }, flow: { over: 1e-6, jolt: 1, short: 5e-4, key: 1e-6 }, throw: { fall: 0.01, under: 0.01 } };
 
 // ---------- the cases ----------
 // each module gives [name, fn] pairs; fn returns its check's numbers
@@ -331,6 +331,13 @@ const CASES = {
       ['a landing on bent toes', () => { const fall = (deg, tip) => { const track = Array.from({ length: 40 }, (_, i) => { const t = i / 30, h = t < 0.6 ? 0 : t < 0.9 ? 0.45 * (1 - ((t - 0.6) / 0.3) ** 2) - 0.45 : -0.45, D = turn(turn(C.still(), /^ball_[lr]$/, [1, 0, 0], -deg), /^(foot|ball)_[lr]$/, [1, 0, 0], -tip), at = C.place(D); for (const n in at) at[n] = [at[n][0], at[n][1] + h, at[n][2]]; return { t, at, feet: C.feet(D, C.measure(D, at)) }; }); return Bd.landings(track, 30); }; const [flat] = fall(0, 0), [toes] = fall(60, 0), [heel] = fall(0, 40); return { missed: +(!flat || flat.toes > 5 || flat.tilt > 5) + +(!toes || Math.abs(toes.toes - 60) > 3) + +(!heel || Math.abs(heel.tilt - 40) > 3) + +(fall(0, 0).length !== 1) }; }],
       ['every break found', () => ({ missed: breaks.filter(([j, re, ax, deg]) => { const D = turn(C.still(), re, ax, deg), bad = Bd.over(C.measure(D, C.place(D))); return !bad.some(q => (j === 'finger' ? /^index/ : new RegExp(`^${j}`)).test(q.joint)); }).length })],
     ];
+  },
+  solid() {
+    const S = J('solid'); class P { constructor(x, y, z) { this.v = [x, y, z]; } clone() { return new P(...this.v); } sub(o) { this.v = this.v.map((x, i) => x - o.v[i]); return this; } dot(o) { return this.v.reduce((s, x, i) => s + x * o.v[i], 0); } addScaledVector(o, k) { this.v = this.v.map((x, i) => x + k * o.v[i]); return this; } length() { return Math.sqrt(this.dot(this)); } }
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 * 2 - 1, any = () => new P(rnd(), rnd(), rnd());
+    const searched = (a, b, c, d) => { let m = Infinity; for (let i = 0; i <= 60; i++) for (let j = 0; j <= 60; j++) m = Math.min(m, a.clone().addScaledVector(b.clone().sub(a), i / 60).sub(c.clone().addScaledVector(d.clone().sub(c), j / 60)).length()); return m; };
+    const off = make => () => { let wide = 0; for (let i = 0; i < 40; i++) { const q = make(), is = S.between(...q).length(), least = searched(...q); wide = Math.max(wide, is - least, least - is - 0.03); } return { wide }; };
+    return [['two arms any way round', off(() => [any(), any(), any(), any()])], ['two arms side by side', off(() => { const a = any(), b = any(), by = any(); return [a, b, a.clone().addScaledVector(by, 0.3), b.clone().addScaledVector(by, 0.3)]; })], ['an arm that is only a point', off(() => { const a = any(); return [a, a.clone(), any(), any()]; })]];
   },
   flow() {
     const F = J('flow'), io = k => k * k * (3 - 2 * k), sharp = f => { let m = 0; for (let t = 0.05; t < 3.95; t += 1 / 60) m = Math.max(m, Math.abs(f(t + 1 / 60) - 2 * f(t) + f(t - 1 / 60))); return m; };

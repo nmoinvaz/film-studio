@@ -53,6 +53,7 @@ film-studio/
 │   ├── oidn.js          denoises a path-traced frame with Open Image Denoise, handed to shoot.js pages
 │   ├── warp.js          bends a whole three.js scene, with its shadows, into one point, or curls its ground up
 │   ├── clothes.js       keeps a rigged figure's boots under its trousers, its seams from standing up in spikes, its shoes from creasing, and its brows on its skin
+│   ├── solid.js         how thick a rigged figure is, so arms, chests and two people don't sink into each other
 │   ├── clouds.js        real clouds round a clearing in a three.js scene, marched as a volume, and forked lightning
 │   ├── cinema.js        finishes real-time three.js films: HDR, light shafts through haze, bloom, motion blur, a lens
 │   ├── grip.js          a phone, pliers, scissors, a card, a mug, a ball or a bat held properly in a rigged three.js figure's hand, or the hand closed round anything
@@ -715,6 +716,17 @@ body.steady(t, pose); run.stand(t); rig.fingers('l', run.trail('l', shape, t));
 - **`clear(t, { pose })`**, called after `stand`, takes an arm the recording has inside a leg round the outside of it. `pose(t)` is the figure as the film poses it.
 - **Toes** bend only as a hinge, flat where the ball of the foot is down and straight in the air, and a foot in the air hangs. **`toes(side)`** says how far they are bent up, for a check.
 - **`check()`** on a reading gives the slide, the hover and how far the toes point up off the floor, before and after.
+
+### solid.js: how thick a body is
+A skeleton is only lines, so two arms cross and a hand sinks into a back with every joint in its range. This measures the skin and the clothes from the meshes, whoever it is.
+```js
+const solid = Solid.create(THREE, rig);             // once, at rest
+pose(rig, t); solid.now(); solid.near(point);       // the nearest skin: { p, n, d, bone }, d below 0 inside
+solid.inside(); solid.inside(partner);              // where its parts are inside each other or in someone else, deepest first
+```
+- **`part()`** swings the elbows out until two forearms on one club or bat are out of each other and out of the chest. The hands stay where they are.
+- **`shove(side)`** moves a hand and its forearm straight out of the chest, the belly and the other arm.
+- **`girth`** is how thick each part is, for a figure of any build.
 
 ### clothes.js: clothes that stay on
 Garments made apart are tied to the bones each in its own way, so they come through each other as a figure bends. Run these once, with the figure standing at rest.

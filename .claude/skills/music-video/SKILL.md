@@ -388,6 +388,13 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
   figure 40 cm at each hop and a meter at each hurdle. Several jumps in a row are one movement: use `bound`.
 - Stand a rigged figure with `js/plant.js`, never by placing ankles alone, and scan every planted foot against the real
   surface under it with rays cast down on the scene. The user saw feet tilted with the shins at a glance.
+- Test a new recording's speed by gravity before using it. The hips of someone in the air fall at 9.8 m/s². Fitted over a
+  backflip they fell at 45, and the clip turned out to be played at twice its speed. Every CMU BVH file says 120 frames a
+  second, and some were captured at 60. `py/mocap.py` knows the ones found so far and takes a `rate`.
+- When movement reads as a puppet on strings, look at the speed, the feet, the fingers and the poses' keys, in that order:
+  a recording at the wrong speed, feet that slide or hover, a hand cast in one shape, and joints that all stop at each key.
+  `js/flow.js` looks after the last three. Render body studies at 60 frames a second, or fast moves step.
+- Ring a fault in a picture with one thin line a little wider than the fault. Thick rings with a halo hid what was wrong.
 - Check once that a rig's fingers bend toward the palm. A flipped sign bent every hand in a film backwards, and in small
   or loose hands it passed for a pose until the user saw a close-up.
 - Check that no camera path runs through a building: a jump scan shows it as one frame of change in a moving shot.

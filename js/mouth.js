@@ -75,13 +75,13 @@ const Mouth = (function () {
     function set(s) {
       ball.visible = s.r > 0.0005 && s.burst < 1; film.visible = s.sheet > 0.02; const X = s.dir, Y = s.up.clone().addScaledVector(X, -s.up.dot(X)).normalize(), Z = X.clone().cross(Y);
       if (ball.visible) {
-        const p = ball.geometry.attributes.position, { r, d } = s, grown = 1 + 0.12 * s.burst, neck = Math.min(0.0085, r * 0.85), v = s.at.clone(), wob = s.wobble || 0;
+        const p = ball.geometry.attributes.position, { r, d } = s, small = (1 - s.burst) ** 1.6, neck = Math.min(0.0085, r * 0.85), v = s.at.clone(), wob = s.wobble || 0;
         for (let i = 0; i < N; i++) { const q = i / (N - 1), back = Math.PI * (1 - q), x = Math.max(0, d + r * Math.cos(back)), near = clamp(1 - x / Math.max(1e-4, d * 0.55)), ball1 = r * Math.sin(back), rad = x < d ? Math.max(ball1, neck * (1 - 0.25 * (1 - near))) : ball1;
-          for (let j = 0; j <= M; j++) { const a = j / M * 2 * Math.PI, w = 1 + 0.012 * Math.sin(3 * a + wob * 5) * Math.sin(Math.PI * q) * grown, tall = 1 - 0.45 * near ** 2, k = rad * w * grown; v.copy(s.at).addScaledVector(X, x - 0.002 * near).addScaledVector(Y, Math.cos(a) * k * tall).addScaledVector(Z, Math.sin(a) * k); p.setXYZ(i * (M + 1) + j, v.x, v.y, v.z); } }
-        p.needsUpdate = true; ball.geometry.computeVertexNormals(); ball.material.opacity = (0.96 - 0.42 * clamp((r - 0.006) / 0.03)) * (1 - s.burst);
+          for (let j = 0; j <= M; j++) { const a = j / M * 2 * Math.PI, w = 1 + 0.012 * Math.sin(3 * a + wob * 5) * Math.sin(Math.PI * q) * (1 + 14 * s.burst), tall = 1 - 0.45 * near ** 2, k = rad * w * small; v.copy(s.at).addScaledVector(X, x * small - 0.002 * near).addScaledVector(Y, Math.cos(a) * k * tall).addScaledVector(Z, Math.sin(a) * k); p.setXYZ(i * (M + 1) + j, v.x, v.y, v.z); } }
+        p.needsUpdate = true; ball.geometry.computeVertexNormals(); ball.material.opacity = 0.96 - 0.42 * clamp((r - 0.006) / 0.03) * small;
       }
       if (film.visible) {
-        const p = film.geometry.attributes.position, { F, m, ax, c } = s.skin, R = 0.021 * s.sheet, v = s.at.clone(), pts = F.map(q => { const w = q.clone().sub(c); return [w.dot(ax.left), w.dot(ax.up), w.dot(ax.out)]; }).filter(q => Math.hypot(q[0], q[1]) < 0.05 && q[2] > -0.02);
+        const p = film.geometry.attributes.position, { F, m, ax, c } = s.skin, R = 0.021 * s.sheet * (0.4 + 0.6 * s.burst), v = s.at.clone(), pts = F.map(q => { const w = q.clone().sub(c); return [w.dot(ax.left), w.dot(ax.up), w.dot(ax.out)]; }).filter(q => Math.hypot(q[0], q[1]) < 0.05 && q[2] > -0.02);
         const depth = (x, y) => { let a = 0, b = 0; for (const q of pts) { const e = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (e > 6e-5) continue; const w = Math.exp(-e / 1.1e-5) * Math.exp(q[2] * 260); a += w; b += w * q[2]; } return a > 1e-9 ? b / a : 0; };
         for (let i = 0; i < 14; i++) for (let j = 0; j <= M; j++) { const a = (j % M) / M * 2 * Math.PI, u = i / 13, rag = 0.8 + 0.2 * Math.sin(a * 3 + 1.2) + 0.13 * Math.sin(a * 7 + 0.5), k = R * u * rag, x = Math.sin(a) * k * 1.12, y = Math.cos(a) * k * (Math.cos(a) > 0 ? 0.6 : 0.95) - 0.002 * s.sheet; v.copy(c).addScaledVector(ax.left, x).addScaledVector(ax.up, y).addScaledVector(ax.out, depth(x, y) + 0.0016 * (1 - u ** 4) + 0.0002).applyMatrix4(m); p.setXYZ(i * (M + 1) + j, v.x, v.y, v.z); }
         p.needsUpdate = true; film.geometry.computeVertexNormals(); film.material.opacity = 0.93;

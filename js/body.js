@@ -22,6 +22,8 @@
 //     that was past its range or turned faster than fast degrees a second across the span seconds either side. For a bad
 //     recording, whose feet and hands jump from one frame to the next. It poses the figure 2 * steps + 1 times.
 //   check()   the joints past their range, worst first, each { joint, what, is, by } in degrees, by being how far past
+//   marks({ least, each })   where to ring the joints more than least past their range in the picture, each { p, r,
+//     joints }: a point in the world, a radius and the joints' names. One hand's fingers share a ring unless each is true.
 //   measure()   every joint's angles in degrees. back, neck, nod (the head on the neck) and head (on the chest) have flex,
 //     side and turn, and the last three all, how much of their reach the pose uses with the three together, in per cent.
 //     shoulder has back, across and lift. elbow and knee have bend, and off, how far to the side of its own way it bends.
@@ -35,6 +37,7 @@
 //   Body.watch(THREE)   for shoot.js bodies: reads every figure a page draws, whoever made it. start(), then take() for them
 //   Body.draw(g, at, bad, { x, y, size })   a figure as sticks, from in front of its own chest, from its side and its hands
 //     close up, what is broken ringed. at is where each bone is, as take() gives it. It is about 1.8 sizes wide and 1 high
+//   Body.marks(at, bad, { each })   where to ring what is wrong in the picture, each { p, r, joints }
 //   Body.core(rest)   the same on plain arrays, with no three.js. rest is each bone's matrix, unposed, or Body.plain() for a
 //     person to try things on. A pose is { bone: its turn from rest, as [x, y, z, w] in the world }, and place(pose) puts it
 (function (root, factory) {
@@ -348,14 +351,29 @@
       if (eased.length) { B.pelvis.updateWorldMatrix(false, true); settle(o); } return eased;
     }
     const measure = () => { const { D, at } = now(); return C.measure(D, at); };
-    return { look, fingers, settle, steady, measure, check: () => over(measure()), core: C };
+    return { look, fingers, settle, steady, measure, check: () => over(measure()), marks: o => { const { D, at } = now(); return marks(at, over(C.measure(D, at)).filter(q => q.by > ((o || {}).least || 0)), o); }, core: C };
   }
 
+  // the bone a joint's name stands for
+  const BONE = { fist: 'hand', elbow: 'lowerarm', wrist: 'hand', knee: 'calf', ankle: 'foot', hip: 'thigh', shoulder: 'upperarm', back: 'spine_02', neck: 'neck_01', nod: 'head' }, where = j => { const [n, s] = j.split('_'), f = n.match(/^(index|middle|ring|pinky|thumb)(\d)$/); return f ? `${f[1]}_0${f[2]}_${s}` : (BONE[n] || n) + (s ? `_${s}` : ''); };
+  // where a pose is wrong, to ring it in the picture: { p, r, joints }, a point and a radius in the figure's own units. A hand's
+  // fingers share one ring unless each is true, and rings that would sit on one another become one
+  const ROOM = { head: 0.17, neck_01: 0.13, spine_02: 0.18, upperarm: 0.1, lowerarm: 0.09, hand: 0.1, thigh: 0.15, calf: 0.12, foot: 0.11 };
+  function marks(at, bad, { each = false } = {}) {
+    const out = new Map(), mid = (a, b, k) => add(mul(at[a], 1 - k), mul(at[b], k));
+    for (const { joint } of bad) {
+      const b = where(joint === 'length' ? 'back' : joint), f = b.match(/^(index|middle|ring|pinky|thumb)_0\d(_[lr])$/), palm = joint.startsWith('fist'), s = b.slice(-2), one = f && each; if (!at[b]) continue;
+      const key = one ? f[1] + s : f || palm ? `palm${s}` : b, p = one ? mid(`${f[1]}_02${s}`, `${f[1]}_03${s}`, 0.6) : f || palm ? mid(`hand${s}`, `middle_01${s}`, 0.9) : at[b], r = one ? 0.024 : f || palm ? 0.095 : ROOM[b.replace(/_[lr]$/, '')] || 0.1;
+      if (out.has(key)) out.get(key).joints.push(joint); else out.set(key, { p, r, joints: [joint] });
+    }
+    const all = []; for (const m of [...out.values()].sort((a, b) => b.r - a.r)) { const near = all.find(q => len(sub(q.p, m.p)) < q.r * 0.75 && m.r > 0.03); if (near) near.joints.push(...m.joints); else all.push(m); }
+    return all;
+  }
   // a figure as sticks, from in front of its own chest and from its side, with both hands close up and what is broken ringed
   function draw(g, at, bad = [], { x = 0, y = 0, size = 260, line = '#23262d', left = '#c8413b', right = '#2f62c4', ring = '#ff2f6a' } = {}) {
     const L = norm(sub(at.upperarm_l, at.upperarm_r)), front = norm(cross(L, [0, 1, 0])), tall = len(sub(at.head, at.neck_01)) + ['l'].reduce((t, s) => t + len(sub(at[`thigh_${s}`], at[`calf_${s}`])) + len(sub(at[`calf_${s}`], at[`foot_${s}`])), len(sub(at.neck_01, at.pelvis))), k = size / tall * 0.62;
     const bones = [['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head']]; for (const s of 'lr') bones.push(['spine_03', 'clavicle', 'upperarm', 'lowerarm', 'hand', 'middle_01'].map(n => (n === 'spine_03' ? n : `${n}_${s}`)), ['pelvis', 'thigh', 'calf', 'foot', 'ball'].map(n => (n === 'pelvis' ? n : `${n}_${s}`)));
-    const BONE = { fist: 'hand', elbow: 'lowerarm', wrist: 'hand', knee: 'calf', ankle: 'foot', hip: 'thigh', shoulder: 'upperarm', back: 'spine_02', neck: 'neck_01', nod: 'head' }, where = j => { const [n, s] = j.split('_'), f = n.match(/^(index|middle|ring|pinky|thumb)(\d)$/); return f ? `${f[1]}_0${f[2]}_${s}` : (BONE[n] || n) + (s ? `_${s}` : ''); }, hurt = new Set(bad.map(q => where(q.joint)));
+    const hurt = new Set(bad.map(q => where(q.joint)));
     const run = (list, to, w) => { const p = list.filter(n => at[n]); g.strokeStyle = /_l$/.test(list[list.length - 1]) ? left : /_r$/.test(list[list.length - 1]) ? right : line; g.lineWidth = w; g.beginPath(); p.forEach((n, i) => g[i ? 'lineTo' : 'moveTo'](...to(at[n]))); g.stroke(); };
     const rings = (list, to, r) => { g.strokeStyle = ring; g.lineWidth = 2.5; for (const n of list) if (hurt.has(n) && at[n]) { g.beginPath(); g.arc(...to(at[n]), r, 0, 7); g.stroke(); } };
     g.save(); g.lineCap = g.lineJoin = 'round';
@@ -379,5 +397,5 @@
     const take = () => { on = false; const all = new Map(); for (const [k, now] of seen) all.set(`${k.core.rest.head.p.map(v => v.toFixed(3))}|${now.head.map(v => v.toFixed(3))}|${now.hand_l.map(v => v.toFixed(3))}`, [k, now]); seen = []; return [...all.values()].map(([k, now]) => { const { D, at } = k.core.read(now), m = k.core.measure(D, at); return { id: k.id, at, bad: over(m) }; }); };
     return { start() { on = true; seen = []; }, take };
   }
-  return { create, core, plain, about, watch, over, draw, RANGE };
+  return { create, core, plain, about, watch, over, marks, draw, RANGE };
 });

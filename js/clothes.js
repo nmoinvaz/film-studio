@@ -13,6 +13,8 @@
 //     how much of its weight may differ, 0 to 1. It returns how many points changed.
 //   follow(THREE, skin, mesh, { which: /./, points: 4 })   gives a mesh that lies on the skin, such as eyebrows, the skin's own movement for
 //     each morph target they share whose name matches which, so the skin never comes up through it.
+//   soften(THREE, mesh, bone, child, tip, { over: 0.07 })   spreads the bend between a bone and its child over that many metres along the
+//     way to the point tip, for a shoe that folds in one sharp line at the toes. Call it on the shoe and on the foot inside it.
 const Clothes = (function () {
   'use strict';
   // the points of a mesh as it stands, the ones in the same place counted as one, and its faces
@@ -56,6 +58,17 @@ const Clothes = (function () {
     }
     mesh.updateMorphTargets(); return n;
   }
-  return { cover, mend, follow };
+  // the weight two bones share is dealt out again by how far along each point lies
+  function soften(THREE, mesh, bone, child, tip, { over = 0.07 } = {}) {
+    const A = shape(THREE, mesh), g = mesh.geometry = mesh.geometry.clone(), I = g.attributes.skinIndex, W = g.attributes.skinWeight, names = mesh.skeleton.bones, a = names.indexOf(bone), b = names.indexOf(child), wp = q => q.getWorldPosition(new THREE.Vector3()); let n = 0; if (a < 0 || b < 0) return 0;
+    const at = wp(child), way = (tip ? tip.clone() : at.clone().multiplyScalar(2).sub(wp(bone))).sub(at).normalize();
+    for (let i = 0; i < I.count; i++) {
+      const w = [0, 1, 2, 3].map(c => [I.getComponent(i, c), W.getComponent(i, c)]), sum = w.reduce((s, [j, v]) => s + (j === a || j === b ? v : 0), 0); if (sum <= 0) continue;
+      const u = Math.min(1, Math.max(0, A.P[i].clone().sub(at).dot(way) / over + 0.5)), k = u * u * (3 - 2 * u), rest = w.filter(([j, v]) => j !== a && j !== b && v > 0).sort((x, y) => y[1] - x[1]).slice(0, 2), all = [[a, sum * (1 - k)], [b, sum * k], ...rest], total = all.reduce((s, q) => s + q[1], 0);
+      for (let c = 0; c < 4; c++) { I.setComponent(i, c, all[c] ? all[c][0] : 0); W.setComponent(i, c, all[c] ? all[c][1] / total : 0); } n++;
+    }
+    I.needsUpdate = W.needsUpdate = true; return n;
+  }
+  return { cover, mend, follow, soften };
 })();
 if (typeof module !== 'undefined') module.exports = Clothes;

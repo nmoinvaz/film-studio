@@ -52,7 +52,7 @@ film-studio/
 │   ├── photoreal.js     photographed films: three.js scenes path traced, a lens, materials, miniature figures
 │   ├── oidn.js          denoises a path-traced frame with Open Image Denoise, handed to shoot.js pages
 │   ├── warp.js          bends a whole three.js scene, with its shadows, into one point, or curls its ground up
-│   ├── clothes.js       keeps a rigged figure's boots under its trousers, its seams from standing up in spikes, and its brows on its skin
+│   ├── clothes.js       keeps a rigged figure's boots under its trousers, its seams from standing up in spikes, its shoes from creasing, and its brows on its skin
 │   ├── clouds.js        real clouds round a clearing in a three.js scene, marched as a volume, and forked lightning
 │   ├── cinema.js        finishes real-time three.js films: HDR, light shafts through haze, bloom, motion blur, a lens
 │   ├── grip.js          a phone, pliers, scissors, a card, a mug, a ball or a bat held properly in a rigged three.js figure's hand, or the hand closed round anything
@@ -722,6 +722,7 @@ Garments made apart are tied to the bones each in its own way, so they come thro
 Clothes.cover(THREE, trousers, boots);      // the boot shafts under the trouser legs are no longer drawn
 Clothes.mend(THREE, trousers, { off: 0.25 });   // a seam tied to the wrong bone no longer stands up in a spike
 Clothes.follow(THREE, skin, brows);         // the brows keep to the skin through a blink
+Clothes.soften(THREE, shoes, foot, ball, tip, { over: 0.09 });   // a shoe bends over the ball of the foot, with no crease
 ```
 
 ### body.js: a body that fits together

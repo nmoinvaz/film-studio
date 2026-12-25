@@ -54,11 +54,12 @@ film-studio/
 │   ├── warp.js          bends a whole three.js scene, with its shadows, into one point, or curls its ground up
 │   ├── clouds.js        real clouds round a clearing in a three.js scene, marched as a volume, and forked lightning
 │   ├── cinema.js        finishes real-time three.js films: HDR, light shafts through haze, bloom, motion blur, a lens
-│   ├── grip.js          a phone, pliers or a card held properly in a rigged three.js figure's hand, or the hand closed round anything
+│   ├── grip.js          a phone, pliers, scissors, a card, a mug, a ball or a bat held properly in a rigged three.js figure's hand, or the hand closed round anything
 │   ├── body.js          how a person's joints work together: neck, fingers, elbows, knees and wrists kept within their range
 │   ├── plant.js         a rigged three.js figure's feet laid flat on the ground under them, heels and toes lifting
 │   ├── reach.js         a rigged three.js figure's arm moved from the shoulder blade, its elbow bending its own way
 │   ├── flow.js          feet that stand, fingers that trail and poses that run through one another, so a figure doesn't move like a puppet
+│   ├── held.js          mugs, scissors, balls, a bat and a club as three.js meshes that know how a hand takes them, for grip.js
 │   ├── mocap.js         real people's recorded movement on a rigged three.js figure, whole or laid over a pose
 │   ├── onbeat.js        recorded dances locked to a song's beat, and moves made by hand, broadened and blended
 │   ├── anime.js         drawn films: Japanese cel animation of nine kinds, faces, drawn effects, held timing, film
@@ -671,6 +672,21 @@ For three.js films with a rigged figure who holds a phone. A hand posed by eye a
 - **`Grip.wrap(THREE, rig, side, dist, { flesh, most, spread })`** closes a hand already in place round anything else, such as the back of a couch or a ledge. `dist(p)` is how far a point is outside the thing, and each finger bends until it touches.
 - **`Grip.pliers(THREE, rig, { side, length, bow, thick, turn })`** holds a tool with two handles, such as pliers, shears or a ticket punch. **`at(open)`** squeezes it from 1 to 0 with the fingers hooked over the outer handle, and returns a matrix for each lever. Build the levers along `Grip.lever(o)`. Point the hand with its fingers toward the camera, so the tool shows flat with the fingers across it. The worked example is `scene/props.js` in `~/Source/pixel-films/control`.
 - **`Grip.card(THREE, rig, { side, thick })`** holds a ticket, a card or a comic's cover flat on the fingers with the thumb over its edge. **`at()`** returns the card's matrix, with its origin under the thumb. The card leans a little in the hand, so turn the hand by the difference from the way the card should face, as `pinch` in that film does.
+
+- **`Grip.thing(THREE, rig, { side, dist, lay })`** fits a hand to anything at all by its shape. Each finger bends until it touches and none goes in, or into the palm. **`wear()`** puts the grip on, **`at()`** says where the thing is, **`bring(matrix, { pole, free })`** takes the arm to it, and **`check()`** says how far any finger is sunk in it or off it.
+- **`Grip.pair(THREE, top, low, gap)`** is a bat, a club or a rake in two hands, and **`Grip.scissors(THREE, rig, { tool })`** puts two fingers and a thumb through the loops and works the blades.
+- **`Grip.fit(THREE, rig, side, dist)`** measures a hand as it is against a thing, for a film's `probe(t)`.
+- When a hand holds something, call `body.settle({ keep: ['fingers_r'] })`, so it leaves the grip alone.
+
+### held.js: things to hold
+The things people hold and play with, sized from life, each with its mesh, its shape and how a hand takes it. A mug held by its side, or fingers through a ball, comes of fitting the hand by eye.
+```js
+const mug = Held.mug(THREE), hold = Grip.thing(THREE, rig, { side: 'r', ...mug.grip }); scene.add(mug.mesh);
+hold.wear(); hold.bring(where, { pole }); mug.mesh.matrix.copy(hold.at()); mug.pour(hold.at());
+```
+- **`Held.mug`** is held by its handle, and `pour` keeps the coffee level as it leans. **`Held.scissors`** goes to `Grip.scissors`.
+- **`Held.ball(THREE, kind)`** is a basketball, soccer ball, baseball, golf ball or football. **`Held.bat`** and **`Held.club`** lie along y, with `head` where they hit.
+- Put a golf ball where the club comes down, not the other way about. A recorded golfer had no ball: lay it a club's length from the hands on their forward side, and turn the club in the hands to meet it.
 
 ### flow.js: movement that isn't on strings
 Load it with every recording. A body reads as a puppet when its feet slide and hover, when its fingers are cast in one shape, and when every part starts and stops at once.

@@ -81,6 +81,8 @@
   const io = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
   // an angle held inside a range: let on by less and less from three quarters of the way, and never past the end
   const hold = (x, [a, b]) => { const e = x > 0 ? b : -a, v = Math.abs(x), k = e * 0.75; return v <= k ? x : Math.sign(x) * (k + (e - k) * (1 - Math.exp(-(v - k) / (e - k)))); };
+  // a thigh straight out to the side is swung neither forward nor back, and the angle spins round as it gets there
+  const swings = out => io((Math.sqrt(1 - out * out) - 0.3) / 0.35);
   // the same, let go of as it comes right round, so that it never whips from one side to the other
   const letgo = (x, r) => hold(x, r) * (1 - io((Math.abs(x) - 110) / 65));
 
@@ -179,7 +181,7 @@
         }
         const h = turn(qinv(D.pelvis), turn(D[n('thigh')], o.thigh)); const w = clamp(dot(h, o.out), -1, 1), [lo, hi] = RANGE.hip.flex, x = wrap(Math.atan2(dot(h, F), -dot(h, U)) * DEG, (lo + hi) / 2), e = clamp(x, lo, hi);
         // a leg straight out to the side is neither forward nor back
-        m[n('hip')] = { flex: e + (x - e) * Math.sqrt(1 - w * w), aside: Math.asin(w) * DEG };
+        m[n('hip')] = { flex: e + (x - e) * Math.sqrt(1 - w * w) * swings(w), aside: Math.asin(w) * DEG };
         m[n('ankle')] = whole(rel(n('calf'), n('foot'))); if (D[n('ball')]) m[n('toe')] = whole(rel(n('foot'), n('ball')));
       }
       if (at) {
@@ -208,7 +210,7 @@
       for (const s of 'lr') {
         // a thigh behind its hip comes round by the nearer way, out to the side, and brings its leg
         if (!skip.has(`hip_${s}`)) {
-          const o = S[s], n = o.n, [lo, hi] = range.hip.flex, h = turn(qinv(D.pelvis), turn(D[n('thigh')], o.thigh)), a = clamp(dot(h, o.out), -1, 1), x = wrap(Math.atan2(dot(h, F), -dot(h, U)) * DEG, (lo + hi) / 2), e = clamp(x, lo, hi), off = Math.abs(x - e);
+          const o = S[s], n = o.n, [lo, hi] = range.hip.flex, h = turn(qinv(D.pelvis), turn(D[n('thigh')], o.thigh)), a = clamp(dot(h, o.out), -1, 1), x = wrap(Math.atan2(dot(h, F), -dot(h, U)) * DEG, (lo + hi) / 2), e = x + (clamp(x, lo, hi) - x) * swings(a), off = Math.abs(x - e);
           if (off > 0.5) {
             const to = norm(add(mul(o.out, a), mul(add(mul(F, Math.sin(e / DEG)), mul(U, -Math.cos(e / DEG))), Math.max(0.02, Math.cos(off / DEG)) * Math.sqrt(1 - a * a)))), q = arc(turn(D[n('thigh')], o.thigh), turn(D.pelvis, to));
             for (const b of ['thigh', 'calf', 'foot', 'ball']) if (D[n(b)]) D[n(b)] = qmul(q, D[n(b)]); moved.add(n('hip'));

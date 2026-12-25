@@ -12,6 +12,7 @@
 //   shoot <film.json> check [--from 0] [--to <loop>] [--fps 30] [--size 480x270]
 //   shoot <film.json> pops [--from 0] [--to <loop>] [--fps 24] [--size 480x270]
 //   shoot <film.json> moves [--from 0] [--to <loop>] [--fps 30] [--flex 32] [--back 42] [--aside 20] [--jolt 3]
+//   shoot <film.json> bodies [--from 0] [--to <loop>] [--fps 10] [--by 5] [--out bodies.png] [--worst 8]
 //
 // Any time can be given in bars of the song with a b on the end (--times 45.5b,46b, --from 37b), from the song map
 // among the film's texts (a JSON text with an offset and a bar length or bpm). Sheets and crops label each frame with
@@ -31,7 +32,12 @@
 // wrists, { l, r } with flex and aside in degrees as Reach.bent gives them; and at, { hips, head, ... } as [x, y, z] in
 // meters. Any of them can be left out, and other names than l and r do.
 //
-// sheet, crops, check, pops and moves take --jobs 3 to share the frames out between that many Chrome sessions at once,
+// bodies reads every rigged figure the film draws, with nothing asked of the film, and lists each joint bent further than
+// a person's goes, by more than --by degrees: a head turned over the back, a finger folded backward, a knee bent sideways, a
+// wrung wrist or a bone pulled long. The ranges are Body.RANGE in body.js. With --out it draws the worst moments, each
+// frame beside its broken figure as sticks. It draws no pictures otherwise, so a 3-minute film takes a minute or two.
+//
+// sheet, crops, check, pops, moves and bodies take --jobs 3 to share the frames out between that many Chrome sessions at once,
 // and --hosts as video does, to share them with other Macs too.
 //
 // Every command takes --size 960x540 to render smaller, and --define KEY=value,KEY2=value to set self.KEY in the
@@ -340,7 +346,7 @@ async function crops(o) {
   return tile(o, C, ts.map(t => ({ t, from: [cx, cy, cw, ch] })), Math.round(cw * zoom), Math.round(ch * zoom), Number(o.cols || Math.min(2, ts.length)), 'crops.png');
 }
 
-// check, pops or moves over the hosts and here: each takes a run of the frames for every job it has, and what they
+// check, pops, moves or bodies over the hosts and here: each takes a run of the frames for every job it has, and what they
 // print comes out in the film's order.
 async function onHosts(o, name, fps) {
   const C = config(o), from = C.time(o.from || 0), to = C.time(o.to || C.cfg.loop), n = Math.round((to - from) * fps), team = crew(o), all = team.reduce((s, m) => s + m.jobs, 0);
@@ -466,6 +472,41 @@ async function moves(o) {
   if (!P.some(p => p.wrists || p.at)) throw new Error('the film\'s probe(t) returns neither wrists nor at');
   for (const r of runs.sort((a, b) => a.a - b.a)) console.log(`${stamp(r.a, map)}${r.b > r.a ? ` to ${r.b.toFixed(2)}s` : ''}: ${r.what}, ${r.n} frame${r.n > 1 ? 's' : ''}, worst ${r.note}`);
   console.log(`${n} frames read, ${runs.length} place${runs.length === 1 ? '' : 's'} to look at`);
+}
+
+// bodies: joints past their range in every skeleton the film draws, by js/body.js
+async function bodies(o) {
+  const fps = Number(o.fps || 10), least = Number(o.by || 5), file = path.join(__dirname, 'body.js'), found = [], ready = new WeakSet(); let count = 0;
+  if (o.hosts) return onHosts(o, 'bodies', fps);
+  const { map, n } = await every(o, fps, 400, () => {}, async (F, ts) => {
+    if (!ready.has(F.page)) {
+      ready.add(F.page); await F.page.addScriptTag({ path: file });
+      await F.page.evaluate(() => {
+        if (typeof THREE === 'undefined' || !THREE.Skeleton) throw new Error('bodies reads three.js skeletons, and this film has no global THREE');
+        for (const C of [WebGL2RenderingContext, WebGLRenderingContext]) for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) if (C.prototype[k]) C.prototype[k] = () => {};
+        const seen = Body.watch(THREE); window.bodies = async ts => { const out = []; for (const t of ts) { seen.start(); await film.draw(ctx, t); const all = seen.take(); out.push([all.length, all.filter(b => b.bad.length)]); } return out; };
+      });
+    }
+    (await F.page.evaluate(ts => window.bodies(ts), ts)).forEach(([c, list], i) => { count += c; for (const b of list) { b.bad = b.bad.filter(q => q.by > least); if (b.bad.length) found.push({ t: ts[i], ...b }); } });
+    return `${found.length} broken`;
+  });
+  if (!count) throw new Error('the film draws no rigged figure with the bones body.js knows');
+  found.sort((a, b) => a.t - b.t);
+  const PART = [[/^(head|neck|nod)/, 'neck'], [/^(index|middle|ring|pinky|thumb)/, 'fingers'], [/^back/, 'back'], [/^length/, 'bone length']], part = j => (PART.find(q => q[0].test(j)) || [0, j.replace(/_[lr]$/, '')])[1], runs = [], sums = {};
+  for (const f of found) for (const [p, list] of Object.entries(Object.groupBy(f.bad, q => part(q.joint)))) {
+    const q = list[0], last = runs.findLast(r => r.p === p && r.id === f.id), sum = sums[p] ||= { times: new Set(), by: 0 }; sum.times.add(f.t); if (q.by > sum.by) Object.assign(sum, { by: q.by, t: f.t });
+    if (last && f.t - last.b < 2.5 / fps) { last.b = f.t; last.n++; if (q.by > last.q.by) Object.assign(last, { q, t: f.t }); } else runs.push({ p, id: f.id, a: f.t, b: f.t, n: 1, q, t: f.t });
+  }
+  const say = q => `${q.joint.replace(/_l$/, ', left').replace(/_r$/, ', right')} ${q.what} ${q.is}${q.joint === 'length' ? `% at ${q.at}` : ''}, ${Math.round(q.by)} past`;
+  for (const r of runs) console.log(`${stamp(r.a, map)}${r.b > r.a ? ` to ${r.b.toFixed(2)}s` : ''}: figure ${r.id}, ${r.p}, worst ${say(r.q)}`);
+  for (const [p, s] of Object.entries(sums).sort((a, b) => b[1].times.size - a[1].times.size)) console.log(`${p.padEnd(12)} ${String(s.times.size).padStart(5)} frames, worst ${Math.round(s.by)} past, at ${stamp(s.t, map)}`);
+  console.log(`${n} frames and ${count} figures read, ${new Set(found.map(f => f.t)).size} frames with a joint past its range`);
+  if (!o.out || !found.length) return;
+  // the worst moments, at least a second apart unless they are different figures
+  const top = []; for (const f of [...found].sort((a, b) => b.bad[0].by - a.bad[0].by)) { if (top.length >= Number(o.worst || 8)) break; if (!top.some(q => Math.abs(q.t - f.t) < 1 && (q.id === f.id || part(q.bad[0].joint) === part(f.bad[0].joint)))) top.push(f); }
+  const Body = require('./body.js'), h = 360, w = Math.round(h * 16 / 9), sw = 660, out = createCanvas(w + sw, (h + 6) * top.length - 6), g = out.getContext('2d'); g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, out.width, out.height);
+  SIZE = o.size ? SIZE : null; await share(o, top, async (F, f, i) => { const img = await loadImage(await F.shoot(f.t)), y = i * (h + 6); g.drawImage(img, 0, y, w, h); label(g, stamp(f.t, map), 0, y); Body.draw(g, f.at, f.bad, { x: w + 6, y: y + 24, size: h - 30 }); label(g, `figure ${f.id}: ${say(f.bad[0])}`, w + 6, y); });
+  fs.writeFileSync(o.out, out.toBuffer('image/png')); console.log(o.out);
 }
 
 async function still(o) {
@@ -725,5 +766,5 @@ const o = args(process.argv.slice(2));
 SIZE = o.size ? String(o.size).split('x').map(Number) : null;
 const cmd = o._.splice(1, 1)[0];
 if (!process.env.CHROME && ['sheet', 'still', 'crops', 'check'].includes(cmd)) browserPath = headlessShell() || browserPath;
-({ sheet, still, crops, check, pops, moves, video, probe: probeCmd }[cmd] || (() => { console.error('usage: shoot.js film.json sheet|still|crops|check|pops|moves|video|probe ...'); process.exit(2); }))(o)
+({ sheet, still, crops, check, pops, moves, bodies, video, probe: probeCmd }[cmd] || (() => { console.error('usage: shoot.js film.json sheet|still|crops|check|pops|moves|bodies|video|probe ...'); process.exit(2); }))(o)
   .then(() => process.exit(0), e => { console.error(e); process.exit(1); });

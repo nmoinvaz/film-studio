@@ -358,7 +358,7 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
   session slowed to about 3 frames a second and crashed partway through a 4-minute film. Chunks run at about 7
   frames a second each at 1080p30, and a chunk that fails is rendered again. `--single` renders in one session.
 - Render on every Mac at once, with `--jobs 2 --hosts macmini-m5-pro:4,macbook-air-m3:2`: each host renders that many
-  chunks at once and sends them back to join. Give the same to `sheet`, `crops`, `check`, `pops` and `moves`. A check of
+  chunks at once and sends them back to join. Give the same to `sheet`, `crops`, `check`, `pops`, `moves` and `bodies`. A check of
   every drawing of a 2:46 film took 44 s that way, and one Mac took 140 s. The first render copies the toolkit and the film to the host, about 100 s;
   later ones copy only what changed. A host's frames match this Mac's as closely as two renders here match each other.
 - Re-render a fix with `--reuse film-v8.mp4 --only 147b-151b`: only the chunks that touch those times are rendered
@@ -373,6 +373,10 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - Never draw a tool, a ticket or a book over a rigged figure's picture near the hand. The user saw nippers and a comic laid
   over a fist as "not held in the hand properly". Build it as a solid, hold it with `Grip.pliers` or `Grip.card`, and let the
   depth of the scene put the fingers over it. Then go through the whole film for everything else that is held.
+- Give every rigged figure a `Body` from `js/body.js`: its `fingers` and `look` in place of the rig's own, and `settle()` last
+  in each pose. Then run `node js/shoot.js film/film.json bodies --jobs 2 --out bodies.png` before every full render. It needs
+  nothing from the film. Its first run on Control, a finished film, found a dancer's head on backward, and
+  fingers bent wrong in a third of the frames. Contact sheets had shown neither.
 - Hold a phone in a rigged figure's hand with `js/grip.js`, and run `node js/shoot.js film/film.json moves --jobs 3`
   before every full render. It lists wrists bent too far and places where the figure's speed jumps in one frame.
 - Check both wrists, not only the one holding something. Sucked In scanned the phone hand alone, and the user found
@@ -467,7 +471,7 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
   and end on it. In the Control film the move is a ticket gate, seen in the first shots as commuters tap through one.
 - Call `updateMatrixWorld` on the camera before turning a point on the screen into a place in the scene. An arm aimed with
   the last frame's camera missed its mark, and by a different amount in each chunk of a render.
-- Add `--jobs 3` to `sheet`, `crops`, `check`, `pops` and `moves`, but not while a render is running.
+- Add `--jobs 3` to `sheet`, `crops`, `check`, `pops`, `moves` and `bodies`, but not while a render is running.
 - Keep film grain off, because it doubles the bitrate.
 - `--define KEY=value` sets `self.KEY` in the page, so one render can try a variant without editing the film. A
   value can hold commas, so a list or JSON works.

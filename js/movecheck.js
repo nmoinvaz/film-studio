@@ -303,7 +303,7 @@ const CASES = {
     const past = D => Bd.over(C.measure(D, C.place(D))).reduce((m, q) => Math.max(m, q.by), 0), apart = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a.reduce((s, v, i) => s + v * b[i], 0)))) / rad;
     // a pose taken through a sweep one degree at a time
     const sweep = (from, to, pose) => { let last = null, worst = 0, snap = 0; for (let a = from; a <= to; a++) { const D = pose(a); worst = Math.max(worst, past(D)); if (last) for (const n in D) snap = Math.max(snap, apart(D[n], last[n])); last = D; } return { past: worst, snap }; };
-    const settled = (from, to, pose) => () => { let slip = 0; const r = sweep(from, to, a => { const D = pose(a), E = C.settle(D).D, p = C.place(D), q = C.place(E); for (const n of ['hand_l', 'hand_r', 'foot_l', 'foot_r', 'lowerarm_l', 'calf_l']) slip = Math.max(slip, 1000 * Math.hypot(...p[n].map((v, i) => v - q[n][i]))); return E; }); return { ...r, slip }; };
+    const settled = (from, to, pose, moves) => () => { let slip = 0; const r = sweep(from, to, a => { const D = pose(a), E = C.settle(D).D, p = C.place(D), q = C.place(E); for (const n of ['hand_l', 'hand_r', 'foot_l', 'foot_r', 'lowerarm_l', 'calf_l']) slip = Math.max(slip, 1000 * Math.hypot(...p[n].map((v, i) => v - q[n][i]))); return E; }); return moves ? r : { ...r, slip }; };
     const fists = o => () => { let worst = 0; for (const s of 'lr') for (let k = 0; k <= 1.001; k += 0.05) { const D = { ...C.still() }, f = C.fingers(s, { index: k, thumb: k * 0.6, ...o(k) }); for (const b in f) D[b] = f[b]; worst = Math.max(worst, past(D)); } return { past: worst }; };
     const breaks = [['head', /^head$/, [0, 1, 0], 150], ['finger', /^index_0[23]_l$/, [0, 0, 1], 60], ['knee', /^(calf|foot|ball)_l$/, [0, 0, 1], 60], ['wrist', HAND, [1, 0, 0], 130]];
     return [
@@ -320,6 +320,7 @@ const CASES = {
         for (const [re, ax, j, k, sign] of [[/^head$/, [1, 0, 0], 'nod', 'flex', 1], [/^head$/, [0, 0, 1], 'nod', 'side', 1], [/^head$/, [0, 1, 0], 'nod', 'turn', 1], [UPPER, [1, 0, 0], 'neck', 'flex', 1], [UPPER, [1, 0, 0], 'head', 'flex', 1], [UPPER, [0, 0, 1], 'head', 'side', 1], [/^(pelvis|thigh|calf|foot|ball)/, [1, 0, 0], 'back', 'flex', -1], [SHIN, [1, 0, 0], 'knee_l', 'bend', 1], [HAND, [0, 0, 1], 'wrist_l', 'flex', -1], [HAND, [1, 0, 0], 'wrist_l', 'turn', -1], [/^index_0[23]_l$/, [0, 0, 1], 'index2_l', 'flex', -1]])
           { const was = C.measure(C.still())[j][k]; for (let a = 5; a <= 40; a += 5) wrong = Math.max(wrong, Math.abs((C.measure(turn(C.still(), re, ax, a))[j][k] - was) * sign - a)); } return { wrong }; }],
       ['a jammed neck found', () => ({ missed: Bd.over(C.measure(turn(turn(turn(C.still(), /^head$/, [0, 1, 0], 64), /^head$/, [1, 0, 0], 38), /^head$/, [0, 0, 1], 25))).some(q => q.what === 'all') ? 0 : 1 })],
+      ['a back twisted right round', settled(-150, 150, a => turn(C.still(), /^(neck_01|head|clavicle|upperarm|lowerarm|hand|index|middle|ring|pinky|thumb|spine_0[23])/, [0, 1, 0], a), true)],
       ['every break found', () => ({ missed: breaks.filter(([j, re, ax, deg]) => { const D = turn(C.still(), re, ax, deg), bad = Bd.over(C.measure(D, C.place(D))); return !bad.some(q => (j === 'finger' ? /^index/ : new RegExp(`^${j}`)).test(q.joint)); }).length })],
     ];
   },

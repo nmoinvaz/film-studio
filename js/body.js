@@ -99,7 +99,7 @@
     fist: { sunk: [-1000, 4] },
     hip: { flex: [-35, 165], aside: [-35, 88] },
     knee: { bend: [-8, 158], off: [-25, 25] },
-    ankle: { flex: [-45, 60], side: [-32, 32], turn: [-45, 45] },
+    ankle: { flex: [-55, 60], side: [-32, 32], turn: [-45, 45] },
     length: { off: [-6, 6] },
   };
   const kind = j => { const n = j.replace(/_[lr]$/, ''), m = n.match(/^(index|middle|ring|pinky)([123])$/); return m ? `finger${m[2]}` : /^thumb/.test(n) ? 'thumb' : n; };
@@ -191,6 +191,11 @@
       const D = { ...was }, moved = new Set(), skip = new Set(keep), rel = (a, b) => qmul(qinv(D[a]), D[b]), far = (a, b) => Math.abs(a - b) > 1e-3;
       const three = (r, k) => { const v = { flex: letgo(r.flex, range[k].flex), side: letgo(r.side, range[k].side), turn: letgo(r.turn, range[k].turn) }, u = reach(v, range[k]), s = u > 0.9 ? (1 - 0.1 * Math.exp((0.9 - u) / 0.1)) / u : 1; return { flex: v.flex * s, side: v.side * s, turn: v.turn * s }; }, differs = (a, b) => far(a.flex, b.flex) || far(a.side, b.side) || far(a.turn, b.turn);
       const past = (r, k) => over({ [k]: r }, range).length > 0;
+      // a back turned or bent too far, unwound from the hips up, with everything it carries
+      if (!skip.has('back')) {
+        const b = split(rel('pelvis', chest)), v = Object.fromEntries(['flex', 'side', 'turn'].map(k => [k, hold(b[k], range.back[k])]));
+        if (differs(b, v)) { const q = qmul(qmul(D.pelvis, join(v)), qinv(D[chest])), spine = ['spine_01', 'spine_02', 'spine_03'].filter(n => D[n]); for (const n in D) if (!/^(root|pelvis|spine|thigh|calf|foot|ball)/.test(n)) D[n] = qmul(q, D[n]); spine.forEach((n, i) => { D[n] = qmul(slerp([0, 0, 0, 1], q, (i + 1) / spine.length), D[n]); }); if (past(b, 'back')) moved.add('back'); }
+      }
       if (!skip.has('head')) {
         const h = split(rel(chest, 'head')), n = split(rel(chest, 'neck_01')), h1 = three(h, 'head'), n1 = three(n, 'neck');
         if (differs(h, h1) || differs(n, n1)) { const dh = differs(h, h1) ? qmul(D[chest], join(h1)) : D.head, dn = differs(n, n1) ? qmul(D[chest], join(n1)) : D.neck_01; D.head = dh; D.neck_01 = dn; moved.add('head'); }

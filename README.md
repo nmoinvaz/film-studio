@@ -60,6 +60,7 @@ film-studio/
 │   ├── reach.js         a rigged three.js figure's arm moved from the shoulder blade, its elbow bending its own way
 │   ├── flow.js          feet that stand, fingers that trail and poses that run through one another, so a figure doesn't move like a puppet
 │   ├── held.js          mugs, scissors, balls, a bat and a club as three.js meshes that know how a hand takes them, for grip.js
+│   ├── mouth.js         chewing, drinking and blowing a gum bubble on a rigged three.js face
 │   ├── mocap.js         real people's recorded movement on a rigged three.js figure, whole or laid over a pose
 │   ├── onbeat.js        recorded dances locked to a song's beat, and moves made by hand, broadened and blended
 │   ├── anime.js         drawn films: Japanese cel animation of nine kinds, faces, drawn effects, held timing, film
@@ -687,6 +688,17 @@ hold.wear(); hold.bring(where, { pole }); mug.mesh.matrix.copy(hold.at()); mug.p
 - **`Held.mug`** is held by its handle, and `pour` keeps the coffee level as it leans. **`Held.scissors`** goes to `Grip.scissors`.
 - **`Held.ball(THREE, kind)`** is a basketball, soccer ball, baseball, golf ball or football. **`Held.bat`** and **`Held.club`** lie along y, with `head` where they hit.
 - Put a golf ball where the club comes down, not the other way about. A recorded golfer had no ball: lay it a club's length from the hands on their forward side, and turn the club in the hands to meet it.
+
+### mouth.js: chewing, drinking and blowing bubbles
+For a rigged three.js face with the 52 ARKit face units. A jaw that only opens and shuts flaps, and a ball grown in front of a mouth goes through the nose.
+```js
+const mouth = Mouth.create(THREE, rig), gum = Mouth.gum(THREE); scene.add(gum.mesh);
+const b = mouth.bubble(t, { start: 3 }); rig.face(b.face); mouth.tuck(); gum.set(mouth.seat(b));
+```
+- **`chew(t)`** drops the jaw, swings it to one side and brings it up and in, never twice the same, with the lips kept shut over it.
+- **`bubble(t, { start, grow, most })`** chews, blows a bubble in two breaths, pops it and takes the gum back in. **`seat`** hangs it from the lips, tipped just enough to clear the nose and the chin.
+- **`sip(k)`** and **`swallow(k)`** go with a mug. **`lips()`** says where to bring its rim.
+- **`tuck()`** draws the teeth back while the lips are together, where they would show at the corners of a mouth that doesn't quite shut.
 
 ### flow.js: movement that isn't on strings
 Load it with every recording. A body reads as a puppet when its feet slide and hover, when its fingers are cast in one shape, and when every part starts and stops at once.

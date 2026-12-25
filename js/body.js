@@ -173,7 +173,9 @@
           } }
           const deep = FINGERS.filter(q => o.digits[q] && D[o.digits[q].b[2]]).map(q => sunk(o, q, held(D, o, q))); if (deep.length) m[n('fist')] = { sunk: 100 * Math.max(...deep) / o.hand.long };
         }
-        const h = turn(qinv(D.pelvis), turn(D[n('thigh')], o.thigh)); m[n('hip')] = { flex: Math.atan2(dot(h, F), -dot(h, U)) * DEG, aside: Math.asin(clamp(dot(h, o.out), -1, 1)) * DEG };
+        const h = turn(qinv(D.pelvis), turn(D[n('thigh')], o.thigh)); const w = clamp(dot(h, o.out), -1, 1), [lo, hi] = RANGE.hip.flex, x = wrap(Math.atan2(dot(h, F), -dot(h, U)) * DEG, (lo + hi) / 2), e = clamp(x, lo, hi);
+        // a leg straight out to the side is neither forward nor back
+        m[n('hip')] = { flex: e + (x - e) * Math.sqrt(1 - w * w), aside: Math.asin(w) * DEG };
         m[n('ankle')] = whole(rel(n('calf'), n('foot')));
       }
       if (at) {

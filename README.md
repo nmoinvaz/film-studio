@@ -98,6 +98,7 @@ film-studio/
 │   ├── songcut.py       a song and its stems cut to whole bars, with sample-aligned joins
 │   ├── band.py          per-instrument envelopes, onsets and bar levels from Demucs stems
 │   ├── mocap.py         motion capture (BVH) cut into small clips for mocap.js: loops, strides, jumps
+│   ├── cast.py          rigged people of any age and build for three.js films, made with Blender and MakeHuman from a JSON file
 │   ├── onbeat.py        the moments a recorded dance lands, for onbeat.js, and stick-figure sheets to pick one from
 │   ├── mouth.py         lip shapes (open, round, wide) at 30 fps from a vocal stem
 │   ├── lyricmatch.py    where a song's words fit a film's idea, by time and bar, never printing a lyric
@@ -769,6 +770,14 @@ For three.js films with a rigged figure. Solving only the elbow leaves the shoul
 - **`Reach.create(THREE, rig, { lift, fore, back, turn })`** returns **`reach(side, wrist, pole)`**. Set `rig.reach` to it and everything that reaches, `grip.js` too, does it this way.
 - **`wring(side, k)`** shares the hand's turning over with the forearm, and **`bent(side)`** measures the elbow and the wrist, with `flex` toward the palm and `aside` toward the thumb in degrees.
 - **`hand(side, fingers, palm, limits)`** points the hand and then lets the wrist give only as far as a wrist does. Set `rig.hand` to it. **`ease(side, limits)`** does the second half alone, for a hand already posed.
+
+### cast.py: people of any age and build
+Builds the figures the other modules pose, with Blender and its MPFB add-on: a child, a heavy man, an old woman, in MakeHuman's own CC0 clothes. Each takes under ten seconds.
+```sh
+blender -b --python py/cast.py -- film/cast/people.json kid gran     # or everyone in the file
+```
+- `people.json` gives each person's `years`, `gender`, `weight`, `muscle`, `height`, face and build targets, skin, hair and clothes. Every figure has the same 53 bones and 52 face units, so one recording and one face fit them all.
+- Someone under 18 is never built without clothes.
 
 ### mocap.js: moving as real people do
 For three.js films with a rigged figure who runs, jumps, lands or waits. Poses blended from numbers read as a stick figure, however carefully each is made. `py/mocap.py` turns BVH recordings, such as the free Carnegie Mellon library, into small clips. The worked example is `~/Source/pixel-films/sucked-in`.

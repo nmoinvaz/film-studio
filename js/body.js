@@ -27,7 +27,7 @@
 //   measure()   every joint's angles in degrees. back, neck, nod (the head on the neck) and head (on the chest) have flex,
 //     side and turn, and the last three all, how much of their reach the pose uses with the three together, in per cent.
 //     shoulder has back, across and lift. elbow and knee have bend, and off, how far to the side of its own way it bends.
-//     wrist has flex, aside and turn, ankle flex, side and turn, and each finger joint, index1 to pinky3, flex, below 0 for
+//     wrist has flex, aside and turn, ankle and toe flex, side and turn, and each finger joint, index1 to pinky3, flex, below 0 for
 //     backward. fist has sunk, how deep a finger is in the palm, in hundredths of the palm's length, so about a millimeter
 //     each. length is the bone furthest from its own length, in per cent.
 //
@@ -100,6 +100,7 @@
     hip: { flex: [-35, 165], aside: [-35, 88] },
     knee: { bend: [-8, 158], off: [-25, 25] },
     ankle: { flex: [-55, 60], side: [-32, 32], turn: [-45, 45] },
+    toe: { flex: [-70, 40], side: [-15, 15], turn: [-15, 15] },
     length: { off: [-6, 6] },
   };
   const kind = j => { const n = j.replace(/_[lr]$/, ''), m = n.match(/^(index|middle|ring|pinky)([123])$/); return m ? `finger${m[2]}` : /^thumb/.test(n) ? 'thumb' : n; };
@@ -176,7 +177,7 @@
         const h = turn(qinv(D.pelvis), turn(D[n('thigh')], o.thigh)); const w = clamp(dot(h, o.out), -1, 1), [lo, hi] = RANGE.hip.flex, x = wrap(Math.atan2(dot(h, F), -dot(h, U)) * DEG, (lo + hi) / 2), e = clamp(x, lo, hi);
         // a leg straight out to the side is neither forward nor back
         m[n('hip')] = { flex: e + (x - e) * Math.sqrt(1 - w * w), aside: Math.asin(w) * DEG };
-        m[n('ankle')] = whole(rel(n('calf'), n('foot')));
+        m[n('ankle')] = whole(rel(n('calf'), n('foot'))); if (D[n('ball')]) m[n('toe')] = whole(rel(n('foot'), n('ball')));
       }
       if (at) {
         const pairs = [['pelvis', 'spine_01'], ['spine_01', 'spine_02'], ['spine_02', 'spine_03'], [chest, 'neck_01'], ['neck_01', 'head']]; for (const s of 'lr') for (const [a, b] of [['clavicle', 'upperarm'], ['upperarm', 'lowerarm'], ['lowerarm', 'hand'], ['thigh', 'calf'], ['calf', 'foot']]) pairs.push([`${a}_${s}`, `${b}_${s}`]);
@@ -223,6 +224,10 @@
           if (end === 'ankle' && !skip.has(n(end))) {
             const f = whole(rel(b, c)), a = Math.hypot(f.flex, f.side, f.turn), most = a / Math.max(...['flex', 'side', 'turn'].map(k => f[k] / range.ankle[k][f[k] > 0 ? 1 : 0]));
             if (a > most) { const s = most * (1 - io((a - most) / (180 - most))) / a, to = qmul(D[b], unwhole({ flex: f.flex * s, side: f.side * s, turn: f.turn * s })), k = qmul(to, qinv(D[c])); D[c] = to; if (D[n('ball')]) D[n('ball')] = qmul(k, D[n('ball')]); moved.add(n(end)); }
+          }
+          if (end === 'ankle' && D[n('ball')] && !skip.has(n('toe'))) {
+            const f = whole(rel(c, n('ball'))), h = Object.fromEntries(['flex', 'side', 'turn'].map(k => [k, hold(f[k], range.toe[k])]));
+            if (Math.max(...['flex', 'side', 'turn'].map(k => Math.abs(h[k] - f[k]))) > 1e-3) { D[n('ball')] = qmul(D[c], unwhole(h)); moved.add(n('toe')); }
           }
         }
         if (!H) continue;
@@ -362,10 +367,10 @@
   }
 
   // the bone a joint's name stands for
-  const BONE = { fist: 'hand', elbow: 'lowerarm', wrist: 'hand', knee: 'calf', ankle: 'foot', hip: 'thigh', shoulder: 'upperarm', back: 'spine_02', neck: 'neck_01', nod: 'head' }, where = j => { const [n, s] = j.split('_'), f = n.match(/^(index|middle|ring|pinky|thumb)(\d)$/); return f ? `${f[1]}_0${f[2]}_${s}` : (BONE[n] || n) + (s ? `_${s}` : ''); };
+  const BONE = { fist: 'hand', elbow: 'lowerarm', wrist: 'hand', knee: 'calf', ankle: 'foot', toe: 'ball', hip: 'thigh', shoulder: 'upperarm', back: 'spine_02', neck: 'neck_01', nod: 'head' }, where = j => { const [n, s] = j.split('_'), f = n.match(/^(index|middle|ring|pinky|thumb)(\d)$/); return f ? `${f[1]}_0${f[2]}_${s}` : (BONE[n] || n) + (s ? `_${s}` : ''); };
   // where a pose is wrong, to ring it in the picture: { p, r, joints }, a point and a radius in the figure's own units. A hand's
   // fingers share one ring unless each is true, and rings that would sit on one another become one
-  const ROOM = { head: 0.17, neck_01: 0.13, spine_02: 0.18, upperarm: 0.1, lowerarm: 0.09, hand: 0.1, thigh: 0.15, calf: 0.12, foot: 0.11 };
+  const ROOM = { head: 0.17, neck_01: 0.13, spine_02: 0.18, upperarm: 0.1, lowerarm: 0.09, hand: 0.1, thigh: 0.15, calf: 0.12, foot: 0.11, ball: 0.09 };
   function marks(at, bad, { each = false } = {}) {
     const out = new Map(), mid = (a, b, k) => add(mul(at[a], 1 - k), mul(at[b], k));
     for (const { joint } of bad) {

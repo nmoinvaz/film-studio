@@ -116,6 +116,8 @@ ffmpeg -i film/song/edit/song.wav -c:a aac -b:a 256k film/song/song.mp4
   hip height, sample it with `node js/shoot.js film/film.json probe --step 0.05`, and place events only where the
   subject is fully in frame, at least a fifth of the frame tall, standing or running, with no cut for the whole
   event. A tracking camera moves fast while the subject holds still on screen, so find cuts by the box jumping.
+- For a film whose story isn't in the song, start the song on a beat and round every chapter to whole beats, so each cut
+  lands on one. Mix voices over it with `py/dialogue.py mix`, which says how far each line stands above the song.
 - Snap event times to the nearest eighth note, and the staggered parts of one event to sixteenths.
 - When `band.json`'s kick or clap onsets come out sparse, add `--fold 9-19 --mix film/song/edit/song.wav` to the
   `band.py` command. It prints which 32nds of the bar carry each part's hits over those bars. A club mix's claps sat
@@ -428,6 +430,19 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
   sliding by a lamp cut its light off for a few frames at a time, which read as a flicker over the whole shot.
 - Change a color in a world drawn through `js/warp.js` on the mesh's own `material`. It clones every material it is
   given, so the variable that made one no longer reaches the picture.
+- Scan a film with rigged figures at 60 frames a second before the full render, `shoot.js bodies --fps 60`. It lists every
+  joint that jumps in a single frame. A film whose contact sheets all looked right had a shin leaping 66 cm, hands
+  spinning half a turn and fingers snapping open and shut in a third of its chapters.
+- When a joint jumps, trace it stage by stage (the recording, the limits, the easing, the floor, the hold) and fix the
+  stage that does it. Smoothing the result hides the cause and moves the hands off what they touch.
+- Give a hand a target its arm can reach the way it faces. The fingers go on along the forearm, and the palm lies on a
+  side of the body the elbow can get round to. A palm asked to face where no forearm rolls flips from frame to frame.
+- Bring hands to a hug from outside, with the elbows wide, and lay them on the sides of the back. Aimed at the middle of
+  the back from in front, the arms go through both bodies.
+- Let a recording's empty hands decide the path of what they carry, then lay the hands on the thing. A thing hung on the
+  hands shakes and tilts with them.
+- Time a talking mouth from the line's words with `py/lipsync.py`, not from loudness, and check that the lips meet on
+  every m, b and p. For a singer in a wide shot `py/mouth.py` still does.
 - Look for pops before the full render with `node js/shoot.js film/film.json pops --jobs 3`. It lists every frame that
   differs from the last by more than twice its neighbors' usual change. Return `cuts` and `hits` from the film
   (`Timeline.reel` gives them), or every cut is listed too. Such a scan found a bubble flying through the lens that no

@@ -42,7 +42,7 @@ const LIMIT = {
 // changed how many healthy poses it touches, wrong how far a joint's angle is from the one it was given.
 const LIMIT_IN = { swing: { pop: 0.5 }, onbeat: { late: 1, back: 0.01, reach: 0.05, leg: 0.03, order: 0 },
   rain: { jump: 0.01, wet: 0.5, off: 0.5 }, umbrella: { stretch: 0.01, poke: 3, bare: 0 }, phone: { off: 2, early: 0.02, under: 0.01, brief: 0 },
-  body: { past: 1, snap: 6, slip: 0.01, changed: 0, missed: 0, wrong: 1.5 } };
+  body: { past: 1, snap: 6, slip: 0.01, changed: 0, missed: 0, wrong: 1.5 }, throw: { fall: 0.01, under: 0.01 } };
 
 // ---------- the cases ----------
 // each module gives [name, fn] pairs; fn returns its check's numbers
@@ -157,6 +157,10 @@ const CASES = {
       ['kick', () => T.check(T.kick({ start: 0, end: 3 }))],
       ['kick, left foot', () => T.check(T.kick({ start: 0, end: 3, foot: 0 }))],
       ['kick, child', () => T.check(T.kick({ start: 0, end: 3, body: 'child' }))],
+      ...[['a dribble', [0, 0.9, 0], [0.2, 0.8, 0], 0.6], ['a bounce pass', [0, 1.1, 0], [3, 1.2, 0], 0.9], ['off a low hand', [0, 0.3, 0], [0, 0.7, 0], 0.5]].map(([name, a, b, long]) => [name, () => {
+        const q = T.bounce(a, b, 1, 1 + long, { r: 0.12, fall: 9.81, up: 1 }), d = 1e-3; let fall = 0, under = 0;
+        for (let t = 1 + 2 * d; t < 1 + long - 2 * d; t += 0.01) { const [x, y, z] = [t - d, t, t + d].map(s => q.at(s)[1]); under = Math.max(under, 0.12 - y); if (Math.abs(t - q.hit) > 3 * d) fall = Math.max(fall, Math.abs((x + z - 2 * y) / d / d + 9.81)); }
+        return { fall, under, miss: Math.max(Math.hypot(...q.at(1).map((v, i) => v - a[i])), Math.hypot(...q.at(1 + long).map((v, i) => v - b[i]))) * 100 }; }]),
     ];
   },
   gesture() {

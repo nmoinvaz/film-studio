@@ -30,6 +30,7 @@
 //   Throw.kick(o)    kicking a ball off the floor
 //   Throw.pass(o)    a throw and a catch timed to the one ball, as Jump.plan times one jump
 //   Throw.flight(from, to, t0, t1, height)   the ball's parabola as a closed-form function of time
+//   Throw.bounce(from, to, t0, t1, o)        a dribble or a bounce pass: down to the floor and up again, in any units
 //   Throw.check(plan)                         the ball off the hands, and feet sliding, sinking or hovering
 //
 // Every plan takes its times in any one unit (beats, bars or seconds), like Jump.plan: the poses between are
@@ -124,6 +125,16 @@
     const at = t => arc(clamp((t - t0) / T, 0, 1));
     const vel = t => { const u = clamp((t - t0) / T, 0, 1), v = mul(sub(to, from), 1 / T); v[1] -= 4 * height * (1 - 2 * u) / T; return v; };
     return { at, vel, arc, from, to, t0, t1, height };
+  }
+
+  // bounce(from, to, t0, t1, o): the ball pushed at the floor from point from at t0 and back up to point to at t1, as in a dribble or a
+  // bounce pass, with gravity all the way and one bounce that keeps o.keep of its speed. o.r is its radius, o.floor the floor's height,
+  // o.fall gravity in these units and o.up -1 where y runs down, as here, or 1 where it runs up. hit is when it touches the floor.
+  function bounce(from, to, t0, t1, { r = 12, floor = 0, fall = 981, keep = 0.8, up = -1 } = {}) {
+    const T = t1 - t0 || 1e-6, h0 = Math.max(0, up * (from[1] - floor) - r), h1 = Math.max(0, up * (to[1] - floor) - r), land = a => fall * a / 2 + h0 / a;
+    let lo = T * 1e-4, hi = T; for (let i = 0; i < 50; i++) { const a = (lo + hi) / 2, b = T - a; if (keep * land(a) * b - fall * b * b / 2 > h1) lo = a; else hi = a; }
+    const a = (lo + hi) / 2, w = land(a), at = t => { const s = clamp(t - t0, 0, T), p = mix(from, to, s / T), v = s - a, h = s < a ? w * -v - fall * v * v / 2 : keep * w * v - fall * v * v / 2; p[1] = floor + up * (Math.max(0, h) + r); return p; };
+    return { at, hit: t0 + a, speed: w, from, to, t0, t1 };
   }
 
   // ---------- the figure, forward: what Body3D draws from a pose ----------
@@ -797,5 +808,5 @@
   // where to draw a figure record: its screen point (origin x, y and scale s) and yaw, as Dance.place gives them
   const place = (f, x, y, s, elev = 0.1) => ({ x: x + f.x * s, y: y + f.z * Math.sin(elev) * s, yaw: f.yaw, near: f.near });
 
-  return { plan, catch: catchPlan, toss, kick, pass, flight, check, skeleton, gripOf, missOf, solve, mirror, screen, place, curve, catchPoint, BODY, KINDS: Object.keys(KINDS) };
+  return { plan, catch: catchPlan, toss, kick, pass, flight, bounce, check, skeleton, gripOf, missOf, solve, mirror, screen, place, curve, catchPoint, BODY, KINDS: Object.keys(KINDS) };
 });

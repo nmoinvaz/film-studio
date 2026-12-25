@@ -1,6 +1,7 @@
 """Turn motion capture (BVH, such as the Carnegie Mellon library) into small clips for js/mocap.js.
 
     .venv/bin/python py/mocap.py plan.json out.json
+    .venv/bin/python py/mocap.py --mend clips.json out.json    # clips already made, mended
 
 plan.json names each clip and where it comes from, with paths taken from the plan's own folder:
 
@@ -11,6 +12,14 @@ plan.json names each clip and where it comes from, with paths taken from the pla
 face turns the clip so he looks along +z: "start" by where his hips point as it begins, "mean" by where they point on
 average, or "travel" by the way he goes. stride cuts one whole stride out of a run or a walk, joins its ends, takes out the
 travel and starts it as the left foot lands. fps is 30 unless given.
+
+rate is how many frames a second the file was really recorded at, when its own header is wrong. The Carnegie Mellon BVH files
+all say 120, but some were made at 60, and those play twice too fast. It says so when a clip comes from one of them. from and to
+are in real seconds, so they double with "rate": 60. To test another library, a body in the air falls at 9.81 m/s2 when the
+rate is right.
+
+mend: true takes out what no body did: a joint that snaps from one frame to the next, as when markers are lost, has the jump
+spread over the frames either side, and the shake is smoothed by a bell shake seconds wide, 0.02 unless given.
 
 Every bone is kept as its turn in the world away from the T-pose, which the first frame of the file must hold, so a clip fits
 any figure whose own T-pose is known. Lengths are in hip heights. The CMU data is free to use. Its credit line is "The data
@@ -29,6 +38,20 @@ BONES = {
     "thigh_l": "LeftUpLeg", "calf_l": "LeftLeg", "foot_l": "LeftFoot", "ball_l": "LeftToeBase",
     "thigh_r": "RightUpLeg", "calf_r": "RightLeg", "foot_r": "RightFoot", "ball_r": "RightToeBase",
 }
+
+# Carnegie Mellon subjects recorded at 60 frames a second, each with its takes that were made at 120
+SIXTY = {
+    60: "", 61: "", 62: "", 74: "09", 75: "", 77: "21 28", 79: "", 80: "", 84: "09", 88: "03", 89: "02", 93: "", 103: "",
+    106: "", 107: "", 115: "", 139: "21", 141: "", 143: "",
+}
+SIXTY_TAKES = {"87_03", "90_08"}
+
+
+def recorded(src):
+    """60 for a take known to be made at that rate, or None."""
+    take = os.path.splitext(os.path.basename(src))[0]
+    subject, _, n = take.partition("_")
+    return 60 if take in SIXTY_TAKES or (subject.isdigit() and int(subject) in SIXTY and n not in SIXTY[int(subject)].split()) else None
 
 
 def read(path):
@@ -115,8 +138,84 @@ def blend(a, b, k):
     return q / np.linalg.norm(q, axis=-1, keepdims=True)
 
 
+UP = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 16, 0, 18, 19, 20]
+
+
+def times(a, b):
+    ax, ay, az, aw = np.moveaxis(a, -1, 0)
+    bx, by, bz, bw = np.moveaxis(b, -1, 0)
+    return np.stack([aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz], -1)
+
+
+def back(q):
+    return q * [-1, -1, -1, 1]
+
+
+def spin(q):
+    """A turn as its axis times its angle."""
+    q = np.where(q[..., 3:] < 0, -q, q)
+    s = np.linalg.norm(q[..., :3], axis=-1, keepdims=True)
+    return q[..., :3] * np.where(s > 1e-9, 2 * np.arctan2(s, q[..., 3:]) / np.maximum(s, 1e-9), 2)
+
+
+def unspin(v):
+    a = np.linalg.norm(v, axis=-1, keepdims=True)
+    return np.concatenate([v * np.where(a > 1e-9, np.sin(a / 2) / np.maximum(a, 1e-9), 0.5), np.cos(a / 2)], -1)
+
+
+def mend(q, hips, fps, shake=0.02, least=14.0, spread=0.1):
+    """Spread single-frame snaps over spread seconds either side and smooth the shake. Turns are in the world, frames by bones."""
+    n, fixed, w = len(q), 0, max(2, int(round(spread * fps)))
+    own = q.copy()
+    for j, p in enumerate(UP):
+        if p >= 0:
+            own[:, j] = times(back(q[:, p]), q[:, j])
+    steady(own)
+    for j in range(len(UP)):
+        for _ in range(3):
+            v = np.degrees(spin(times(own[1:, j], back(own[:-1, j]))))
+            snaps = []
+            for i in range(len(v)):
+                near = np.concatenate([v[max(0, i - 4) : i], v[i + 1 : i + 5]])
+                usual = np.median(near, 0)
+                over = np.linalg.norm(v[i] - usual)
+                if over > max(least, 1.6 * np.median(np.linalg.norm(near, axis=-1))):
+                    snaps.append((over, i, usual))
+            if not snaps:
+                break
+            taken = []
+            for over, i, usual in sorted(snaps, key=lambda x: -x[0]):
+                if any(abs(i - k) <= 1 for k in taken):
+                    continue
+                taken.append(i)
+                jump = np.radians(v[i] - usual)
+                for k in range(max(0, i - w + 1), min(n, i + w + 1)):
+                    u = (k - (i - w)) / (2 * w + 1)
+                    u = u * u * (3 - 2 * u)
+                    own[k, j] = times(unspin(jump * (u if k <= i else u - 1)), own[k, j])
+                fixed += 1
+        steady(own)
+    if shake:
+        r = max(1, int(np.ceil(2.5 * shake * fps)))
+        bell = np.exp(-0.5 * (np.arange(-r, r + 1) / (shake * fps)) ** 2)
+        bell /= bell.sum()
+        ease = lambda x: np.apply_along_axis(lambda a: np.convolve(np.pad(a, r, "edge"), bell, "valid"), 0, x)
+        own, hips = ease(own), ease(hips)
+        own /= np.linalg.norm(own, axis=-1, keepdims=True)
+    out = own.copy()
+    for j, p in enumerate(UP):
+        if p >= 0:
+            out[:, j] = times(out[:, p], own[:, j])
+    return steady(out), hips, fixed
+
+
 def clip(spec, folder):
     ix, r, p, dt = place(os.path.join(folder, spec["src"]))
+    known = recorded(spec["src"])
+    if "rate" in spec:
+        dt = 1 / spec["rate"]
+    elif known and abs(dt * known - 1) > 0.01:
+        print(f"  {spec['src']} was recorded at {known} frames a second and plays {1 / dt / known:.1f}x too fast. Add \"rate\": {known}")
     hip0 = p[0, ix["Hips"], 1] - min(p[0, ix["LeftToeBase"], 1], p[0, ix["RightToeBase"], 1])
     rest = np.swapaxes(r[0], -1, -2)
     a, b = 1 + int(spec.get("from", 0) / dt), min(len(r), 1 + int(spec["to"] / dt)) if "to" in spec else len(r)
@@ -162,14 +261,28 @@ def clip(spec, folder):
     i1, k = (i0 + 1) % n if spec.get("stride") else np.minimum(i0 + 1, n - 1), (at % 1)[:, None]
     q = steady(blend(q[i0], q[i1], k[..., None]))
     hips, down = hips[i0] * (1 - k) + hips[i1] * k, down[i0] * (1 - k) + down[i1] * k
-    whole = lambda x, m: np.round(x * m).astype(int).flatten().tolist()
+    if spec.get("mend"):
+        q, hips, fixed = mend(q, hips, fps, spec.get("shake", 0.02))
+        print(f"  {fixed} snaps spread")
     out = {"fps": fps, "n": count, "q": whole(q, 1e4), "hip": whole(hips, 1e4), "down": whole(down, 100)}
     if spec.get("stride"):
         out.update(loop=True, pace=spec["pace"], period=spec["period"])
     return out
 
 
+def whole(x, m):
+    return np.round(x * m).astype(int).flatten().tolist()
+
+
 def main():
+    if sys.argv[1] == "--mend":
+        data = json.load(open(sys.argv[2]))
+        for name, c in data["clips"].items():
+            q, hips, fixed = mend(np.array(c["q"], float).reshape(c["n"], -1, 4) / 1e4, np.array(c["hip"], float).reshape(-1, 3) / 1e4, c["fps"])
+            c["q"], c["hip"] = whole(q, 1e4), whole(hips, 1e4)
+            print(f"{name}: {fixed} snaps spread")
+        json.dump(data, open(sys.argv[3], "w"), separators=(",", ":"))
+        return
     plan, out = sys.argv[1:3]
     folder = os.path.dirname(os.path.abspath(plan))
     clips = {}

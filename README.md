@@ -728,6 +728,7 @@ solid.inside(); solid.inside(partner);              // where its parts are insid
 - **`part()`** swings the elbows out until two forearms on one club or bat are out of each other and out of the chest. The hands stay where they are.
 - **`shove(side)`** moves a hand and its forearm straight out of the chest, the belly and the other arm.
 - **`girth`** is how thick each part is, for a figure of any build.
+- **`skin(at)`** is the nearest skin as one smooth surface, so a palm laid on a back doesn't jump from point to point as the back moves. **`about(at, r)`** picks out the points near a place once, for many questions about it.
 
 ### clothes.js: clothes that stay on
 Garments made apart are tied to the bones each in its own way, so they come through each other as a figure bends. Run these once, with the figure standing at rest.

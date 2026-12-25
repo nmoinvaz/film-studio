@@ -11,6 +11,8 @@
 //   now()     moves the points with the pose. Call it once the figure is posed, and again after moving it
 //   near(at, { on, off, reach })   the skin nearest a point in the world, or null past reach metres (0.5). d is how far out of it
 //     the point is, below 0 inside. on and off are patterns for the bones whose skin counts and doesn't
+//   skin(at, { on, off, soft: 0.022, among })   the same from all the points about there, as one smooth surface, so that what rests on it
+//     doesn't jump from point to point. p is straight under the point. among is a list from about(at, r, { on, off }), to look in fewer
 //   out(at, r, o)    the way a ball of radius r at a point has to go to be clear, a vector of no length if it already is
 //   girth    how thick each part is about its bone, in metres: thigh, calf, foot, upperarm, lowerarm, hand, finger, chest and belly,
 //     the last two from front to back
@@ -69,6 +71,13 @@ const Solid = (function () {
       let best = null, least = reach * reach; for (const q of pts) { if ((on && !on.test(q.bone)) || (off && off.test(q.bone))) continue; const d = q.at.distanceToSquared(at); if (d < least) { least = d; best = q; } }
       if (!best) return null; const v = at.clone().sub(best.at), d = v.dot(best.up); return { p: best.at.clone(), n: best.up.clone(), d: Math.abs(d) < 0.02 && least > cell * cell * 2 ? Math.sign(d || 1) * Math.sqrt(least) : d, bone: best.bone };
     }
+    // the skin about a point as one smooth surface, from the points around it, so what rests on it doesn't jump from one to the next
+    function skin(at, { on = null, off = null, soft = 0.022, among = pts } = {}) {
+      let least = Infinity; const L = []; for (const q of among) { if ((on && !on.test(q.bone)) || (off && off.test(q.bone))) continue; const d = q.at.distanceTo(at); least = Math.min(least, d); L.push([d, q]); } if (!L.length) return null;
+      const p = V(), n = V(); let w = 0; for (const [d, q] of L) { if (d > least + 3 * soft) continue; const k = Math.exp(-(((d - least) / soft) ** 2)); p.addScaledVector(q.at, k); n.addScaledVector(q.up, k); w += k; }
+      p.multiplyScalar(1 / w); n.normalize(); const v = at.clone().sub(p), d = v.dot(n); return { p: at.clone().addScaledVector(n, -d), n, d };
+    }
+    const about = (at, r, { on = null, off = null } = {}) => pts.filter(q => (!on || on.test(q.bone)) && !(off && off.test(q.bone)) && q.at.distanceTo(at) < r);
     const out = (at, r, o) => { const s = near(at, { reach: 0.25, ...o }); return s && s.d < r ? s.n.multiplyScalar(r - s.d) : V(); };
     function inside(other = null, { least = 0.02 } = {}) {
       const mine = parts.map(q => ({ ...q, p: wp(q.a), q: wp(q.b) })), theirs = other ? other.lines() : mine, R = [];
@@ -104,7 +113,7 @@ const Solid = (function () {
       return far;
     }
     const lines = () => parts.map(q => ({ ...q, p: wp(q.a), q: wp(q.b) }));
-    return Object.assign(api, { now, near, out, girth, parts, lines, inside, part, shove });
+    return Object.assign(api, { now, near, skin, about, out, girth, parts, lines, inside, part, shove });
   }
   return { create, between };
 })();

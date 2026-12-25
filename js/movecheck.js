@@ -2,7 +2,7 @@
 // movecheck: runs every movement module's own check over its presets and fails when a figure misses its contacts.
 //
 //   node js/movecheck.js                 every module: walk, jump, stand, seat, handle, throw, gesture, pair, grasp, typing, turn, swing, onbeat,
-//                                        rain, umbrella, phone
+//                                        rain, umbrella, phone, body
 //   node js/movecheck.js walk pair       just these
 //   node js/movecheck.js --table         every case's worst numbers, not only the failures
 //
@@ -37,9 +37,12 @@ const LIMIT = {
 // a recorded dance's landing falls from the song's beat, and back how far it runs backwards, in milliseconds. Its reach
 // and leg are how far a made move asks a hand or a foot past the length of the limb, in arm lengths and hip heights.
 // Rain's measures are in px, an umbrella's in centimetres. A phone's off is in points of its screen, about 60 to a
-// centimetre, and its early and brief in seconds.
+// centimetre, and its early and brief in seconds. Body's past is how many degrees a joint is outside its range, snap how
+// far a bone turns while the pose changes by one degree, slip how far settling moves a hand or a foot, in millimetres, and
+// changed how many healthy poses it touches.
 const LIMIT_IN = { swing: { pop: 0.5 }, onbeat: { late: 1, back: 0.01, reach: 0.05, leg: 0.03, order: 0 },
-  rain: { jump: 0.01, wet: 0.5, off: 0.5 }, umbrella: { stretch: 0.01, poke: 3, bare: 0 }, phone: { off: 2, early: 0.02, under: 0.01, brief: 0 } };
+  rain: { jump: 0.01, wet: 0.5, off: 0.5 }, umbrella: { stretch: 0.01, poke: 3, bare: 0 }, phone: { off: 2, early: 0.02, under: 0.01, brief: 0 },
+  body: { past: 1, snap: 6, slip: 0.01, changed: 0, missed: 0 } };
 
 // ---------- the cases ----------
 // each module gives [name, fn] pairs; fn returns its check's numbers
@@ -293,6 +296,24 @@ const CASES = {
   phone() {
     const P = J('phone').create(null, { dock: ['call'] }), run = o => () => P.check(o);
     return [['every icon', run({ taps: P.icons.map((q, i) => ({ at: i, app: q.id })) })], ['a quick tap', run({ taps: [{ at: 2, app: 'music', reach: 0.2, hold: 0.05 }] })], ['a button', run({ taps: [{ at: 2, to: [104, 690] }] })], ['words that stay', run({ lines: [{ at: 1 }, { at: 3.5 }], end: 6 })]];
+  },
+  body() {
+    const Bd = J('body'), C = Bd.core(Bd.plain()), rad = Math.PI / 180, mul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+    const turn = (D, re, ax, deg) => { const q = Bd.about(ax, deg); return Object.fromEntries(Object.entries(D).map(([n, v]) => [n, re.test(n) ? mul(q, v) : v])); }, HAND = /^(hand|index|middle|ring|pinky|thumb).*_l$/, ARM = /^(lowerarm|hand|index|middle|ring|pinky|thumb).*_l$/;
+    const past = D => Bd.over(C.measure(D, C.place(D))).reduce((m, q) => Math.max(m, q.by), 0), apart = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a.reduce((s, v, i) => s + v * b[i], 0)))) / rad;
+    // a pose taken through a sweep one degree at a time
+    const sweep = (from, to, pose) => { let last = null, worst = 0, snap = 0; for (let a = from; a <= to; a++) { const D = pose(a); worst = Math.max(worst, past(D)); if (last) for (const n in D) snap = Math.max(snap, apart(D[n], last[n])); last = D; } return { past: worst, snap }; };
+    const settled = (from, to, pose) => () => { let slip = 0; const r = sweep(from, to, a => { const D = pose(a), E = C.settle(D).D, p = C.place(D), q = C.place(E); for (const n of ['hand_l', 'hand_r', 'foot_l', 'foot_r', 'lowerarm_l', 'calf_l']) slip = Math.max(slip, 1000 * Math.hypot(...p[n].map((v, i) => v - q[n][i]))); return E; }); return { ...r, slip }; };
+    const fists = o => () => { let worst = 0; for (const s of 'lr') for (let k = 0; k <= 1.001; k += 0.05) { const D = { ...C.still() }, f = C.fingers(s, { index: k, thumb: k * 0.6, ...o(k) }); for (const b in f) D[b] = f[b]; worst = Math.max(worst, past(D)); } return { past: worst }; };
+    const breaks = [['head', /^head$/, [0, 1, 0], 150], ['finger', /^index_0[23]_l$/, [0, 0, 1], 60], ['knee', /^(calf|foot|ball)_l$/, [0, 0, 1], 60], ['wrist', HAND, [1, 0, 0], 130]];
+    return [
+      ['a glance right round her', () => sweep(0, 720, a => { const r = a * rad; return { ...C.still(), ...C.look(C.still(), [Math.sin(r), Math.sin(r / 3), Math.cos(r)]) }; })],
+      ['every fist', fists(() => ({}))], ['every fist, fingers spread', fists(() => ({ close: 0 }))], ['folded into the palm', fists(k => ({ index: 0.1, fold: k }))], ['a pinch', fists(() => ({ to: 'index_03', oppose: 0.9 }))],
+      ['a head put on backward', settled(-175, 175, a => turn(C.still(), /^head$/, [0, 1, 0], a))], ['a hand turned over', settled(-120, 110, a => turn(C.still(), HAND, [1, 0, 0], a))], ['a wrist bent back', settled(-130, 130, a => turn(C.still(), HAND, [0, 0, 1], a))],
+      ['an elbow facing the wrong way', settled(-130, 130, a => { const r = a * rad; return turn(C.still(), ARM, [0, -Math.cos(r), Math.sin(r)], 70); })], ['a finger folded back', settled(-120, 100, a => turn(C.still(), /^index_0[23]_l$/, [0, 0, 1], a))],
+      ['healthy poses left alone', () => { let changed = 0; for (let a = -30; a <= 30; a += 5) for (const D of [turn(C.still(), /^(neck_01|head)$/, [0, 1, 0], a), turn(C.still(), HAND, [0, 0, 1], a / 2), turn(C.still(), /^(calf|foot|ball)_l$/, [1, 0, 0], 40 + a)]) if (C.settle(D).moved.length) changed++; return { changed }; }],
+      ['every break found', () => ({ missed: breaks.filter(([j, re, ax, deg]) => { const D = turn(C.still(), re, ax, deg), bad = Bd.over(C.measure(D, C.place(D))); return !bad.some(q => (j === 'finger' ? /^index/ : new RegExp(`^${j}`)).test(q.joint)); }).length })],
+    ];
   },
 };
 

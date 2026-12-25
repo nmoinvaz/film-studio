@@ -55,6 +55,7 @@ film-studio/
 │   ├── clouds.js        real clouds round a clearing in a three.js scene, marched as a volume, and forked lightning
 │   ├── cinema.js        finishes real-time three.js films: HDR, light shafts through haze, bloom, motion blur, a lens
 │   ├── grip.js          a phone, pliers or a card held properly in a rigged three.js figure's hand, or the hand closed round anything
+│   ├── body.js          how a person's joints work together: neck, fingers, elbows, knees and wrists kept within their range
 │   ├── plant.js         a rigged three.js figure's feet laid flat on the ground under them, heels and toes lifting
 │   ├── reach.js         a rigged three.js figure's arm moved from the shoulder blade, its elbow bending its own way
 │   ├── mocap.js         real people's recorded movement on a rigged three.js figure, whole or laid over a pose
@@ -482,6 +483,7 @@ node js/pix.js sheet examples/movement/leap.json --times 100,200,400 --zoom 0.5 
 node js/pix.js sheet examples/movement/onbeat.json --times 1,3.1 --zoom 0.5 --out onbeat.png       # a recorded dance against three tempos
 node js/pix.js sheet examples/movement/rain.json --times 4,100,200 --zoom 0.5 --out rain.png       # an umbrella in the rain, going up, in three mediums
 node js/pix.js sheet examples/movement/phone.json --times 3,100,200 --zoom 0.5 --out phone.png     # a tap, its six moments, the screens
+node js/pix.js sheet examples/movement/body.json --times 2,100,200 --zoom 0.5 --out body.png       # a glance, a fist and a turning hand, alone and through body.js
 ```
 
 ### openpose.js: figures as a pose guide for an AI model
@@ -666,6 +668,19 @@ For three.js films with a rigged figure who holds a phone. A hand posed by eye a
 - **`Grip.wrap(THREE, rig, side, dist, { flesh, most, spread })`** closes a hand already in place round anything else, such as the back of a couch or a ledge. `dist(p)` is how far a point is outside the thing, and each finger bends until it touches.
 - **`Grip.pliers(THREE, rig, { side, length, bow, thick, turn })`** holds a tool with two handles, such as pliers, shears or a ticket punch. **`at(open)`** squeezes it from 1 to 0 with the fingers hooked over the outer handle, and returns a matrix for each lever. Build the levers along `Grip.lever(o)`. Point the hand with its fingers toward the camera, so the tool shows flat with the fingers across it. The worked example is `scene/props.js` in `~/Source/pixel-films/control`.
 - **`Grip.card(THREE, rig, { side, thick })`** holds a ticket, a card or a comic's cover flat on the fingers with the thumb over its edge. **`at()`** returns the card's matrix, with its origin under the thumb. The card leans a little in the hand, so turn the hand by the difference from the way the card should face, as `pinch` in that film does.
+
+### body.js: a body that fits together
+Every other movement module looks after one action. This one looks after the joints under all of them, on any rigged three.js figure with the game-engine rig's bone names. Load it for every film with rigged people.
+```js
+const body = Body.create(THREE, rig);
+rig.fingers = body.fingers; rig.look = body.look;   // every fist and every glance goes through it
+pose(rig, t); body.settle();                        // last, before anything is put in its hands
+```
+- **`look(target, k)`** turns the head to a point. The neck takes its part, it stops at 70 degrees, and something behind the shoulders is let go, so no head ends up on backward.
+- **`fingers(side, shape)`** folds each finger's three joints about one line across the finger, so a tight fist closes into the palm. Bending each joint toward the palm from wherever the finger points folds the last ones backward past a right angle.
+- **`settle()`** brings back each joint that is past its range and leaves the rest exactly as they are. An elbow or a knee that bends sideways has its limb turned to face the bend, and a forearm takes part of what its hand turns, so no wrist wrings. Hands and feet stay where they were put. It takes about a tenth of a millisecond.
+- **`check()`** lists the joints past their range. The ranges, `Body.RANGE`, were set against 12,009 frames of recorded people, mostly dancers, who keep every joint inside its own in at least 97 frames of 100. Fingers aren't in those recordings and come from anatomy.
+- Use it with `reach.js` for the shoulder, `plant.js` for the feet and `grip.js` for held things. Leave a joint that must stay as posed out with `settle({ keep: ['wrist_r'] })`.
 
 ### plant.js: a rigged figure's feet on the ground
 For three.js films with a rigged figure who stands, walks, runs, lands or sits. Reaching an ankle to a height leaves the foot turned with the shin, so a bent knee tips him onto his heels and a wide stance rolls his feet onto their edges. `ground.js` is for drawn figures, and this is for a skinned model in the round. It needs a rig with `bones`, `meshes`, `reset()`, `place()` and `step()`. The worked example is `~/Source/pixel-films/sucked-in`.

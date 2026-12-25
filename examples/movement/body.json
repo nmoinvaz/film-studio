@@ -1,0 +1,17 @@
+{
+  "title": "Body study: a glance, a fist and a turning hand",
+  "art": {
+    "width": 1920,
+    "height": 1080
+  },
+  "smooth": true,
+  "loop": 8,
+  "film": {
+    "global": "BodyStudy",
+    "scripts": [
+      "../../js/body.js",
+      "body-study.js"
+    ]
+  },
+  "out": "dist/body.html"
+}

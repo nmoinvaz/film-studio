@@ -18,6 +18,9 @@
 //     feet stay where they were put, and a limb only turns about its own length to suit them, unless a thigh is behind its
 //     hip, which takes its whole leg round. A hand or a foot turned nearly right round, as in a bad recording, comes back
 //     straight. keep names joints to leave alone, as ['wrist_r']. It returns the names of the joints it moved.
+//   steady(t, pose, { span, steps, fast, keep })   poses the figure at t by calling pose(t), settles it, and eases each joint
+//     that was past its range or turned faster than fast degrees a second across the span seconds either side. For a bad
+//     recording, whose feet and hands jump from one frame to the next. It poses the figure 2 * steps + 1 times.
 //   check()   the joints past their range, worst first, each { joint, what, is, by } in degrees, by being how far past
 //   measure()   every joint's angles in degrees. back, neck, nod (the head on the neck) and head (on the chest) have flex,
 //     side and turn, and the last three all, how much of their reach the pose uses with the three together, in per cent.
@@ -316,6 +319,8 @@
     return { measure, settle, look, fingers, read, place, still, chest, rest: R, axes: { left: L, up: U, ahead: F } };
   }
 
+  // which bones a joint's trouble shows in
+  const LIMB = [[/^upperarm_/, ['elbow']], [/^lowerarm_/, ['elbow', 'wrist']], [/^hand_/, ['wrist']], [/^thigh_/, ['hip', 'knee']], [/^calf_/, ['hip', 'knee']], [/^(foot|ball)_/, ['hip', 'ankle']], [/^(neck_01|head)$/, ['neck', 'head']], [/^(clavicle|spine)/, []]];
   function create(THREE, rig) {
     const B = rig.bones, names = Object.keys(B).filter(n => /^(pelvis|spine|neck|head$|clavicle|upperarm|lowerarm|hand|thigh|calf|foot|ball|index|middle|ring|pinky|thumb)/.test(n)); rig.reset(); B.pelvis.updateWorldMatrix(true, true);
     const rest = {}; for (const n of names) rest[n] = Array.from(B[n].matrixWorld.elements); const C = core(rest), Q = q => new THREE.Quaternion(...q);
@@ -329,8 +334,21 @@
     function look(target, k = 1, o) { if (!k) return rig; const { D, at } = now(); wear({ ...D, ...C.look(D, sub([target.x, target.y, target.z], at.head), k, o) }, D); return rig; }
     function fingers(side, shape) { const { D } = now(), h = D[`hand_${side}`], f = C.fingers(side, shape), to = { ...D }; for (const b in f) to[b] = qmul(h, f[b]); wear(to, D); return rig; }
     function settle(o) { const { D } = now(), r = C.settle(D, o); if (r.moved.length) wear(r.D, D); return r.moved; }
+    // each moment is posed and settled, then a joint that was past its range or jumped is eased across them all
+    function steady(t, pose, { span = 0.07, steps = 4, fast = 900, ...o } = {}) {
+      const S = []; for (let i = -steps; i <= steps; i++) { if (!i) continue; const d = i / steps * span; pose(t + d); const moved = settle(o); S.push({ d, w: Math.cos(d / span * Math.PI / 2) ** 2, moved, q: order.map(n => B[n].quaternion.clone()) }); }
+      pose(t); const moved = settle(o); S.push({ d: 0, w: 1, moved, q: order.map(n => B[n].quaternion.clone()) }); S.sort((a, b) => a.d - b.d);
+      const all = S.reduce((s, q) => s + q.w, 0), own = S[steps].q, eased = [];
+      order.forEach((n, i) => {
+        const s = (n.match(/_[lr]$/) || [''])[0], limb = LIMB.find(q => q[0].test(n)); if (!limb) return; let bad = 0;
+        S.forEach((q, j) => { const past = limb[1].some(k => q.moved.includes(k + s)), step = j ? q.q[i].angleTo(S[j - 1].q[i]) * DEG / (q.d - S[j - 1].d) : 0; bad += past ? q.w : j ? Math.min(q.w, S[j - 1].w) * clamp((step / fast - 1) * 2, 0, 1) : 0; });
+        const k = io(bad / all * 3); if (!k) return; const v = [0, 0, 0, 0]; for (const q of S) { const g = q.q[i].dot(own[i]) < 0 ? -q.w : q.w; q.q[i].toArray().forEach((x, j) => { v[j] += x * g; }); }
+        B[n].quaternion.copy(own[i]).slerp(new THREE.Quaternion(...v).normalize(), k); eased.push(n);
+      });
+      if (eased.length) { B.pelvis.updateWorldMatrix(false, true); settle(o); } return eased;
+    }
     const measure = () => { const { D, at } = now(); return C.measure(D, at); };
-    return { look, fingers, settle, measure, check: () => over(measure()), core: C };
+    return { look, fingers, settle, steady, measure, check: () => over(measure()), core: C };
   }
 
   // a figure as sticks, from in front of its own chest and from its side, with both hands close up and what is broken ringed

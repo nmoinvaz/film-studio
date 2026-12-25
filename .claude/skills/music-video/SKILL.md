@@ -377,6 +377,9 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
   in each pose. Then run `node js/shoot.js film/film.json bodies --jobs 2 --out bodies.png` before every full render. It needs
   nothing from the film. Its first run on Control, a finished film, found a dancer's head on backward, and
   fingers bent wrong in a third of the frames. Contact sheets had shown neither.
+- Pose a figure from a recording with `body.steady(t, pose)` in place of `settle()`. Recordings of fast moves hold feet turned
+  right round on the shin and jump between frames. Fourteen Carnegie Mellon clips of dance, breakdance and flips held 78 such
+  jumps in 58 seconds, and steady left 15, none past 21 degrees.
 - Hold a phone in a rigged figure's hand with `js/grip.js`, and run `node js/shoot.js film/film.json moves --jobs 3`
   before every full render. It lists wrists bent too far and places where the figure's speed jumps in one frame.
 - Check both wrists, not only the one holding something. Sucked In scanned the phone hand alone, and the user found

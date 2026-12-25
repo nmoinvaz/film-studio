@@ -15,14 +15,14 @@
 //     oppose swings the thumb to a joint (to, as 'index_03'), as in a pinch, where it stops at the finger's skin. With
 //     to: 'index_02' and oppose: 1 the thumb of a fist lies across its first two fingers.
 //   settle({ keep })   brings each joint that is past its range back into it, and leaves the rest as they are. The hands and
-//     feet stay where they were put, and a limb only turns about its own length to suit them. A limb turned nearly right
-//     round is left, since either way back would be a guess. keep names joints to leave alone, as ['wrist_r']. It returns
-//     the names of the joints it moved.
+//     feet stay where they were put, and a limb only turns about its own length to suit them, unless a thigh is behind its
+//     hip, which takes its whole leg round. A hand or a foot turned nearly right round, as in a bad recording, comes back
+//     straight. keep names joints to leave alone, as ['wrist_r']. It returns the names of the joints it moved.
 //   check()   the joints past their range, worst first, each { joint, what, is, by } in degrees, by being how far past
 //   measure()   every joint's angles in degrees. back, neck, nod (the head on the neck) and head (on the chest) have flex,
 //     side and turn, and the last three all, how much of their reach the pose uses with the three together, in per cent.
 //     shoulder has back, across and lift. elbow and knee have bend, and off, how far to the side of its own way it bends.
-//     wrist and ankle have flex and turn, and each finger joint, index1 to pinky3, flex, below 0 for
+//     wrist has flex, aside and turn, ankle flex, side and turn, and each finger joint, index1 to pinky3, flex, below 0 for
 //     backward. fist has sunk, how deep a finger is in the palm, in hundredths of the palm's length, so about a millimeter
 //     each. length is the bone furthest from its own length, in per cent.
 //
@@ -81,19 +81,19 @@
   const FINGERS = ['index', 'middle', 'ring', 'pinky'];
   // how far each joint goes, in degrees. A wrist's flex is toward the palm, its aside toward the thumb and its turn palm up
   const RANGE = {
-    back: { flex: [-35, 90], side: [-40, 40], turn: [-50, 50] },
+    back: { flex: [-50, 90], side: [-40, 40], turn: [-50, 50] },
     neck: { flex: [-45, 45], side: [-35, 35], turn: [-60, 60], all: [0, 100] },
     nod: { flex: [-40, 40], side: [-25, 25], turn: [-55, 55], all: [0, 100] },
     head: { flex: [-70, 65], side: [-45, 45], turn: [-85, 85], all: [0, 100] },
-    shoulder: { back: [-180, 60], across: [-180, 50] },
+    shoulder: { back: [-180, 70], across: [-180, 50] },
     elbow: { bend: [-8, 155], off: [-60, 60] },
     wrist: { flex: [-65, 50], aside: [-30, 30], turn: [-65, 95] },
     finger1: { flex: [-25, 102], aside: [-25, 25] }, finger2: { flex: [-8, 118], aside: [-16, 16] }, finger3: { flex: [-14, 90], aside: [-16, 16] },
     thumb: { flex: [-40, 90] },
     fist: { sunk: [-1000, 4] },
-    hip: { flex: [-35, 130], aside: [-35, 65] },
+    hip: { flex: [-35, 165], aside: [-35, 88] },
     knee: { bend: [-8, 158], off: [-25, 25] },
-    ankle: { flex: [-45, 60], turn: [-45, 45] },
+    ankle: { flex: [-45, 60], side: [-32, 32], turn: [-45, 45] },
     length: { off: [-6, 6] },
   };
   const kind = j => { const n = j.replace(/_[lr]$/, ''), m = n.match(/^(index|middle|ring|pinky)([123])$/); return m ? `finger${m[2]}` : /^thumb/.test(n) ? 'thumb' : n; };
@@ -133,6 +133,9 @@
     }
     const split = q => { const t = dot(q, U), k = Math.hypot(t, q[3]) || 1, sw = qmul(q, qinv([...mul(U, t / k), q[3] / k])), g = sw[3] < 0 ? -1 : 1, v = sw.slice(0, 3), a = 2 * Math.atan2(len(v), sw[3] * g) * g * DEG, ax = norm(v); return { flex: dot(ax, L) * a, side: dot(ax, A) * a, turn: wrap(2 * Math.atan2(t, q[3]) * DEG) }; };
     const join = ({ flex, side, turn: y }) => { const v = add(mul(L, flex), mul(A, side)), a = len(v); return qmul(a > 1e-9 ? about(norm(v), a) : [0, 0, 0, 1], about(U, y)); };
+    // a turn taken whole, as one angle about one line, which has no jump until it is right round
+    const whole = q => { const g = q[3] < 0 ? -1 : 1, v = mul(q.slice(0, 3), g), a = 2 * Math.atan2(len(v), q[3] * g) * DEG, ax = norm(v); return { flex: dot(ax, L) * a, side: dot(ax, A) * a, turn: dot(ax, U) * a }; };
+    const unwhole = ({ flex, side, turn: y }) => { const v = add(add(mul(L, flex), mul(A, side)), mul(U, y)), a = len(v); return a > 1e-9 ? about(norm(v), a) : [0, 0, 0, 1]; };
     // a turn as a twist about ax and the swing that is left
     const twist = (q, ax) => { const t = dot(q, ax), k = Math.hypot(t, q[3]) || 1, tw = [...mul(ax, t / k), q[3] / k]; return { tw, deg: wrap(2 * Math.atan2(t, q[3]) * DEG), sw: qmul(q, qinv(tw)) }; };
 
@@ -165,7 +168,7 @@
           const deep = FINGERS.filter(q => o.digits[q] && D[o.digits[q].b[2]]).map(q => sunk(o, q, held(D, o, q))); if (deep.length) m[n('fist')] = { sunk: 100 * Math.max(...deep) / o.hand.long };
         }
         const h = turn(qinv(D.pelvis), turn(D[n('thigh')], o.thigh)); m[n('hip')] = { flex: Math.atan2(dot(h, F), -dot(h, U)) * DEG, aside: Math.asin(clamp(dot(h, o.out), -1, 1)) * DEG };
-        const f = split(rel(n('calf'), n('foot'))); m[n('ankle')] = { flex: f.flex, turn: f.turn };
+        m[n('ankle')] = whole(rel(n('calf'), n('foot')));
       }
       if (at) {
         const pairs = [['pelvis', 'spine_01'], ['spine_01', 'spine_02'], ['spine_02', 'spine_03'], [chest, 'neck_01'], ['neck_01', 'head']]; for (const s of 'lr') for (const [a, b] of [['clavicle', 'upperarm'], ['upperarm', 'lowerarm'], ['lowerarm', 'hand'], ['thigh', 'calf'], ['calf', 'foot']]) pairs.push([`${a}_${s}`, `${b}_${s}`]);
@@ -186,6 +189,14 @@
         const nod = split(rel('neck_01', 'head')), k = three(nod, 'nod'); if (differs(nod, k)) { D.neck_01 = qmul(D.head, qinv(join(k))); moved.add('neck'); }
       }
       for (const s of 'lr') {
+        // a thigh behind its hip comes round by the nearer way, out to the side, and brings its leg
+        if (!skip.has(`hip_${s}`)) {
+          const o = S[s], n = o.n, [lo, hi] = range.hip.flex, h = turn(qinv(D.pelvis), turn(D[n('thigh')], o.thigh)), a = clamp(dot(h, o.out), -1, 1), x = wrap(Math.atan2(dot(h, F), -dot(h, U)) * DEG, (lo + hi) / 2), e = clamp(x, lo, hi), off = Math.abs(x - e);
+          if (off > 0.5) {
+            const to = norm(add(mul(o.out, a), mul(add(mul(F, Math.sin(e / DEG)), mul(U, -Math.cos(e / DEG))), Math.max(0.02, Math.cos(off / DEG)) * Math.sqrt(1 - a * a)))), q = arc(turn(D[n('thigh')], o.thigh), turn(D.pelvis, to));
+            for (const b of ['thigh', 'calf', 'foot', 'ball']) if (D[n(b)]) D[n(b)] = qmul(q, D[n(b)]); moved.add(n('hip'));
+          }
+        }
         const o = S[s], n = o.n, H = o.hand;
         for (const [a, b, c, a0, b0, ahead, name] of limbs(o)) {
           if (skip.has(n(name))) continue; const end = name === 'elbow' ? 'wrist' : 'ankle', e = range[name].off, { bend, way } = hinge(D, a, b, a0, b0, ahead), by = (way - hold(way, e)) * io((bend - 6) / 24) * nearly(way);
@@ -193,12 +204,19 @@
             const d = turn(D[b], b0), { tw } = twist(rel(a, b), b0); D[a] = qmul(about(turn(D[a], a0), by), D[a]); D[b] = qmul(D[a], qmul(arc(b0, turn(qinv(D[a]), d)), tw)); moved.add(n(name));
           }
           // the lower bone takes what its hand or foot turns past an easy twist
-          const t = twist(rel(b, c), b0).deg, mid = end === 'wrist' ? -15 * o.k : 0, easy = end === 'wrist' ? (o.k > 0 ? [-65, 45] : [-45, 65]) : [-30, 30], x = wrap(t, mid), more = (x - hold(x, easy)) * nearly(x - mid);
+          const t = twist(rel(b, c), b0).deg, mid = end === 'wrist' ? -15 * o.k : 0, easy = end === 'wrist' ? (o.k > 0 ? [-65, 45] : [-45, 65]) : [-30, 30], x = wrap(t, mid), more = (x - hold(x, easy)) * (end === 'wrist' ? nearly(x - mid) : 1 - io((Math.abs(x) - 45) / 45));
           if (Math.abs(more) > 1e-3 && !skip.has(n(end))) { D[b] = qmul(about(turn(D[b], b0), more), D[b]); moved.add(n(end)); }
+          // recordings often hold a foot turned right round on its shin
+          if (end === 'ankle' && !skip.has(n(end))) {
+            const f = whole(rel(b, c)), a = Math.hypot(f.flex, f.side, f.turn), most = a / Math.max(...['flex', 'side', 'turn'].map(k => f[k] / range.ankle[k][f[k] > 0 ? 1 : 0]));
+            if (a > most) { const s = most * (1 - io((a - most) / (180 - most))) / a, to = qmul(D[b], unwhole({ flex: f.flex * s, side: f.side * s, turn: f.turn * s })), k = qmul(to, qinv(D[c])); D[c] = to; if (D[n('ball')]) D[n('ball')] = qmul(k, D[n('ball')]); moved.add(n(end)); }
+          }
         }
         if (!H) continue;
         const digits = Object.values(o.digits).filter(g => D[g.b[2]]), all = [n('hand'), ...digits.flatMap(g => g.b)];
         if (!skip.has(n('wrist'))) {
+          // what the forearm couldn't take of a hand turned nearly right round
+          const [lo, hi] = range.wrist.turn, mid = (lo + hi) / 2, t = palm(D, o).turn; if (t < lo - 0.5 || t > hi + 0.5) { const q = qmul(qmul(D[n('hand')], about(o.fore, (t - mid - letgo(t - mid, [lo - mid, hi - mid])) * o.k)), qinv(D[n('hand')])); for (const b of all) D[b] = qmul(q, D[b]); moved.add(n('wrist')); }
           const w = palm(D, o), x = letgo(w.flex, range.wrist.flex), y = hold(w.aside, range.wrist.aside);
           if (far(x, w.flex) || far(y, w.aside)) {
             const c = Math.cos(y / DEG), v = add(add(mul(H.f, c * Math.cos(x / DEG)), mul(H.n, c * Math.sin(x / DEG))), mul(H.u, Math.sin(y / DEG)));

@@ -17,8 +17,10 @@
 //         its ball or its heel. k eases it off, and hips false leaves the height of the body alone. A body that lands from a fall, or that
 //         floats without having jumped, is stood on its feet even where the recording lost them. The toes bend only as a hinge, flat where
 //         the ball of the foot is down, and the heel comes up where the ankle can bend no further.
-//       clear(t, { k: 1, pose })   call it after stand. An arm recorded inside a leg is taken round it, to one side and in good time. A hand on the floor
+//       clear(t, { k: 1, pose, hands: true })   call it after stand. An arm recorded inside a leg is taken round it, to one side and in good time. A hand on the floor
 //         stays there and only its elbow moves. pose(t) poses the figure at any time as it is before clear, for one that is steadied
+//         With a solid, from js/solid.js, it goes by this figure's own thickness and takes an arm out of the other arm and the
+//         chest too. hands: false moves only the elbows, for hands that hold something
 //         or posed over. It is gone through once
 //       trail(side, shape, t, k)   a hand shape for rig.fingers with the fingers lagging behind the hand, the little one most
 //       down(t)     how much of each foot is on the ground, [left, right]
@@ -66,7 +68,8 @@ const Flow = (function () {
   // the runs of frames for which on holds, with short breaks closed and short runs left out
   function runs(on, gap, least) { const R = []; for (let i = 0; i < on.length; i++) if (on[i]) { const last = R[R.length - 1]; if (last && i - last[1] <= gap + 1) last[1] = i; else R.push([i, i]); } return R.filter(r => r[1] - r[0] + 1 >= least || r[0] === 0 || r[1] === on.length - 1); }
 
-  function create(THREE, rig, { touch = [] } = {}) {
+  function create(THREE, rig, { touch = [], solid = null } = {}) {
+    const girth = { thigh: 0.062, calf: 0.045, lowerarm: 0.036, hand: 0.032, finger: 0.022, chest: 0.1, ...(solid ? { ...solid.girth, thigh: solid.girth.thigh * 0.8, calf: solid.girth.calf * 0.85, chest: solid.girth.chest * 0.85 } : {}) };
     const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), B = rig.bones, wp = n => B[n].getWorldPosition(V()), wq = n => B[n].getWorldQuaternion(Q()), leg = {}, sole = {}, hand = {}, ahead = {};
     rig.reset(); const ground = rig.root.position.y;
     for (const s of 'lr') {
@@ -188,24 +191,28 @@ const Flow = (function () {
       const trail = (s, shape, t, k = 1) => { const o = { ...shape }; ['index', 'middle', 'ring', 'pinky'].forEach((q, i) => { const x = pick(lag[s], clamp(round(t) - 0.03 - 0.022 * i, 0, long)), life = 0.025 * Math.sin(t * 2.1 + i * 0.8 + (s === 'l' ? 0 : 2)); o[q] = clamp((shape[q] ?? 0.3) + k * (clamp(x, -0.2, 0.26) * (0.8 + 0.12 * i) + life), 0, 1); }); o.thumb = clamp((shape.thumb ?? 0.25) + 0.4 * k * clamp(pick(lag[s], clamp(round(t) - 0.04, 0, long)), -0.2, 0.3), 0, 1); return o; };
       const toes = s => { const v = spot(s, 'tip').sub(spot(s, 'root')), { line, rise } = hinge(s); return { up: Math.atan2(v.dot(rise), v.dot(line)) * 180 / Math.PI, lift: v.y }; };
       // how far each arm has to go round a leg it was recorded inside, in the hips' own frame, always to the one side of it
-      let round1 = null; const wayRound = pose => {
-        const F = Array.from({ length: N }, (_, i) => { pose(i / fps); const p = wp('pelvis'), q = wq('pelvis').invert(), o = {}; for (const s of 'lr') for (const n of ['lowerarm', 'hand', 'middle_01', 'middle_03', 'thigh', 'calf', 'foot']) o[`${n}_${s}`] = wp(`${n}_${s}`).sub(p).applyQuaternion(q); return o; }), out = {};
-        for (const s of 'lr') { out[s] = Array.from({ length: N }, () => V()); for (const q of 'lr') {
-          const near1 = F.map(o => [['lowerarm', 'hand', 0.036], ['hand', 'middle_01', 0.032], ['middle_01', 'middle_03', 0.022]].flatMap(([a, b, r]) => [['thigh', 'calf', 0.062], ['calf', 'foot', 0.045]].map(([c, d, r1]) => ({ v: between(o[`${a}_${s}`], o[`${b}_${s}`], o[`${c}_${q}`], o[`${d}_${q}`]), r: r + r1 })))), hit = near1.map(L => L.some(({ v, r }) => v.length() < r - 0.02));
-          for (const [a, b] of runs(hit, 6, 1)) {
-            const way = V(); let n = 0; for (let i = a; i <= b; i++) for (const { v, r } of near1[i]) if (v.length() < r) { way.addScaledVector(v.clone().normalize(), r - v.length()); n += r - v.length(); }
-            if (way.length() < 0.5 * n) { const side = F[a][`thigh_${q}`].clone().sub(F[a][`thigh_${q === 'l' ? 'r' : 'l'}`]).normalize(); way.addScaledVector(side, n); } way.normalize();
-            const far1 = near1.map((L, i) => i < a - 4 || i > b + 4 ? 0 : Math.max(...L.map(({ v, r }) => { const d = v.dot(way), e = (r - 0.01) ** 2 - v.lengthSq(); return e > 0 ? Math.sqrt(d * d + e) - d : 0; }))), x = smooth(wide(far1, 0.05 * fps), 0.045 * fps); x.forEach((k, i) => out[s][i].addScaledVector(way, k));
-          }
-        } } rig.reset(); return out;
+      const round1 = new Map(), wayRound = (pose, kept) => {
+        const NAMES = ['upperarm', 'lowerarm', 'hand', 'middle_01', 'middle_03', 'thigh', 'calf', 'foot'], F = Array.from({ length: N }, (_, i) => { pose(i / fps); const p = wp('pelvis'), q = wq('pelvis').invert(), o = {}, at = n => wp(n).sub(p).applyQuaternion(q); for (const s of 'lr') for (const n of NAMES) o[`${n}_${s}`] = at(`${n}_${s}`); if (solid) for (const n of ['spine_02', 'neck_01']) o[n] = at(n); return o; }), out = {};
+        const LEG = q => [[`thigh_${q}`, `calf_${q}`, girth.thigh], [`calf_${q}`, `foot_${q}`, girth.calf]], ARM = s => [['lowerarm', 'hand', girth.lowerarm], ['hand', 'middle_01', girth.hand], ['middle_01', 'middle_03', girth.finger]].map(([a, b, r]) => [`${a}_${s}`, `${b}_${s}`, r]);
+        for (const s of 'lr') { out[s] = Array.from({ length: N }, () => V()); const o1 = s === 'l' ? 'r' : 'l', mine = kept ? ARM(s).slice(0, 1) : ARM(s);
+          // what it can be inside, each with the way out to take when it is right through the middle, and how much of that is this arm's to go
+          const met = [...'lr'].map(q => [LEG(q), F1 => F1[`thigh_${q}`].clone().sub(F1[`thigh_${q === 'l' ? 'r' : 'l'}`]), 1]); if (solid) met.push([kept ? ARM(o1).slice(0, 1) : ARM(o1), F1 => F1[`upperarm_${s}`].clone().sub(F1[`upperarm_${o1}`]), 0.5], [[['spine_02', 'neck_01', girth.chest]], F1 => F1[`upperarm_${s}`].clone().sub(F1[`upperarm_${o1}`]).setZ(0.4), 1]);
+          for (const [lines, beside, share] of met) {
+            const near1 = F.map(o => mine.flatMap(([a, b, r]) => lines.map(([c, d, r1]) => ({ v: between(o[a], o[b], o[c], o[d]), r: r + r1 })))), hit = near1.map(L => L.some(({ v, r }) => v.length() < r - 0.02));
+            for (const [a, b] of runs(hit, 6, 1)) {
+              const way = V(); let n = 0; for (let i = a; i <= b; i++) for (const { v, r } of near1[i]) if (v.length() < r) { way.addScaledVector(v.clone().normalize(), r - v.length()); n += r - v.length(); }
+              if (way.length() < 0.5 * n) way.addScaledVector(beside(F[a]).normalize(), n); way.normalize();
+              const far1 = near1.map((L, i) => i < a - 4 || i > b + 4 ? 0 : Math.max(...L.map(({ v, r }) => { const d = v.dot(way), e = (r - 0.01) ** 2 - v.lengthSq(); return e > 0 ? Math.sqrt(d * d + e) - d : 0; }))), slow1 = solid ? 0.05 + 0.4 * Math.min(0.15, Math.max(...far1)) : 0.05, x = smooth(wide(far1, slow1 * fps), 0.9 * slow1 * fps); x.forEach((k, i) => out[s][i].addScaledVector(way, k * share));
+            }
+          } } rig.reset(); return out;
       };
       const plain = t => { const f = mocap.frame(name, t); rig.reset(); rig.place(mocap.under(f, V(), 0), 0); mocap.apply(f); stand(t); };
-      function clear(t, { k = 1, pose = plain } = {}) {
-        if (!round1) { const was = Object.values(B).map(b => [b, b.quaternion.clone(), b.position.clone()]), at = [rig.root.position.clone(), rig.root.quaternion.clone()]; round1 = wayRound(pose); for (const [b, q, p] of was) { b.quaternion.copy(q); b.position.copy(p); } rig.root.position.copy(at[0]); rig.root.quaternion.copy(at[1]); rig.root.updateMatrixWorld(true); }
+      function clear(t, { k = 1, pose = plain, hands = true } = {}) {
+        if (!round1.has(hands)) { const was = Object.values(B).map(b => [b, b.quaternion.clone(), b.position.clone()]), at = [rig.root.position.clone(), rig.root.quaternion.clone()]; round1.set(hands, wayRound(pose, !hands)); for (const [b, q, p] of was) { b.quaternion.copy(q); b.position.copy(p); } rig.root.position.copy(at[0]); rig.root.quaternion.copy(at[1]); rig.root.updateMatrixWorld(true); }
         const q = wq('pelvis'); for (const s of 'lr') {
-          const go = pick(round1[s], round(t)).multiplyScalar(k), long1 = go.length(); if (long1 < 5e-4) continue; go.applyQuaternion(q);
-          const W = wp(`hand_${s}`), E = wp(`lowerarm_${s}`), h = wq(`hand_${s}`), bs = ['clavicle', 'upperarm', 'lowerarm', 'hand'].map(n => B[`${n}_${s}`]), was = bs.map(b => b.quaternion.clone()), free = io((W.y - ground - 0.05) / 0.12);
-          armTo.call(rig, s, W.addScaledVector(go, free), E.addScaledVector(go, 1.5)); bs[3].quaternion.copy(bs[2].getWorldQuaternion(Q()).invert().multiply(h)); const on1 = io(long1 / 0.015); if (on1 < 1) bs.forEach((b, i) => b.quaternion.copy(was[i].slerp(b.quaternion, on1))); bs[0].updateMatrixWorld(true);
+          const go = pick(round1.get(hands)[s], round(t)).multiplyScalar(k), long1 = go.length(); if (long1 < 5e-4) continue; go.applyQuaternion(q);
+          const W = wp(`hand_${s}`), E = wp(`lowerarm_${s}`), h = wq(`hand_${s}`), bs = ['clavicle', 'upperarm', 'lowerarm', 'hand'].map(n => B[`${n}_${s}`]), was = bs.map(b => b.quaternion.clone()), free = hands ? io((W.y - ground - 0.05) / 0.12) : 0;
+          armTo.call(rig, s, W.addScaledVector(go, free), E.addScaledVector(go, hands ? 1.5 : 2.5)); bs[3].quaternion.copy(bs[2].getWorldQuaternion(Q()).invert().multiply(h)); const on1 = io(long1 / 0.015); if (on1 < 1) bs.forEach((b, i) => b.quaternion.copy(was[i].slerp(b.quaternion, on1))); bs[0].updateMatrixWorld(true);
         }
       }
       const down = t => ['l', 'r'].map(s => pick(held[s], round(t)));

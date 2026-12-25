@@ -714,6 +714,7 @@ body.steady(t, pose); run.stand(t); rig.fingers('l', run.trail('l', shape, t));
 - **`Flow.level(fn, { from, to })`** turns the height a body needs to clear the floor into a smooth curve. Worked out afresh each frame, it jolts the whole body when another part comes down.
 - **Landings** from a jump or a flip are where recordings lose the feet. `stand(t)` works out from the fall of the whole body when it comes down, and stands it on flat feet pointing the way they do once the recording has them again.
 - **`clear(t, { pose })`**, called after `stand`, takes an arm the recording has inside a leg round the outside of it. `pose(t)` is the figure as the film poses it.
+- **`Flow.create(THREE, rig, { solid })`**, with a `Solid`, has `clear` go by that figure's own thickness, and takes an arm out of the other arm and the chest too. `clear(t, { hands: false })` moves only the elbows, for hands that hold something.
 - **Toes** bend only as a hinge, flat where the ball of the foot is down and straight in the air, and a foot in the air hangs. **`toes(side)`** says how far they are bent up, for a check.
 - **`check()`** on a reading gives the slide, the hover and how far the toes point up off the floor, before and after.
 

@@ -89,7 +89,7 @@
     thumb: { flex: [-40, 90] },
     hip: { flex: [-35, 130], aside: [-35, 65] },
     knee: { bend: [-8, 158], off: [-25, 25] },
-    ankle: { flex: [-35, 62], turn: [-45, 45] },
+    ankle: { flex: [-45, 60], turn: [-45, 45] },
     length: { off: [-6, 6] },
   };
   const kind = j => { const n = j.replace(/_[lr]$/, ''), m = n.match(/^(index|middle|ring|pinky)([123])$/); return m ? `finger${m[2]}` : /^thumb/.test(n) ? 'thumb' : n; };
@@ -125,7 +125,7 @@
       // each finger's bones, which way they point, and the one line across the finger that all three joints fold about
       o.digits = {}; if (o.hand) for (const q of [...FINGERS, 'thumb']) { const b = [1, 2, 3].map(i => n(`${q}_0${i}`)); if (!R[b[2]]) continue; const d = [dir(b[0], b[1]), dir(b[1], b[2])]; o.digits[q] = { b, d: [...d, d[1]], ax: norm(cross(d[0], o.hand.n)) }; }
     }
-    const split = q => { const t = dot(q, U), k = Math.hypot(t, q[3]) || 1, sw = qmul(q, qinv([...mul(U, t / k), q[3] / k])), g = sw[3] < 0 ? -1 : 1, a = 2 * Math.atan2(len(sw), sw[3] * g) * g * DEG, ax = norm(sw); return { flex: dot(ax, L) * a, side: dot(ax, A) * a, turn: wrap(2 * Math.atan2(t, q[3]) * DEG) }; };
+    const split = q => { const t = dot(q, U), k = Math.hypot(t, q[3]) || 1, sw = qmul(q, qinv([...mul(U, t / k), q[3] / k])), g = sw[3] < 0 ? -1 : 1, v = sw.slice(0, 3), a = 2 * Math.atan2(len(v), sw[3] * g) * g * DEG, ax = norm(v); return { flex: dot(ax, L) * a, side: dot(ax, A) * a, turn: wrap(2 * Math.atan2(t, q[3]) * DEG) }; };
     const join = ({ flex, side, turn: y }) => { const v = add(mul(L, flex), mul(A, side)), a = len(v); return qmul(a > 1e-9 ? about(norm(v), a) : [0, 0, 0, 1], about(U, y)); };
     // a turn as a twist about ax and the swing that is left
     const twist = (q, ax) => { const t = dot(q, ax), k = Math.hypot(t, q[3]) || 1, tw = [...mul(ax, t / k), q[3] / k]; return { tw, deg: wrap(2 * Math.atan2(t, q[3]) * DEG), sw: qmul(q, qinv(tw)) }; };

@@ -39,10 +39,10 @@ const LIMIT = {
 // Rain's measures are in px, an umbrella's in centimetres. A phone's off is in points of its screen, about 60 to a
 // centimetre, and its early and brief in seconds. Body's past is how many degrees a joint is outside its range, snap how
 // far a bone turns while the pose changes by one degree, slip how far settling moves a hand or a foot, in millimetres, and
-// changed how many healthy poses it touches.
+// changed how many healthy poses it touches, wrong how far a joint's angle is from the one it was given.
 const LIMIT_IN = { swing: { pop: 0.5 }, onbeat: { late: 1, back: 0.01, reach: 0.05, leg: 0.03, order: 0 },
   rain: { jump: 0.01, wet: 0.5, off: 0.5 }, umbrella: { stretch: 0.01, poke: 3, bare: 0 }, phone: { off: 2, early: 0.02, under: 0.01, brief: 0 },
-  body: { past: 1, snap: 6, slip: 0.01, changed: 0, missed: 0 } };
+  body: { past: 1, snap: 6, slip: 0.01, changed: 0, missed: 0, wrong: 1.5 } };
 
 // ---------- the cases ----------
 // each module gives [name, fn] pairs; fn returns its check's numbers
@@ -312,6 +312,9 @@ const CASES = {
       ['a head put on backward', settled(-175, 175, a => turn(C.still(), /^head$/, [0, 1, 0], a))], ['a hand turned over', settled(-120, 110, a => turn(C.still(), HAND, [1, 0, 0], a))], ['a wrist bent back', settled(-130, 130, a => turn(C.still(), HAND, [0, 0, 1], a))],
       ['an elbow facing the wrong way', settled(-130, 130, a => { const r = a * rad; return turn(C.still(), ARM, [0, -Math.cos(r), Math.sin(r)], 70); })], ['a finger folded back', settled(-120, 100, a => turn(C.still(), /^index_0[23]_l$/, [0, 0, 1], a))],
       ['healthy poses left alone', () => { let changed = 0; for (let a = -30; a <= 30; a += 5) for (const D of [turn(C.still(), /^(neck_01|head)$/, [0, 1, 0], a), turn(C.still(), HAND, [0, 0, 1], a / 2), turn(C.still(), /^(calf|foot|ball)_l$/, [1, 0, 0], 40 + a)]) if (C.settle(D).moved.length) changed++; return { changed }; }],
+      ['a joint read at the angle it was bent', () => { let wrong = 0; const UPPER = /^(neck_01|head)$/, SHIN = /^(calf|foot|ball)_l$/;
+        for (const [re, ax, j, k, sign] of [[/^head$/, [1, 0, 0], 'nod', 'flex', 1], [/^head$/, [0, 0, 1], 'nod', 'side', 1], [/^head$/, [0, 1, 0], 'nod', 'turn', 1], [UPPER, [1, 0, 0], 'neck', 'flex', 1], [UPPER, [1, 0, 0], 'head', 'flex', 1], [UPPER, [0, 0, 1], 'head', 'side', 1], [/^(pelvis|thigh|calf|foot|ball)/, [1, 0, 0], 'back', 'flex', -1], [SHIN, [1, 0, 0], 'knee_l', 'bend', 1], [HAND, [0, 0, 1], 'wrist_l', 'flex', -1], [HAND, [1, 0, 0], 'wrist_l', 'turn', -1], [/^index_0[23]_l$/, [0, 0, 1], 'index2_l', 'flex', -1]])
+          { const was = C.measure(C.still())[j][k]; for (let a = 5; a <= 40; a += 5) wrong = Math.max(wrong, Math.abs((C.measure(turn(C.still(), re, ax, a))[j][k] - was) * sign - a)); } return { wrong }; }],
       ['every break found', () => ({ missed: breaks.filter(([j, re, ax, deg]) => { const D = turn(C.still(), re, ax, deg), bad = Bd.over(C.measure(D, C.place(D))); return !bad.some(q => (j === 'finger' ? /^index/ : new RegExp(`^${j}`)).test(q.joint)); }).length })],
     ];
   },

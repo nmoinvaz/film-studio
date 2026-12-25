@@ -493,7 +493,7 @@ async function bodies(o) {
   });
   if (!count) throw new Error('the film draws no rigged figure with the bones body.js knows');
   found.sort((a, b) => a.t - b.t);
-  const PART = [[/^(head|neck|nod)/, 'neck'], [/^(index|middle|ring|pinky|thumb)/, 'fingers'], [/^back/, 'back'], [/^length/, 'bone length']], part = j => (PART.find(q => q[0].test(j)) || [0, j.replace(/_[lr]$/, '')])[1], runs = [], sums = {};
+  const PART = [[/^(head|neck|nod)/, 'neck'], [/^(index|middle|ring|pinky|thumb|fist)/, 'fingers'], [/^back/, 'back'], [/^length/, 'bone length']], part = j => (PART.find(q => q[0].test(j)) || [0, j.replace(/_[lr]$/, '')])[1], runs = [], sums = {};
   for (const f of found) for (const [p, list] of Object.entries(Object.groupBy(f.bad, q => part(q.joint)))) {
     const q = list[0], last = runs.findLast(r => r.p === p && r.id === f.id), sum = sums[p] ||= { times: new Set(), by: 0 }; sum.times.add(f.t); if (q.by > sum.by) Object.assign(sum, { by: q.by, t: f.t });
     if (last && f.t - last.b < 2.5 / fps) { last.b = f.t; last.n++; if (q.by > last.q.by) Object.assign(last, { q, t: f.t }); } else runs.push({ p, id: f.id, a: f.t, b: f.t, n: 1, q, t: f.t });

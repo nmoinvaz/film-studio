@@ -11,8 +11,9 @@
 //   look(target, k = 1, { turn: 70, up: 45, down: 45 })   turns the head to a point, the neck taking its part, by k and
 //     no further than the degrees given. Something behind the shoulders is let go rather than looked at over the back.
 //   fingers(side, { index, middle, ring, pinky, thumb, close, to, oppose, fold })   shapes a hand, each finger from 0 open
-//     to 1 folded. close brings the fingers together, which folding them does too, and oppose swings the thumb to a joint
-//     (to, as 'index_03'), as in a pinch.
+//     to 1 folded, stopping where its pad meets the palm. close brings the fingers together, which folding them does too, and
+//     oppose swings the thumb to a joint (to, as 'index_03'), as in a pinch, where it stops at the finger's skin. With
+//     to: 'index_02' and oppose: 1 the thumb of a fist lies across its first two fingers.
 //   settle({ keep })   brings each joint that is past its range back into it, and leaves the rest as they are. The hands and
 //     feet stay where they were put, and a limb only turns about its own length to suit them. A limb turned nearly right
 //     round is left, since either way back would be a guess. keep names joints to leave alone, as ['wrist_r']. It returns
@@ -21,8 +22,9 @@
 //   measure()   every joint's angles in degrees. back, neck, nod (the head on the neck) and head (on the chest) have flex,
 //     side and turn, and the last three all, how much of their reach the pose uses with the three together, in per cent.
 //     shoulder has back, across and lift. elbow and knee have bend, and off, how far to the side of its own way it bends.
-//     wrist and ankle have flex and turn, and each finger joint, index1 to pinky3, flex, below 0 for backward. length is the
-//     bone furthest from its own length, in per cent.
+//     wrist and ankle have flex and turn, and each finger joint, index1 to pinky3, flex, below 0 for
+//     backward. fist has sunk, how deep a finger is in the palm, in hundredths of the palm's length, so about a millimeter
+//     each. length is the bone furthest from its own length, in per cent.
 //
 // The ranges are Body.RANGE. In 12,009 recorded frames of real people, mostly dancers, every joint is inside its own at
 // least 97 times in 100. The recordings have no fingers, so those come from anatomy.
@@ -88,6 +90,7 @@
     wrist: { flex: [-65, 50], aside: [-30, 30], turn: [-65, 95] },
     finger1: { flex: [-25, 102], aside: [-25, 25] }, finger2: { flex: [-8, 118], aside: [-16, 16] }, finger3: { flex: [-14, 90], aside: [-16, 16] },
     thumb: { flex: [-40, 90] },
+    fist: { sunk: [-1000, 4] },
     hip: { flex: [-35, 130], aside: [-35, 65] },
     knee: { bend: [-8, 158], off: [-25, 25] },
     ankle: { flex: [-45, 60], turn: [-45, 45] },
@@ -124,7 +127,7 @@
     const L = dir('upperarm_r', 'upperarm_l'), U = flat(sub(P('head'), P('pelvis')), L), F = cross(L, U), A = cross(L, U), S = {};
     for (const s of 'lr') {
       const n = q => `${q}_${s}`, k = s === 'l' ? 1 : -1, o = S[s] = { k, out: mul(L, k), n, arm: dir(n('upperarm'), n('lowerarm')), fore: dir(n('lowerarm'), n('hand')), thigh: dir(n('thigh'), n('calf')), calf: dir(n('calf'), n('foot')) };
-      if (R[n('middle_01')] && R[n('pinky_01')]) { const f = dir(n('hand'), n('middle_01')), u = flat(sub(P(n('index_01')), P(n('pinky_01'))), f), pn = mul(cross(f, u), k); o.hand = { f, u, n: pn }; }
+      if (R[n('middle_01')] && R[n('pinky_01')]) { const f = dir(n('hand'), n('middle_01')), u = flat(sub(P(n('index_01')), P(n('pinky_01'))), f), pn = mul(cross(f, u), k); o.hand = { f, u, n: pn, long: len(sub(P(n('middle_01')), P(n('hand')))) }; }
       // each finger's bones, which way they point, and the one line across the finger that all three joints fold about
       o.digits = {}; if (o.hand) for (const q of [...FINGERS, 'thumb']) { const b = [1, 2, 3].map(i => n(`${q}_0${i}`)); if (!R[b[2]]) continue; const d = [dir(b[0], b[1]), dir(b[1], b[2])]; o.digits[q] = { b, d: [...d, d[1]], ax: norm(cross(d[0], o.hand.n)) }; }
     }
@@ -159,6 +162,7 @@
             if (!D[g.b[2]]) continue; if (q !== 'thumb') { const { flex: x, aside: y } = knuckle(D, o, g, i); m[n(`${q}${i + 1}`)] = { flex: x, aside: y }; continue; }
             const is = turn(qinv(D[g.b[i - 1]]), turn(D[g.b[i]], g.d[i])), to = flat(add(mul(o.hand.n, 0.5), mul(o.hand.u, -0.85)), g.d[i - 1]); m[n(`thumb${i + 1}`)] = { flex: Math.atan2(dot(is, to), dot(is, g.d[i - 1])) * DEG };
           } }
+          const deep = FINGERS.filter(q => o.digits[q] && D[o.digits[q].b[2]]).map(q => sunk(o, q, held(D, o, q))); if (deep.length) m[n('fist')] = { sunk: 100 * Math.max(...deep) / o.hand.long };
         }
         const h = turn(qinv(D.pelvis), turn(D[n('thigh')], o.thigh)); m[n('hip')] = { flex: Math.atan2(dot(h, F), -dot(h, U)) * DEG, aside: Math.asin(clamp(dot(h, o.out), -1, 1)) * DEG };
         const f = split(rel(n('calf'), n('foot'))); m[n('ankle')] = { flex: f.flex, turn: f.turn };
@@ -208,6 +212,11 @@
           const x = clamp(k.flex, ...r.flex) / DEG, y = (clamp(k.aside, ...r.aside) + k.base) / DEG, v = add(add(mul(k.was, Math.cos(y) * Math.cos(x)), mul(k.to, Math.cos(y) * Math.sin(x))), mul(k.side, Math.sin(y))), t = arc(turn(D[g.b[i]], g.d[i]), turn(D[k.before], v));
           for (let j = i; j < 3; j++) D[g.b[j]] = qmul(t, D[g.b[j]]); moved.add(n(q));
         } }
+        if (!skip.has(n('fingers'))) for (const q of FINGERS) {
+          const g = o.digits[q]; if (!g || !D[g.b[2]]) continue; const out = held(D, o, q); if (sunk(o, q, out) <= range.fist.sunk[1] / 100 * o.hand.long) continue;
+          const [a, b, c] = g.b.map(b => out[b]), ab = qmul(qinv(a), b), bc = qmul(qinv(b), c), I = [0, 0, 0, 1]; rest1(o, q, out, k => { out[g.b[1]] = qmul(a, slerp(I, ab, k)); out[g.b[2]] = qmul(out[g.b[1]], slerp(I, bc, k)); });
+          for (const b of g.b) D[b] = qmul(D[n('hand')], out[b]); moved.add(n(q));
+        }
       }
       return { D, moved: [...moved] };
     }
@@ -218,19 +227,65 @@
       const to = s => qmul(D[chest], qmul(about(U, y * s), about(L, x * s))); return { neck_01: slerp(D.neck_01, to(0.42), k), head: slerp(D.head, to(1), k) };
     }
 
+    // ---------- flesh: where a hand's skin is, from its bones, in shares of the way from the wrist to the middle knuckle ----------
+    const PLUMP = { index: 1, middle: 1, ring: 0.9, pinky: 0.7 }, GIVE = 0.022;
+    // how far the palm's skin stands off its bones, at a share of the way along it and across it toward the thumb
+    const pad = (a, b) => 0.215 + 0.085 * Math.exp(-(((a - 0.5) / 0.24) ** 2) - ((b - 0.31) / 0.17) ** 2) - 2 * Math.max(0, a - 0.92) - 2 * Math.max(0, -a);
+    // a digit's joints and the middle of its flesh, with its turns in the hand's own space
+    function digit(o, q, out) {
+      const g = o.digits[q], H = o.hand, big = PLUMP[q] || 1, p = [P(g.b[0])]; for (let i = 0; i < 2; i++) p.push(add(p[i], turn(out[g.b[i]], sub(P(g.b[i + 1]), P(g.b[i])))));
+      const under = i => mul(turn(out[g.b[i]], flat(H.n, g.d[i])), (q === 'thumb' ? 0 : i === 1 ? 0.045 : 0.033) * big * H.long), a = under(1), b = under(2), tip = add(p[2], mul(turn(out[g.b[2]], g.d[2]), (q === 'thumb' ? 0.19 : 0.195 * big) * H.long)), r = q === 'thumb' ? [0.095, 0.085] : [0.075 * big, 0.062 * big];
+      return { p, rods: [[add(p[1], a), add(p[2], a), r[0] * H.long], [add(p[2], b), add(tip, b), r[1] * H.long]] };
+    }
+    // a finger of a pose, in the hand's own space
+    const held = (D, o, q) => Object.fromEntries(o.digits[q].b.map(b => [b, qmul(qinv(D[o.n('hand')]), D[b])]));
+    // how deep a finger's flesh is in the palm, below 0 when clear of it
+    function sunk(o, q, out) {
+      const H = o.hand, w = P(o.n('hand')); let deep = -1e9;
+      for (const [a, b, r] of digit(o, q, out).rods) for (const t of [0.5, 1]) { const d = sub(add(a, mul(sub(b, a), t)), w); deep = Math.max(deep, pad(dot(d, H.f) / H.long, dot(d, H.u) / H.long) * H.long + r - dot(d, H.n)); }
+      return deep;
+    }
+    // the most of a finger's last two bends that leaves it lying on the palm. bend(k) sets them
+    function rest1(o, q, out, bend) { bend(1); const most = GIVE * o.hand.long; if (sunk(o, q, out) <= most) return; let a = 0, b = 1; for (let i = 0; i < 14; i++) { const k = (a + b) / 2; bend(k); if (sunk(o, q, out) > most) b = k; else a = k; } bend(a); }
+    // the nearest points of two rods
+    function near([a, b], [c, d]) {
+      const u = sub(b, a), v = sub(d, c), w = sub(a, c), A1 = dot(u, u), B1 = dot(u, v), C1 = dot(v, v), D1 = dot(u, w), E1 = dot(v, w), den = A1 * C1 - B1 * B1; let s = den > 1e-12 ? clamp((B1 * E1 - C1 * D1) / den, 0, 1) : 0, t = clamp((B1 * s + E1) / C1, 0, 1); s = clamp((B1 * t - D1) / A1, 0, 1);
+      return [add(a, mul(u, s)), add(c, mul(v, t))];
+    }
+    // the thumb moved off whatever finger it is in, about its own root
+    function lay(o, out) {
+      const g = o.digits.thumb, fingers = FINGERS.flatMap(q => digit(o, q, out).rods), most = GIVE * 0.6 * o.hand.long;
+      for (let go = 0; go < 24; go++) {
+        const me = digit(o, 'thumb', out); let worst = null; for (const a of me.rods) for (const b of fingers) { const [x, y] = near(a, b), d = sub(x, y), by = a[2] + b[2] - most - len(d); if (by > 1e-5 && (!worst || by > worst.by)) worst = { by, x, d }; }
+        if (!worst) break; const arm = sub(worst.x, me.p[0]), k = arc(norm(arm), norm(add(arm, mul(norm(worst.d), worst.by * 0.7)))); for (const b of g.b) out[b] = qmul(k, out[b]);
+      }
+    }
+
+    // the thumb laid across the outside of the first two fingers of a fist, by k
+    function clench(o, out, k) {
+      const g = o.digits.thumb, H = o.hand, big = H.long, mid = q => { const [a, b, r] = digit(o, q, out).rods[0]; return add(mul(add(a, b), 0.5), mul(H.n, r + 0.085 * big)); }, x = mid('index'), y = mid('middle'), d3 = norm(sub(y, x)), p0 = P(g.b[0]), l1 = len(sub(P(g.b[1]), p0)), l2 = len(sub(P(g.b[2]), P(g.b[1])));
+      const p2 = add(add(x, mul(H.f, -0.12 * big)), mul(H.n, 0.07 * big)), to = sub(p2, p0), far = Math.min(len(to), (l1 + l2) * 0.998), ax = norm(to), c = (l1 * l1 + far * far - l2 * l2) / (2 * l1 * far), side = flat(add(add(H.u, mul(H.f, -0.5)), mul(H.n, 0.6)), ax), p1 = add(p0, add(mul(ax, l1 * c), mul(side, l1 * Math.sqrt(Math.max(0, 1 - c * c))))), at2 = add(p0, mul(ax, far));
+      const lie = (d, pad0, to, pad1, w) => { const q = arc(d, to), now = flat(turn(q, flat(pad0, d)), to), want = flat(pad1, to); return qmul(about(to, Math.atan2(dot(cross(now, want), to), dot(now, want)) * DEG * w), q); }, soft = add(mul(H.n, 0.5), mul(H.u, -0.85)), down = mul(H.n, -1);
+      // the last joint bends no further than a thumb's does
+      const d2 = norm(sub(at2, p1)), bent = Math.acos(clamp(dot(d2, d3), -1, 1)) * DEG, end = turn(slerp([0, 0, 0, 1], arc(d2, d3), Math.min(1, 74 / bent)), d2);
+      const T = [arc(g.d[0], norm(sub(p1, p0))), lie(g.d[1], soft, d2, down, 0.6), lie(g.d[2], soft, end, down, 1)]; g.b.forEach((b, i) => { out[b] = slerp(out[b], T[i], k); });
+    }
+
     // a hand's fingers in the hand's own space, each { bone: turn from rest }
     const BEND = [1.2, 1.6, 1.05].map(v => v * DEG), FOLD = [1.35, 1.75, 1.1].map(v => v * DEG);
     function fingers(side, { index = 0.3, middle = index, ring = middle, pinky = ring, thumb = 0.25, close = 0.7, to = null, oppose = 0, fold = 0 } = {}) {
       const o = S[side], H = o.hand, out = {}, by = { index, middle: middle * 1.05, ring: ring * 1.1, pinky: pinky * 1.15 }, mid = o.digits.middle.d[0];
       for (const q of FINGERS) {
         const g = o.digits[q], a = flat(g.d[0], H.n), b = flat(mid, H.n); let t = about(H.n, Math.atan2(dot(cross(a, b), H.n), dot(a, b)) * DEG * (close + (1 - close) * io(fold && q !== 'index' ? fold : by[q])) * (q === 'pinky' ? 0.85 : 1));
-        g.b.forEach((b, i) => { const deg = fold && q !== 'index' ? FOLD[i] * fold : BEND[i] * by[q]; t = qmul(t, about(g.ax, deg)); out[b] = t; });
+        const root = t; rest1(o, q, out, k => { t = root; g.b.forEach((b, i) => { const deg = (fold && q !== 'index' ? FOLD[i] * fold : BEND[i] * by[q]) * (i ? k : 1); t = qmul(t, about(g.ax, deg)); out[b] = t; }); });
       }
       // where a digit's joints are once it is bent
       const joints = g => { const p = [P(g.b[0])]; for (let i = 0; i < 2; i++) p.push(add(p[i], turn(out[g.b[i]], sub(P(g.b[i + 1]), P(g.b[i]))))); return p; };
       const g = o.digits.thumb; if (g) {
         let t = [0, 0, 0, 1]; g.b.forEach((b, i) => { t = qmul(t, about(norm(cross(g.d[i], H.n)), thumb * [0.5, 0.8, 0.8][i] * DEG)); out[b] = t; });
-        if (to && oppose > 0) { const [q, i] = [to.slice(0, -3), +to.slice(-1) - 1], p = joints(g), tip = add(p[2], mul(sub(p[2], p[1]), 0.6)), k = slerp([0, 0, 0, 1], arc(norm(sub(tip, p[0])), norm(sub(joints(o.digits[q])[i], p[0]))), oppose); for (const b of g.b) out[b] = qmul(k, out[b]); }
+        const shut = to && /_02$/.test(to) ? io((Math.min(by.index, by.middle) - 0.55) / 0.35) : 0; if (to && oppose > 0) { const [q, i] = [to.slice(0, -3), +to.slice(-1) - 1], p = joints(g), tip = add(p[2], mul(sub(p[2], p[1]), 0.6)), k = slerp([0, 0, 0, 1], arc(norm(sub(tip, p[0])), norm(sub(joints(o.digits[q])[i], p[0]))), oppose); for (const b of g.b) out[b] = qmul(k, out[b]); }
+        if (shut > 0) clench(o, out, shut * oppose);
+        lay(o, out);
       }
       return out;
     }
@@ -264,7 +319,7 @@
   function draw(g, at, bad = [], { x = 0, y = 0, size = 260, line = '#23262d', left = '#c8413b', right = '#2f62c4', ring = '#ff2f6a' } = {}) {
     const L = norm(sub(at.upperarm_l, at.upperarm_r)), front = norm(cross(L, [0, 1, 0])), tall = len(sub(at.head, at.neck_01)) + ['l'].reduce((t, s) => t + len(sub(at[`thigh_${s}`], at[`calf_${s}`])) + len(sub(at[`calf_${s}`], at[`foot_${s}`])), len(sub(at.neck_01, at.pelvis))), k = size / tall * 0.62;
     const bones = [['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head']]; for (const s of 'lr') bones.push(['spine_03', 'clavicle', 'upperarm', 'lowerarm', 'hand', 'middle_01'].map(n => (n === 'spine_03' ? n : `${n}_${s}`)), ['pelvis', 'thigh', 'calf', 'foot', 'ball'].map(n => (n === 'pelvis' ? n : `${n}_${s}`)));
-    const BONE = { elbow: 'lowerarm', wrist: 'hand', knee: 'calf', ankle: 'foot', hip: 'thigh', shoulder: 'upperarm', back: 'spine_02', neck: 'neck_01', nod: 'head' }, where = j => { const [n, s] = j.split('_'), f = n.match(/^(index|middle|ring|pinky|thumb)(\d)$/); return f ? `${f[1]}_0${f[2]}_${s}` : (BONE[n] || n) + (s ? `_${s}` : ''); }, hurt = new Set(bad.map(q => where(q.joint)));
+    const BONE = { fist: 'hand', elbow: 'lowerarm', wrist: 'hand', knee: 'calf', ankle: 'foot', hip: 'thigh', shoulder: 'upperarm', back: 'spine_02', neck: 'neck_01', nod: 'head' }, where = j => { const [n, s] = j.split('_'), f = n.match(/^(index|middle|ring|pinky|thumb)(\d)$/); return f ? `${f[1]}_0${f[2]}_${s}` : (BONE[n] || n) + (s ? `_${s}` : ''); }, hurt = new Set(bad.map(q => where(q.joint)));
     const run = (list, to, w) => { const p = list.filter(n => at[n]); g.strokeStyle = /_l$/.test(list[list.length - 1]) ? left : /_r$/.test(list[list.length - 1]) ? right : line; g.lineWidth = w; g.beginPath(); p.forEach((n, i) => g[i ? 'lineTo' : 'moveTo'](...to(at[n]))); g.stroke(); };
     const rings = (list, to, r) => { g.strokeStyle = ring; g.lineWidth = 2.5; for (const n of list) if (hurt.has(n) && at[n]) { g.beginPath(); g.arc(...to(at[n]), r, 0, 7); g.stroke(); } };
     g.save(); g.lineCap = g.lineJoin = 'round';

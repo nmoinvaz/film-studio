@@ -35,6 +35,9 @@
 // least 97 times in 100. The recordings have no fingers, so those come from anatomy.
 //
 //   Body.watch(THREE)   for shoot.js bodies: reads every figure a page draws, whoever made it. start(), then take() for them
+//   Body.landings(track, fps)   where one figure comes down from a jump onto its feet, from its moments in order, each { t, at, feet } as take()
+//     gives them. Each landing is { t, fell, tilt, toes }: how far its hips fell in leg lengths, then the worst of its feet in the
+//     fifth of a second after: how far a sole that stays put is from level, and how far its toes are bent up, in degrees
 //   Body.draw(g, at, bad, { x, y, size })   a figure as sticks, from in front of its own chest, from its side and its hands
 //     close up, what is broken ringed. at is where each bone is, as take() gives it. It is about 1.8 sizes wide and 1 high
 //   Body.marks(at, bad, { each })   where to ring what is wrong in the picture, each { p, r, joints }
@@ -331,7 +334,9 @@
     // where every bone is for a pose, the hips at a point
     const place = (D, hips = P('pelvis')) => { const at = { pelvis: hips }, put = n => at[n] || (at[n] = (p => add(put(p), turn(D[p], sub(P(n), P(p)))))(parent(n, R))); for (const n in R) put(n); at.nose = nose(D, at); return at; };
     const still = () => Object.fromEntries(Object.keys(R).map(n => [n, [0, 0, 0, 1]]));
-    return { measure, settle, look, fingers, read, place, still, chest, rest: R, axes: { left: L, up: U, ahead: F } };
+    // each sole against level ground, its toes up and its side up, and how far the toes are bent up from it, in degrees
+    const feet = (D, m) => Object.fromEntries([...'lr'].map(s => { const q = D[`foot_${s}`], up = v => Math.asin(clamp(turn(q, v)[1], -1, 1)) * DEG; return [s, { pitch: up(F), roll: up(L), toes: m[`toe_${s}`] ? -m[`toe_${s}`].flex : 0 }]; }));
+    return { measure, feet, settle, look, fingers, read, place, still, chest, rest: R, axes: { left: L, up: U, ahead: F } };
   }
 
   // which bones a joint's trouble shows in
@@ -398,6 +403,20 @@
   }
 
   // every skeleton a page draws, read as three.js is about to use it
+  function landings(track, fps) {
+    const legs = q => len(sub(q.at.thigh_l, q.at.calf_l)) + len(sub(q.at.calf_l, q.at.foot_l)), out = [], n = track.length, y = track.map(q => q.at.pelvis[1] / legs(q)), v = y.map((_, i) => i ? (y[i] - y[i - 1]) * fps : 0), rest = Math.round(0.2 * fps);
+    for (let i = 1; i < n; i++) {
+      if (v[i] < -1.2 || !(v[i - 1] < -1.2)) continue;
+      let top = i - 1; while (top > 0 && v[top] < 0.05 && track[top].t - track[top - 1].t < 1.5 / fps) top--;
+      const fell = y[top] - y[i], q = { t: track[i].t, fell, tilt: 0, toes: 0 }; if (fell < 0.3 || [...'lr'].some(s => track[i].at.pelvis[1] - track[i].at[`foot_${s}`][1] < 0.3 * legs(track[i]))) continue;
+      for (const s of 'lr') for (let j = i + 1; j <= Math.min(n - 1, i + rest); j++) {
+        const a = track[j].at[`ball_${s}`], b = track[j - 1].at[`ball_${s}`], f = track[j].feet[s]; if (!a || !f || len(sub(a, b)) * fps > 0.35 * legs(track[j])) continue;
+        q.tilt = Math.max(q.tilt, Math.abs(f.pitch), Math.abs(f.roll)); q.toes = Math.max(q.toes, f.toes); q.still = true;
+      }
+      if (!q.still) continue; delete q.still; const last = out.at(-1); if (last && q.t - last.t < 0.4) Object.assign(last, { fell: Math.max(last.fell, q.fell), tilt: Math.max(last.tilt, q.tilt), toes: Math.max(last.toes, q.toes) }); else out.push(q);
+    }
+    return out;
+  }
   function watch(THREE) {
     const known = new Map(), up = THREE.Skeleton.prototype.update; let on = false, seen = [];
     THREE.Skeleton.prototype.update = function () {
@@ -406,8 +425,8 @@
       if (k) seen.push([k, Object.fromEntries(this.bones.map(b => [b.name, Array.from(b.matrixWorld.elements)]))]);
     };
     // a figure drawn in several passes is read once. Each is { id, at, bad }
-    const take = () => { on = false; const all = new Map(); for (const [k, now] of seen) all.set(`${k.core.rest.head.p.map(v => v.toFixed(3))}|${now.head.map(v => v.toFixed(3))}|${now.hand_l.map(v => v.toFixed(3))}`, [k, now]); seen = []; return [...all.values()].map(([k, now]) => { const { D, at } = k.core.read(now), m = k.core.measure(D, at); return { id: k.id, at, bad: over(m) }; }); };
+    const take = () => { on = false; const all = new Map(); for (const [k, now] of seen) all.set(`${k.core.rest.head.p.map(v => v.toFixed(3))}|${now.head.map(v => v.toFixed(3))}|${now.hand_l.map(v => v.toFixed(3))}`, [k, now]); seen = []; return [...all.values()].map(([k, now]) => { const { D, at } = k.core.read(now), m = k.core.measure(D, at); return { id: k.id, at, bad: over(m), feet: k.core.feet(D, m) }; }); };
     return { start() { on = true; seen = []; }, take };
   }
-  return { create, core, plain, about, watch, over, marks, draw, RANGE };
+  return { create, core, plain, about, watch, landings, over, marks, draw, RANGE };
 });

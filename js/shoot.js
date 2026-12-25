@@ -12,7 +12,7 @@
 //   shoot <film.json> check [--from 0] [--to <loop>] [--fps 30] [--size 480x270]
 //   shoot <film.json> pops [--from 0] [--to <loop>] [--fps 24] [--size 480x270]
 //   shoot <film.json> moves [--from 0] [--to <loop>] [--fps 30] [--flex 32] [--back 42] [--aside 20] [--jolt 3]
-//   shoot <film.json> bodies [--from 0] [--to <loop>] [--fps 10] [--by 5] [--out bodies.png] [--worst 8]
+//   shoot <film.json> bodies [--from 0] [--to <loop>] [--fps 10, or 20 and up for landings too] [--by 5] [--out bodies.png] [--worst 8]
 //
 // Any time can be given in bars of the song with a b on the end (--times 45.5b,46b, --from 37b), from the song map
 // among the film's texts (a JSON text with an offset and a bar length or bpm). Sheets and crops label each frame with
@@ -477,7 +477,7 @@ async function moves(o) {
 
 // bodies: joints past their range in every skeleton the film draws, by js/body.js
 async function bodies(o) {
-  const fps = Number(o.fps || 10), least = Number(o.by || 5), file = path.join(__dirname, 'body.js'), found = [], ready = new WeakSet(); let count = 0;
+  const fps = Number(o.fps || 10), least = Number(o.by || 5), file = path.join(__dirname, 'body.js'), found = [], down = [], ready = new WeakSet(), watched = fps >= 20; let count = 0;
   if (o.hosts) return onHosts(o, 'bodies', fps);
   const { map, n } = await every(o, fps, 400, () => {}, async (F, ts) => {
     if (!ready.has(F.page)) {
@@ -485,10 +485,17 @@ async function bodies(o) {
       await F.page.evaluate(() => {
         if (typeof THREE === 'undefined' || !THREE.Skeleton) throw new Error('bodies reads three.js skeletons, and this film has no global THREE');
         for (const C of [WebGL2RenderingContext, WebGLRenderingContext]) for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) if (C.prototype[k]) C.prototype[k] = () => {};
-        const seen = Body.watch(THREE); window.bodies = async ts => { const out = []; for (const t of ts) { seen.start(); await film.draw(ctx, t); const all = seen.take(); out.push([all.length, all.filter(b => b.bad.length)]); } return out; };
+        const seen = Body.watch(THREE); window.bodies = async (ts, lead, fps) => {
+          // the second before is drawn too, so that a landing right after it is seen whole
+          const out = [], tracks = []; for (const t of [...lead, ...ts]) {
+            seen.start(); await film.draw(ctx, t); const all = seen.take(); if (t >= ts[0]) out.push([all.length, all.filter(b => b.bad.length).map(({ id, at, bad }) => ({ id, at, bad }))]);
+            if (fps) for (const b of all) { const p = b.at.pelvis, near = tracks.filter(k => k.id === b.id && t - k.at(-1).t < 1.5 / fps && t > k.at(-1).t).map(k => [Math.hypot(...k.at(-1).at.pelvis.map((v, i) => v - p[i])) / Math.hypot(...k.at(-1).at.thigh_l.map((v, i) => v - k.at(-1).at.foot_l[i])), k]).sort((a, b) => a[0] - b[0])[0]; let k = near && near[0] < 0.5 ? near[1] : null; if (!k) { k = []; k.id = b.id; tracks.push(k); } k.push({ t, at: b.at, feet: b.feet }); }
+          }
+          return { out, down: tracks.flatMap(k => Body.landings(k, fps).filter(q => q.t >= ts[0]).map(q => ({ ...q, id: k.id }))) };
+        };
       });
     }
-    (await F.page.evaluate(ts => window.bodies(ts), ts)).forEach(([c, list], i) => { count += c; for (const b of list) { b.bad = b.bad.filter(q => q.by > least); if (b.bad.length) found.push({ t: ts[i], ...b }); } });
+    const lead = watched ? Array.from({ length: Math.round(fps) }, (_, i) => ts[0] - (Math.round(fps) - i) / fps).filter(t => t >= 0) : [], got = await F.page.evaluate((ts, lead, fps) => window.bodies(ts, lead, fps), ts, lead, watched ? fps : 0); down.push(...got.down); got.out.forEach(([c, list], i) => { count += c; for (const b of list) { b.bad = b.bad.filter(q => q.by > least); if (b.bad.length) found.push({ t: ts[i], ...b }); } });
     return `${found.length} broken`;
   });
   if (!count) throw new Error('the film draws no rigged figure with the bones body.js knows');
@@ -502,6 +509,11 @@ async function bodies(o) {
   for (const r of runs) console.log(`${stamp(r.a, map)}${r.b > r.a ? ` to ${r.b.toFixed(2)}s` : ''}: figure ${r.id}, ${r.p}, worst ${say(r.q)}`);
   for (const [p, s] of Object.entries(sums).sort((a, b) => b[1].times.size - a[1].times.size)) console.log(`${p.padEnd(12)} ${String(s.times.size).padStart(5)} frames, worst ${Math.round(s.by)} past, at ${stamp(s.t, map)}`);
   console.log(`${n} frames and ${count} figures read, ${new Set(found.map(f => f.t)).size} frames with a joint past its range`);
+  if (watched) {
+    down.sort((a, b) => a.t - b.t); const off = down.filter(q => q.tilt > 25 || q.toes > 35);
+    for (const q of off) console.log(`${stamp(q.t, map)}: figure ${q.id} comes down ${q.fell.toFixed(1)} leg lengths, a sole ${Math.round(q.tilt)} from level, toes bent up ${Math.round(Math.max(0, q.toes))}`);
+    console.log(`${down.length} landings, ${off.length} with a foot that isn't flat`);
+  }
   if (!o.out || !found.length) return;
   // the worst moments, at least a second apart unless they are different figures
   const top = []; for (const f of [...found].sort((a, b) => b.bad[0].by - a.bad[0].by)) { if (top.length >= Number(o.worst || 8)) break; if (!top.some(q => Math.abs(q.t - f.t) < 1 && (q.id === f.id || part(q.bad[0].joint) === part(f.bad[0].joint)))) top.push(f); }

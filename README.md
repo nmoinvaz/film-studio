@@ -709,7 +709,7 @@ const b = mouth.bubble(t, { start: 3 }); rig.face(b.face); mouth.tuck(); gum.set
 - **`bubble(t, { start, grow, most })`** chews, blows a bubble in two breaths, pops it and takes the gum back in. **`seat`** hangs it from the lips, tipped just enough to clear the nose and the chin.
 - **`sip(k)`** and **`swallow(k)`** go with a mug. **`lips()`** says where to bring its rim.
 - **`tuck()`** draws the teeth back while the lips are together, where they would show at the corners of a mouth that doesn't quite shut.
-- **`inner(units, { tip, out })`** takes the place of `tuck` for a mouth that opens wide. The lower teeth go down with the jaw and the tongue rises or comes out. Left alone, the face units move only the skin.
+- **`inner(units, { tip, out })`** takes the place of `tuck` for a mouth that talks, chews or opens wide. The upper teeth stay fixed to the skull, the lower ones go down with the jaw and hardly forward or back, the tongue rises or comes out, and the inside darkens as the lips close. Teeth drawn back at every closed lip slide to and fro as a figure talks.
 - **`seal(units)`** is the `mouthClose` that brings the lips together along their whole line. Pressed lips meet in the middle and still gape at the corners. **`open(units)`** is the widest gap left, in millimetres.
 
 ### lipsync.py: every sound of a line

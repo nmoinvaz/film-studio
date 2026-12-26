@@ -23,7 +23,7 @@
 //     would show at the corners of a mouth that doesn't quite shut. They come forward as it opens
 //   inner(units, { tip: 0, out: 0 })   call it after rig.face, in place of tuck, for a mouth that opens wide. The lower teeth go down with the jaw, which
 //     they don't on their own, and the tongue with them, its tip raised to the back of the upper teeth by tip and put out between them by out,
-//     each 0 to 1. The teeth are still drawn back while the lips are together
+//     each 0 to 1. The upper teeth never move in the head, and what is inside darkens as the lips close on it
 //   check(b)      gap, in millimetres, how far the lips are apart, and sunk, how deep the bubble is in the face
 const Mouth = (function () {
   'use strict';
@@ -77,8 +77,10 @@ const Mouth = (function () {
       if (hinge) return hinge; const S = []; for (let i = 0; i < P.count; i++) if (-J.getY(i) > 0.7 * most) S.push([P.getY(i), P.getZ(i), J.getY(i), J.getZ(i)]); const n = S.length, m = [0, 1, 2, 3].map(k => S.reduce((s, q) => s + q[k], 0) / n); let a = 0, b = 0; for (const [y, z, dy, dz] of S) { a += (y - m[0]) * (dz - m[3]) - (z - m[1]) * (dy - m[2]); b += (y - m[0]) ** 2 + (z - m[1]) ** 2; }
       const w = clamp(a / b, 0.2, 0.6); return hinge = { w, y: m[0] - m[3] / w, z: m[1] + m[2] / w };
     };
-    let made = false; const inner = (units = {}, { tip = 0, out = 0, by = 0.024 } = {}) => {
-      if (!made) { made = true; const h = jaw(), rot = (y, z) => { const c = Math.cos(h.w), s = Math.sin(h.w), u = y - h.y, v = z - h.z; return [u * c - v * s - u, u * s + v * c - v]; };
+    let made = false; const inner = (units = {}, { tip = 0, out = 0 } = {}) => {
+      if (!made) { made = true; const h = jaw(), turn = (y, z) => { const c = Math.cos(h.w), s = Math.sin(h.w), u = y - h.y, v = z - h.z; return [u * c - v * s - u, u * s + v * c - v]; };
+        // a jaw slides forward out of its socket as it opens, so the front teeth go almost straight down, and as far as the lip in front of them
+        const [fy, fz] = turn(P.getY(L), P.getZ(L) - 0.01), far = clamp(0.92 * J.getY(L) / fy, 1, 1.8), glide = -fz - 0.3 * Math.abs(fy) * far, rot = (y, z) => { const [a, b] = turn(y, z); return [a * far, b + glide]; };
         for (const m of inside) {
           const g = m.geometry = m.geometry.clone(), p = g.attributes.position, tongue = /tongue/i.test(m.name) || p.count < 1000, d = [0, 1, 2, 3].map(() => new Float32Array(p.count * 3)); let zb = Infinity, zf = -Infinity; for (let i = 0; i < p.count; i++) { zb = Math.min(zb, p.getZ(i)); zf = Math.max(zf, p.getZ(i)); }
           // each tooth goes whole, the gums by which row they are nearer to. Both rows slope toward the back, so the line between them does too
@@ -88,9 +90,9 @@ const Mouth = (function () {
             const y = p.getY(i), z = p.getZ(i), q = G.get(find(i)), low = tongue ? 1 : (q.n < 300 ? above(q.y / q.n, q.z / q.n) : above(y, z)) < 0 ? 1 : 0, [dy, dz] = rot(y, z), u = clamp((z - zb) / (zf - zb)), k = u ** 2.2; d[0][3 * i + 2] = -1; d[1][3 * i + 1] = low * dy * (tongue ? 0.85 : 1); d[1][3 * i + 2] = low * dz * (tongue ? 0.85 : 1);
             if (tongue) { d[2][3 * i + 1] = 0.013 * k; d[2][3 * i + 2] = 0.002 * k; d[3][3 * i + 1] = 0.005 * k; d[3][3 * i + 2] = 0.014 * u; }
           }
-          g.morphAttributes.position = d.map(v => new THREE.BufferAttribute(v, 3)); g.morphTargetsRelative = true; m.updateMorphTargets(); m.material.needsUpdate = true; m.receiveShadow = tongue;
+          g.morphAttributes.position = d.map(v => new THREE.BufferAttribute(v, 3)); g.morphTargetsRelative = true; m.updateMorphTargets(); m.material = m.material.clone(); m.userData.lit = m.material.color.clone(); m.receiveShadow = tongue;
         } }
-      const j = units.jawOpen || 0, k = out > 0.05 ? 0 : 1 - io(seg(lips().gap - rest, 0.001, 0.006)); for (const m of inside) { const f = m.morphTargetInfluences; f[0] = k * by; f[1] = j; if (f.length > 2) { f[2] = tip * (0.4 + 0.6 * clamp(j / 0.3)) + 0.5 * j * tip; f[3] = out; } } return k;
+      const j = units.jawOpen || 0, k = out > 0.05 ? 0 : 1 - io(seg(lips().gap - rest, 0, 0.006)); for (const m of inside) { const f = m.morphTargetInfluences; m.material.color.copy(m.userData.lit).multiplyScalar(1 - 0.88 * k); f[0] = 0; f[1] = j; if (f.length > 2) { f[2] = tip * (0.4 + 0.6 * clamp(j / 0.3)) + 0.5 * j * tip; f[3] = out; } } return k;
     };
     const deep = (c, r) => { const m = space(); let d = 0; for (const v of F) { const w = v.clone().applyMatrix4(m); d = Math.max(d, r - w.distanceTo(c)); } return d; };
     const check = b => { const l = lips(), s = b && b.r > 0 && !b.burst ? seat(b) : null; return { gap: +(1000 * (l.gap - rest)).toFixed(1), sunk: s ? +(1000 * deep(s.middle, b.r)).toFixed(1) : 0 }; };

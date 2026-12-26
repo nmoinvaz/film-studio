@@ -745,7 +745,8 @@ body.steady(t, pose); run.stand(t); rig.fingers('l', run.trail('l', shape, t));
 - **`Flow.level(fn, { from, to })`** turns the height a body needs to clear the floor into a smooth curve. Worked out afresh each frame, it jolts the whole body when another part comes down.
 - **Landings** from a jump or a flip are where recordings lose the feet. `stand(t)` works out from the fall of the whole body when it comes down, and stands it on flat feet pointing the way they do once the recording has them again.
 - **`clear(t, { pose })`**, called after `stand`, takes an arm the recording has inside a leg round the outside of it. `pose(t)` is the figure as the film poses it.
-- **`Flow.create(THREE, rig, { solid })`**, with a `Solid`, has `clear` go by that figure's own thickness, and takes an arm out of the other arm and the chest too. `clear(t, { hands: false })` moves only the elbows, for hands that hold something.
+- **`Flow.create(THREE, rig, { solid })`**, with a `Solid`, has `clear` go by that figure's own thickness, and takes an arm out of the other arm and the chest too. `clear(t, { hands: false })` moves only the elbows, for hands that hold something, and `legs: true` takes the leg in the air round the one that stands, for a spin or a step that crosses. Call `body.settle()` last, since moving a limb can leave the joint above it past its range.
+- **Squatting:** a recorded body folds up smaller than most figures can. With a `Solid`, `stand` straightens the back and swings the knees until the thighs are out of the belly and off the arm that bears weight. The feet and that hand stay where they are.
 - **Toes** bend only as a hinge, flat where the ball of the foot is down and straight in the air, and a foot in the air hangs. **`toes(side)`** says how far they are bent up, for a check.
 - **`check()`** on a reading gives the slide, the hover and how far the toes point up off the floor, before and after.
 - **`Flow.ground(shapes)`** is ground that isn't flat: steps and boxes as `{ x, z, y }`, a ramp with two heights for `y`, or a function of `x` and `z`. Give it to `read` as `{ ground }`. A foot that is down stands on what is under it, tilted to a ramp, one in the air clears an edge, and the hips rise and sink with the feet. Add `carry: true` for a recording made on a flat floor, whose body has to be lifted over a curb it never met.
@@ -817,6 +818,8 @@ const worn = Clothes.soft(THREE, suit, { fine: 0.032 }); scene.add(worn.mesh);
 pose(t); worn.wear();                       // cloth over a bent hip or a raised shoulder is rounded, not folded like a lid
 ```
 - `cover` with `sink` moves the skin left under a collar or a cuff that many metres in, so a bent neck doesn't come up through it.
+  `spare: /^(thigh|calf)/` never removes the legs, for a skirt that flies up.
+- `thighs(THREE, rig, body)` carries the skin on above the knee when a figure's file leaves it out under a skirt.
 - `paint(THREE, suit, '#cfcfcf', { on: /upperarm|spine/ })` fills spots a garment's picture leaves unpainted. They show as holes,
   under a raised arm most of all.
 - `fit` takes one mesh of a shirt and trousers and reads the heights from the rig. It returns false for clothes with no loose hem.

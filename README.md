@@ -737,7 +737,9 @@ Load it with every recording. A body reads as a puppet when its feet slide and h
 const flow = Flow.create(THREE, rig, { touch }), run = flow.read(mocap, 'salsa');       // once. touch, for a figure on its hands, head or back, is the points of the body that rest on the floor
 body.steady(t, pose); run.stand(t); rig.fingers('l', run.trail('l', shape, t));
 ```
+- **`Flow.shod(THREE, rig)`** comes before anything else is made for a figure. A body scanned barefoot stands with the soles of its shoes up to 2.6 cm in the floor, and this raises it onto them.
 - **`read(mocap, name)`** goes through a recording once for where each heel and ball of the foot is down. **`stand(t)`** brings the hips to where the feet carry them and holds each foot where it came down, flat, with no knee bent backward. In the 20 recordings tried whose feet stand on the ground, the median slide went from 24 cm a second to 5 and the hover from 37 mm to under 3.
+- **Lying down and getting up:** a hand that bears weight lies flat on the floor with its elbow bent, the hips and trunk rest on it, and a foot on its side lies on its edge.
 - **`trail(side, shape, t)`** lags the fingers behind the hand, the little one most.
 - **`Flow.path(keys)`** is a curve through a pose's keys that doesn't stop at each one, and **`Flow.late(fn, by)`** delays the elbow, the wrist and the fingers a little more each.
 - **`Flow.level(fn, { from, to })`** turns the height a body needs to clear the floor into a smooth curve. Worked out afresh each frame, it jolts the whole body when another part comes down.

@@ -8,7 +8,8 @@
 //   Reach.create(THREE, rig, { lift: 0.42, fore: 0.3, back: 0.25, turn: 1 })   rig needs bones (by the game-engine rig's names,
 //     clavicle_l to hand_r), reset() and its own reach(side, wrist, pole). lift, fore and back are the most the collarbone
 //     moves up, forward and back, in radians, and turn how much of the upper arm's turning is done, 0 to 1.
-//   reach(side, wrist, pole)   calling it again starts from the collarbone as it was posed, so it never adds up
+//   reach(side, wrist, pole, some)   calling it again starts from the collarbone as it was posed, so it never adds up, unless something else
+//     has moved the collarbone since. some is how much of the collarbone's own moving is done, 1 unless given.
 //   wring(side, k)   shares k of the hand's turning over with the forearm, 0.5 unless given, for a hand set after the reach.
 //     The hand itself stays as it is.
 //   ease(side, { flex: 0.5, back: 0.6, aside: 0.28 })   brings a wrist that is bent too far back toward the line of the forearm:
@@ -35,10 +36,10 @@ const Reach = (function () {
       const u = B[`upperarm_${side}`], S = wp(`upperarm_${side}`), E = wp(`lowerarm_${side}`), H = wp(`hand_${side}`), ax = E.clone().sub(S).normalize(), d = H.clone().sub(E).normalize(), flex = d.clone().addScaledVector(ax, -d.dot(ax)), n = flex.length(); if (n < 1e-3) return 0;
       return angle(flat(F[side].front.clone().applyQuaternion(wq(u)), ax), flex.normalize(), ax);
     }
-    function reach(side, target, pole) {
+    function reach(side, target, pole, some = 1) {
       const c = B[`clavicle_${side}`], w = was[side]; if (w && Math.abs(c.quaternion.dot(w.post)) > (1 - 1e-9) * c.quaternion.length() * w.post.length()) { c.quaternion.copy(w.pre); c.updateMatrixWorld(true); } const pre = c.quaternion.clone(), out = side === 'l' ? 1 : -1;
       const [X, Y, Z] = axes(), S = wp(`upperarm_${side}`), L = F[side].len, d = target.clone().sub(S), far = clamp((d.length() / L - 0.85) / 0.3), up = d.dot(Y) / L, on = d.dot(Z) / L, a = lift * io(clamp((up + 0.55) / 1.5)) + 0.12 * far * clamp(up * 2, -1, 1), b = on > 0 ? fore * clamp(on) + 0.12 * far * clamp(on * 2) : -back * clamp(-on * 1.6);
-      turn(c, Z, a * out); turn(c, Y, -b * out); was[side] = { pre, post: c.quaternion.clone() }; solve(side, target, pole);
+      turn(c, Z, a * out * some); turn(c, Y, -b * out * some); was[side] = { pre, post: c.quaternion.clone() }; solve(side, target, pole);
       const E = wp(`lowerarm_${side}`), ax = E.clone().sub(wp(`upperarm_${side}`)).normalize(), f = wp(`hand_${side}`).sub(E).normalize(), n = f.addScaledVector(ax, -f.dot(ax)).length(), k = share * io(clamp((n - 0.05) / 0.3)); void X;
       if (k > 0) { const g = clamp(hinge(side), -2.4, 2.4) * k, fq = wq(B[`lowerarm_${side}`]); void fq; const h = wp(`hand_${side}`), e = wp(`lowerarm_${side}`); turn(B[`upperarm_${side}`], ax, g); const la = B[`lowerarm_${side}`], from = wp(`hand_${side}`).sub(e).normalize(), to = h.sub(e).normalize(); la.quaternion.copy(wq(la.parent).invert().multiply(Q().setFromUnitVectors(from, to).multiply(wq(la)))); la.updateMatrixWorld(true); }
       return rig;

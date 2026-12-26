@@ -847,7 +847,7 @@ For three.js films with a rigged figure who stands, walks, runs, lands or sits. 
 
 ### reach.js: an arm that moves from the shoulder
 For three.js films with a rigged figure. Solving only the elbow leaves the shoulder where it rests, so a raised arm looks pinned on and an arm held back looks bent the wrong way. The worked example is `~/Source/pixel-films/sucked-in`.
-- **`Reach.create(THREE, rig, { lift, fore, back, turn })`** returns **`reach(side, wrist, pole)`**. Set `rig.reach` to it and everything that reaches, `grip.js` too, does it this way.
+- **`Reach.create(THREE, rig, { lift, fore, back, turn })`** returns **`reach(side, wrist, pole)`**. Set `rig.reach` to it and everything that reaches, `grip.js` too, does it this way. A solver that calls it several times for one pose must start each time from the collarbone as it was posed, or the lift adds up and folds the shoulder into the jaw. `Body.check` lists that as `collar`.
 - **`wring(side, k)`** shares the hand's turning over with the forearm, and **`bent(side)`** measures the elbow and the wrist, with `flex` toward the palm and `aside` toward the thumb in degrees.
 - **`hand(side, fingers, palm, limits)`** points the hand and then lets the wrist give only as far as a wrist does. Set `rig.hand` to it. **`ease(side, limits)`** does the second half alone, for a hand already posed.
 

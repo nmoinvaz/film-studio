@@ -450,6 +450,9 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - Look at a figure's build before its movement: standing with its legs straight, from the front, the side, three quarters
   and behind, then with one hip at a right angle. The user saw that a man had "no hips" after every joint had passed its
   check. `Clothes.hips` and `soft`'s `round` fix the usual faults, a flat seat and an open V at the crotch.
+- When a body part is reshaped, check where it is fullest as well as how full it is, in one of the film's own shots from the
+  side. The first seat was added level with the hip joint and the user saw it as "too high up and too round"; a seat is
+  fullest well below the belt. Compare three sizes in that shot before choosing one.
 - Look at clothes close up in the poses that fold a body most: a squat, a seat and a raised arm. The user saw a shirt's hem
   hang between the legs "like a diaper" that no joint check could find. Use `Clothes.fit` and `Clothes.soft`.
 - Run a check in the order the film draws, both halves of a before and after too. A scan that posed only the After half was

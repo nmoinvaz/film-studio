@@ -444,6 +444,14 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - Stand every figure on its shoes with `Flow.shod` before anything else is made for it. Everything after that measures from
   the floor, so a sole 2.6 cm down shows up as sunk feet, bent toes and hands off their mark.
 - Fix the teeth to the skull. The user saw them slide back and forth as she talked, though every closed mouth looked right.
+- Don't call a warning a false alarm without looking at that moment close up from three sides. A hip flagged while a man got
+  up was waved through, and the user then saw his thigh inside his belly. Every joint was in its range, so check a squat,
+  a fall, a tuck and a spin with `Solid.tangled()` as well.
+- Look at clothes close up in the poses that fold a body most: a squat, a seat and a raised arm. The user saw a shirt's hem
+  hang between the legs "like a diaper" that no joint check could find. Use `Clothes.fit` and `Clothes.soft`.
+- Run a check in the order the film draws, both halves of a before and after too. A scan that posed only the After half was
+  clean while the film had her hand on his thigh, because a plan read skin that the Before half had last moved. Compare one
+  fresh page that starts at a moment with another that has drawn something else first.
 - Judge two people who touch by eye from four sides, about 2.4 m away, as well as by how deep they overlap. A hug with no
   overlap had an arm over the wrong shoulder, and a high five with every joint in range had a collarbone folded into
   the jaw. When the eye finds what a measure missed, add that measure.

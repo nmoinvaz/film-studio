@@ -447,6 +447,9 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
 - Don't call a warning a false alarm without looking at that moment close up from three sides. A hip flagged while a man got
   up was waved through, and the user then saw his thigh inside his belly. Every joint was in its range, so check a squat,
   a fall, a tuck and a spin with `Solid.tangled()` as well.
+- Look at a figure's build before its movement: standing with its legs straight, from the front, the side, three quarters
+  and behind, then with one hip at a right angle. The user saw that a man had "no hips" after every joint had passed its
+  check. `Clothes.hips` and `soft`'s `round` fix the usual faults, a flat seat and an open V at the crotch.
 - Look at clothes close up in the poses that fold a body most: a squat, a seat and a raised arm. The user saw a shirt's hem
   hang between the legs "like a diaper" that no joint check could find. Use `Clothes.fit` and `Clothes.soft`.
 - Run a check in the order the film draws, both halves of a before and after too. A scan that posed only the After half was

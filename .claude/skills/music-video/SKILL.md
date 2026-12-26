@@ -441,6 +441,15 @@ node js/shoot.js film/film.json video --fps 60 --preset slow --crf 20 --out film
   the back from in front, the arms go through both bodies.
 - Let a recording's empty hands decide the path of what they carry, then lay the hands on the thing. A thing hung on the
   hands shakes and tilts with them.
+- Stand every figure on its shoes with `Flow.shod` before anything else is made for it. Everything after that measures from
+  the floor, so a sole 2.6 cm down shows up as sunk feet, bent toes and hands off their mark.
+- Fix the teeth to the skull. The user saw them slide back and forth as she talked, though every closed mouth looked right.
+- Judge two people who touch by eye from four sides, about 2.4 m away, as well as by how deep they overlap. A hug with no
+  overlap had an arm over the wrong shoulder, and a high five with every joint in range had a collarbone folded into
+  the jaw. When the eye finds what a measure missed, add that measure.
+- After changing a shared solver, look again at every pose that leaned on it. Fixing the collarbone moved a hug that had
+  already been checked.
+- Keep one film that holds every test. A second film with only the new tests read to the user as the old ones removed.
 - Time a talking mouth from the line's words with `py/lipsync.py`, not from loudness, and check that the lips meet on
   every m, b and p. For a singer in a wide shot `py/mouth.py` still does.
 - Look for pops before the full render with `node js/shoot.js film/film.json pops --jobs 3`. It lists every frame that

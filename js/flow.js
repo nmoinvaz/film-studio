@@ -226,9 +226,9 @@ const Flow = (function () {
           // a foot in the air hangs: nothing bends it up toward the shin
           const loose = pick(footUp[s], t) * k; if (loose > 0) { const { bent, axis } = cocked(), over = bent - 0.3; if (over > 0) { const w = foot.getWorldQuaternion(Q()).premultiply(Q().setFromAxisAngle(axis, over * loose)); foot.quaternion.copy(foot.parent.getWorldQuaternion(Q()).invert().multiply(w)); foot.updateMatrixWorld(true); } }
           // toes are a hinge: flat on the floor where the ball of the foot is down, near straight in the air, and never through the floor
-          const { line, rise: over1 } = hinge(s), root = spot(s, 'root'), v1 = spot(s, 'tip').sub(root).normalize(), n1 = over(root, line), ly = line.dot(n1), oy = over1.dot(n1), flat1 = Math.atan2(-ly, oy), most = 1.05 - 0.93 * (1 - pick(rolled[s], t)) * k, R = Math.hypot(ly, oy), floor1 = under(root) + pick(deep, t), g = (floor1 - root.y) * n1.y / 0.055;
-          const close = hips ? 1 - io((root.y - floor1 - 0.004) / 0.03) : 0;
-          let bend = tame(Math.atan2(v1.dot(over1), v1.dot(line)) - set[s].toe * k, -0.2, most); bend += (tame(flat1, -0.2, 1.05) - bend) * Math.max(toeOn, close) * io(2 * oy); if (hips && R > 1e-3 && g > -R) bend += Math.max(0, Math.min(1.05, Math.asin(clamp(g / R, -1, 1)) - Math.atan2(ly, oy)) - bend);
+          const { line, rise: over1 } = hinge(s), root = spot(s, 'root'), v1 = spot(s, 'tip').sub(root).normalize(), n1 = over(root, line), ly = line.dot(n1), oy = over1.dot(n1), most = 1.05 - 1.0 * (1 - pick(rolled[s], t)) * k, R = Math.hypot(ly, oy), floor1 = under(root) + pick(deep, t), g = (floor1 - root.y) * n1.y / 0.055, flat1 = Math.max(-0.1, Math.asin(clamp(g / Math.max(R, 1e-3), -1, 1)) - Math.atan2(ly, oy));
+          const close = hips ? 1 - io((root.y - floor1 - 0.02) / 0.05) : 0;
+          let bend = tame(Math.atan2(v1.dot(over1), v1.dot(line)) - set[s].toe * k, -0.2, most) - 0.13 * (1 - pick(rolled[s], t)) * k; bend += (tame(flat1, -0.2, 1.05) - bend) * Math.max(toeOn, close) * io(2 * oy); if (hips && R > 1e-3 && g > -R) bend += Math.max(0, Math.min(1.05, Math.asin(clamp(g / R, -1, 1)) - Math.atan2(ly, oy)) - bend);
           B[`ball_${s}`].quaternion.slerp(Q().setFromAxisAngle(sole[s].side, -bend).multiply(sole[s].toe), k); B[`ball_${s}`].updateMatrixWorld(true);
         }
         // a hand that holds the body up lies flat on the floor, with the elbow bent as far as that takes

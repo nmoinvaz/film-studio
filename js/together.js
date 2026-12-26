@@ -105,11 +105,11 @@ const Together = (function () {
     function plan(pose, touches, { from = 0, to, fps = 60, lead = 0.35, leap = 6 }) {
       const N = Math.max(2, Math.round((to - from) * fps) + 1), T = touches.map(q => ({ lead, how: 'hold', ...q })), S = T.map(() => []);
       for (let i = 0; i < N; i++) {
-        pose(from + i / fps); let fresh = false;
+        pose(from + i / fps); const fresh = new Set();
         T.forEach((q, j) => {
           if (q.who) {
             // where the hand is on the other's skin, kept in the space of the bone under it
-            const m = who[q.who], o = who[other[q.who]]; if (!fresh) { o.solid.now(); fresh = true; } const h = hand(m, q.hand), C = q.at ? q.at(o.rig, from + i / fps) : h.C, s = o.solid.skin(C, { on: q.on }), bone = o.rig.bones[q.bone || 'spine_03']; S[j].push({ at: bone.worldToLocal(s.p.clone()), n: s.n.clone().applyQuaternion(bone.getWorldQuaternion(Q()).invert()), f: (q.along ? q.along(o.rig, from + i / fps) : h.f.clone()).applyQuaternion(bone.getWorldQuaternion(Q()).invert()) }); return;
+            const m = who[q.who], o = who[other[q.who]]; if (!fresh.has(o)) { o.solid.now(); fresh.add(o); } const h = hand(m, q.hand), C = q.at ? q.at(o.rig, from + i / fps) : h.C, s = o.solid.skin(C, { on: q.on }), bone = o.rig.bones[q.bone || 'spine_03']; S[j].push({ at: bone.worldToLocal(s.p.clone()), n: s.n.clone().applyQuaternion(bone.getWorldQuaternion(Q()).invert()), f: (q.along ? q.along(o.rig, from + i / fps) : h.f.clone()).applyQuaternion(bone.getWorldQuaternion(Q()).invert()) }); return;
           }
           const x = hand(a, q.a), y = hand(b, q.b), u = b.wp('spine_03').sub(a.wp('spine_03')).setY(0).normalize(), C = q.at ? q.at(from + i / fps) : x.C.clone().lerp(y.C, 0.5); let n, fa, fb;
           if (q.how === 'shake') { n = Y.clone().cross(u).multiplyScalar(q.a === 'r' ? 1 : -1); fa = u.clone().multiplyScalar(0.92).addScaledVector(Y, -0.4); fb = u.clone().multiplyScalar(-0.92).addScaledVector(Y, -0.4); }

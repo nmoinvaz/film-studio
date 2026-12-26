@@ -8,20 +8,23 @@
 //
 //   Solid.create(THREE, rig, { cell: 0.022, skip })   takes a point of skin or cloth from every cell metres of the meshes, except
 //     those whose names match skip, by default the hair, the eyes and what is in the mouth
-//   now()     moves the points with the pose. Call it once the figure is posed, and again after moving it
+//   now(among)     moves the points with the pose. Call it once the figure is posed, and again after moving it. among moves only some of them
 //   near(at, { on, off, reach })   the skin nearest a point in the world, or null past reach metres (0.5). d is how far out of it
 //     the point is, below 0 inside. on and off are patterns for the bones whose skin counts and doesn't
 //   skin(at, { on, off, soft: 0.022, among })   the same from all the points about there, as one smooth surface, so that what rests on it
-//     doesn't jump from point to point. p is straight under the point. among is a list from about(at, r, { on, off }), to look in fewer
+//     doesn't jump from point to point. p is straight under the point, and off is how far it is from any skin, more than d past an edge. among is a list from about(at, r, { on, off }), to look in fewer
 //   out(at, r, o)    the way a ball of radius r at a point has to go to be clear, a vector of no length if it already is
 //   girth    how thick each part is about its bone, in metres: thigh, calf, foot, upperarm, lowerarm, hand, finger, chest and belly,
 //     the last two from front to back
 //   parts    what stands for the body in a hurry, each { name, a, b, r }: a line between two bones and how thick it is
 //   inside(other, { least: 0.02 })   where this body's parts are inside another Solid's, or its own if other is left out, deepest
 //     first, each { a, b, deep }. It reads the bones as they are, with no need of now()
+//   tangled({ least: 0.03 })   where a figure goes through itself, deepest first, each { a, b, deep, p }: a thigh in the belly, by the skin, an
+//     arm or a hand in a leg, and one leg in the other. p is where. A thigh pressed on the belly gives a few centimetres
 //   part({ k: 1, most: 0.9 })   swings each elbow about the line from its shoulder to its hand until the forearms are out of
 //     each other and out of the chest, for two hands on one club. The hands don't move. k is how much of it to do
 //     and most the furthest an elbow may go, in radians
+//     legs: true takes them out of the legs too, for hands down at a shoe
 //     A long way round twists the forearm against the hand, so call Body's settle() after it
 //   shove(side, { k: 1 })   moves one hand and its forearm straight out of the chest, the belly and the other arm, k of the way
 const Solid = (function () {
@@ -51,9 +54,9 @@ const Solid = (function () {
       }
     }
     const mats = new Map(), api = { points: pts };
-    function now() {
+    function now(among = pts) {
       rig.root.updateMatrixWorld(true); mats.clear(); const M = (m, j) => { const b = m.skeleton.bones[j], k = m.uuid + j; if (!mats.has(k)) mats.set(k, new THREE.Matrix4().multiplyMatrices(b.matrixWorld, m.skeleton.boneInverses[j])); return mats.get(k); }, a = V();
-      for (const q of pts) { q.at.set(0, 0, 0); q.up.set(0, 0, 0); q.J.forEach((j, i) => { const T = M(q.m, j); q.at.addScaledVector(a.copy(q.p).applyMatrix4(T), q.W[i]); q.up.addScaledVector(a.copy(q.n).transformDirection(T), q.W[i]); }); q.up.normalize(); }
+      for (const q of among) { q.at.set(0, 0, 0); q.up.set(0, 0, 0); q.J.forEach((j, i) => { const T = M(q.m, j); q.at.addScaledVector(a.copy(q.p).applyMatrix4(T), q.W[i]); q.up.addScaledVector(a.copy(q.n).transformDirection(T), q.W[i]); }); q.up.normalize(); }
       return api;
     }
     now();
@@ -75,7 +78,7 @@ const Solid = (function () {
     function skin(at, { on = null, off = null, soft = 0.022, among = pts } = {}) {
       let least = Infinity; const L = []; for (const q of among) { if ((on && !on.test(q.bone)) || (off && off.test(q.bone))) continue; const d = q.at.distanceTo(at); least = Math.min(least, d); L.push([d, q]); } if (!L.length) return null;
       const p = V(), n = V(); let w = 0; for (const [d, q] of L) { if (d > least + 3 * soft) continue; const k = Math.exp(-(((d - least) / soft) ** 2)); p.addScaledVector(q.at, k); n.addScaledVector(q.up, k); w += k; }
-      p.multiplyScalar(1 / w); n.normalize(); const v = at.clone().sub(p), d = v.dot(n); return { p: at.clone().addScaledVector(n, -d), n, d };
+      p.multiplyScalar(1 / w); n.normalize(); const v = at.clone().sub(p), d = v.dot(n); return { p: at.clone().addScaledVector(n, -d), n, d, off: least };
     }
     const about = (at, r, { on = null, off = null } = {}) => pts.filter(q => (!on || on.test(q.bone)) && !(off && off.test(q.bone)) && q.at.distanceTo(at) < r);
     const out = (at, r, o) => { const s = near(at, { reach: 0.25, ...o }); return s && s.d < r ? s.n.multiplyScalar(r - s.d) : V(); };
@@ -84,14 +87,22 @@ const Solid = (function () {
       mine.forEach((a, i) => theirs.forEach((b, j) => { if (!other && (j <= i || joined(a.name, b.name))) return; const deep = a.r + b.r - between(a.p, a.q, b.p, b.q).length(); if (deep > least) R.push({ a: a.name, b: b.name, deep }); }));
       return R.sort((a, b) => b.deep - a.deep);
     }
+    function tangled({ least = 0.03 } = {}) {
+      const L = Object.fromEntries(lines().map(q => [q.name, q])), R = [], thin = { upperarm: [0.85, 0.85], thigh: [1, 0.75], calf: [1.1, 0.7], foot: [1, 1] }, belly = pts.filter(q => /^(spine|clavicle)/.test(q.bone)), wide = (n, u) => { const [a, b] = thin[kind(n)] || [1, 1]; return L[n].r * (a + (b - a) * u); }, on = (q, p) => { const u = q.q.clone().sub(q.p); return clamp(p.clone().sub(q.p).dot(u) / u.lengthSq()); }; now(belly);
+      for (const s of 'lr') { const q = L[`thigh_${s}`]; let worst = null; for (const u of [0.45, 0.6, 0.75, 0.9]) { const p = q.p.clone().lerp(q.q, u), w = skin(p, { among: belly }); if (!w || w.off > 1.3 * Math.abs(w.d) + 0.025) continue; const deep = wide(q.name, u) - w.d; if (deep < 0.2 && deep > (worst ? worst.deep : least)) worst = { a: q.name, b: 'belly', deep, p }; } if (worst) R.push(worst); }
+      const meet = (a, b) => { const x = L[a], y = L[b], v = between(x.p, x.q, y.p, y.q); if (v.length() > x.r + 1.1 * y.r) return; let u = 0, d = Infinity; for (let i = 0; i <= 10; i++) { const p = y.p.clone().lerp(y.q, i / 10), k = p.distanceTo(x.p.clone().lerp(x.q, on(x, p))); if (k < d) { d = k; u = i / 10; } } const deep = wide(a, 0.5) + wide(b, u) - v.length(); if (deep > least) R.push({ a, b, deep, p: y.p.clone().lerp(y.q, u) }); };
+      for (const s of 'lr') for (const n of ['upperarm', 'lowerarm', 'hand']) for (const o of 'lr') for (const m of ['thigh', 'calf']) meet(`${n}_${s}`, `${m}_${o}`);
+      for (const [a, b] of [['calf_l', 'calf_r'], ['foot_l', 'calf_r'], ['foot_r', 'calf_l'], ['foot_l', 'foot_r']]) meet(a, b);
+      return R.sort((a, b) => b.deep - a.deep);
+    }
     // both arms' elbows swung out until neither forearm is in the other or in the chest. The hands stay as they are
-    function part({ k = 1, give = 0.008, most = 0.9, rounds = 5 } = {}) {
+    function part({ k = 1, give = 0.008, most = 0.9, rounds = 5, legs = false } = {}) {
       const gone = { l: 0, r: 0 }, wq = b => b.getWorldQuaternion(new THREE.Quaternion()); if (k <= 0) return gone; const was = [...'lr'].map(s => [B[`upperarm_${s}`], B[`upperarm_${s}`].quaternion.clone(), B[`hand_${s}`], wq(B[`hand_${s}`])]);
       for (let n = 0; n < rounds; n++) {
         const L = Object.fromEntries(lines().map(q => [q.name, q])); let left = 0;
         for (const s of 'lr') {
           const o = s === 'l' ? 'r' : 'l', S = wp(`upperarm_${s}`), H = wp(`hand_${s}`), ax = H.clone().sub(S).normalize(), me = L[`lowerarm_${s}`]; let turn = 0;
-          for (const [q, share] of [[L[`lowerarm_${o}`], 0.5], [L.chest, 1]]) {
+          for (const [q, share] of [[L[`lowerarm_${o}`], 0.5], [L.chest, 1], ...(legs ? [...'lr'].flatMap(m => [[L[`thigh_${m}`], 1], [L[`calf_${m}`], 1]]) : [])]) {
             const v = between(me.p, me.q, q.p, q.q), deep = me.r + q.r - give - v.length(); if (deep <= 0) continue; const u = me.q.clone().sub(me.p), w = q.p.clone().sub(me.p), k = clamp(w.add(v).dot(u) / u.dot(u)), at = me.p.clone().addScaledVector(u, k), go = ax.clone().cross(at.sub(S)), a = go.dot(v.normalize());
             const g = Math.sign(a || 1) * deep * share * Math.min(1 / Math.max(1e-6, Math.abs(a)), 14); if (Math.abs(g) > Math.abs(turn)) turn = g;
           }
@@ -113,7 +124,7 @@ const Solid = (function () {
       return far;
     }
     const lines = () => parts.map(q => ({ ...q, p: wp(q.a), q: wp(q.b) }));
-    return Object.assign(api, { now, near, skin, about, out, girth, parts, lines, inside, part, shove });
+    return Object.assign(api, { now, near, skin, about, out, girth, parts, lines, inside, tangled, part, shove });
   }
   return { create, between };
 })();

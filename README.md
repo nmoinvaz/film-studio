@@ -778,7 +778,8 @@ const solid = Solid.create(THREE, rig);             // once, at rest
 pose(rig, t); solid.now(); solid.near(point);       // the nearest skin: { p, n, d, bone }, d below 0 inside
 solid.inside(); solid.inside(partner);              // where its parts are inside each other or in someone else, deepest first
 ```
-- **`part()`** swings the elbows out until two forearms on one club or bat are out of each other and out of the chest. The hands stay where they are.
+- **`part()`** swings the elbows out until two forearms on one club or bat are out of each other and out of the chest. The hands stay where they are. `legs: true` takes them out of the legs too.
+- **`tangled()`** finds a thigh in the belly, an arm in a leg and one leg in the other, deepest first. Every joint can be in its range while a knee comes out through the chest, so check a squat, a fall or a tuck with it.
 - **`shove(side)`** moves a hand and its forearm straight out of the chest, the belly and the other arm.
 - **`girth`** is how thick each part is, for a figure of any build.
 - **`skin(at)`** is the nearest skin as one smooth surface, so a palm laid on a back doesn't jump from point to point as the back moves. **`about(at, r)`** picks out the points near a place once, for many questions about it.

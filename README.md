@@ -824,8 +824,10 @@ pose(t); worn.wear();                       // cloth over a bent hip or a raised
 - `paint(THREE, suit, '#cfcfcf', { on: /upperarm|spine/ })` fills spots a garment's picture leaves unpainted. They show as holes,
   under a raised arm most of all.
 - `fit` takes one mesh of a shirt and trousers and reads the heights from the rig. It returns false for clothes with no loose hem.
-- `hips` lets out only what falls short of `back` and `side`, as parts of the figure's height. Call it first, before `Solid.create`
-  measures the figure. Leave out long coats and skirts.
+- `hips` reshapes the seat only when it falls short of `back`, and lets the hips out only when they fall short of `side`, both
+  parts of the figure's height. `drop` is how far below the joint the seat is fullest. Keep it low: a seat that is fullest level
+  with the joint reads as a shelf under the belt. Call it first, before `Solid.create` measures the figure. Leave out long coats
+  and skirts.
 - `soft` draws the garment as a mesh of its own, so call `wear()` after every pose, and `off()` to go back.
   `round` turns the cloth about a joint and keeps its distance from the bone, so a seat stays full in a squat. Size a chair from
   the mesh `wear()` returns.

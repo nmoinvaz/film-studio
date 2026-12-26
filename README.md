@@ -790,7 +790,7 @@ const two = Together.create(THREE, { rig: him, solid: hisSolid, body: hisBody },
 const touch = two.plan(pose, [{ a: 'r', b: 'r', how: 'shake', from: 0.7, to: 1.9 }], { from: 0, to: 2.5 });   // once
 pose(t); touch(t);
 ```
-- `how` is `shake`, `clap`, `hold` or `lead`. **`{ who: 'b', hand: 'l', on: /spine/ }`** lays a hand on the other's back or shoulder instead, where it stays as they move, with the fingers bent round what is under them.
+- `how` is `shake`, `clap`, `hold` or `lead`. **`{ who: 'b', hand: 'l', on: /spine/ }`** lays a hand on the other's back or shoulder instead, where it stays as they move, with the fingers bent round what is under them. `live` follows a spot on an arm that is itself being moved, and `by` takes the hand round the other's side on its way to their back. A hand that rests on an arm comes off after that arm has let go.
 - **`space(pose, o)`** says how far apart the two have to stand to be out of each other, **`look(who, k)`** turns one's head to the other's eyes, and **`check()`** says how deep any part of one is in the other.
 - **`Together.hands`** is one person's hands, for `carry.js`: where each palm is, `put` to lay it somewhere, `close` to bend the fingers round it and `calm` to go through a whole hold once, so that nothing twitches in it.
 
@@ -800,7 +800,7 @@ For what is seldom recorded: one person bearing another. Each move is posed from
 const lift = Partner.lift(THREE, him, her, { turns: 1 }), touch = Together.create(THREE, him, her).plan(lift.pose, lift.touches, { from: 0, to: lift.seconds });
 lift.pose(t); touch(t);
 ```
-- **`lift`** sinks, raises her by the waist, steps round and sets her down into her knees. **`dip`** lowers her back over an arm. **`hug`** has them step in with open arms, hold each other and step back.
+- **`lift`** sinks, raises her by the waist, steps round and sets her down into her knees. **`dip`** lowers her back over an arm. **`hug`** has them step in with open arms, hold each other and step back, the taller one bowing to a shorter one. Look at each new pair from four sides, and move the shorter one's hands with `sides`.
 - **`bears(t)`** is how much of the other's weight the first one holds, for `weight.js`.
 
 ### clothes.js: clothes that stay on

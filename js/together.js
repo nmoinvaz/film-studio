@@ -7,16 +7,22 @@
 //   pose(t); touch(t);
 //
 //   Together.create(THREE, a, b)   each has rig (bones, reach, hand, fingers), solid from js/solid.js and body from js/body.js
-//   plan(pose, touches, { from, to, fps: 60, lead: 0.35 })   pose(t) poses both people at t, all but their touching. It goes through that once
+//   plan(pose, touches, { from, to, fps: 60, lead: 0.35, leap: 6 })   pose(t) poses both people at t, all but their touching. It goes through that once
 //     for where the hands are, smooths it, and returns a function of time to call after pose. A touch comes on over lead seconds
-//     before its from and goes over as long after its to. The touches are:
+//     before its from and goes over as long after its to. leap is how sharply an arm may change its turning from one frame to the next, in
+//     degrees, before it is eased. The touches are:
 //       { a: 'r', b: 'l', how }   a hand of each. how is 'shake', thumbs up and the fingers under the other's hand, 'clap', flat and
 //         upright, 'hold', the way the recording has them, or 'lead', hers lying over his fingers. at(t), if given, is where they meet
 //       { who: 'b', hand: 'l', on: /spine/ }   that person's hand on the other's skin, over the bones on matches. It keeps to its place
 //         there as the other moves. at, a function of the other's rig giving a point, says where, and along, giving a direction, which way
-//         the fingers lie, or else the recording does. most is how far each joint of the fingers may bend round it, [0.6, 0.6, 0.45].
+//         the fingers lie, or else the recording does. live asks for both again at every moment, for a spot on an arm that is itself
+//         being moved, or one picked by the way the other faces. by, a function giving a point, is what the hand goes round on its
+//         way there and back, such as the other's side for a hand on their back, and along then also has how far past it it is, 0 to 1.
+//         most is how far each joint of the fingers may bend round it, [0.6, 0.6, 0.45].
 //         elbow, a function of the toucher's own rig giving a point, is where that elbow goes toward. round is how
 //         far off the skin, in metres, the hand swings on its way there and back, 0.09, and gap how far off it rests, 0.004, more over loose cloth
+//       apart, for two hands, is how far each palm stays back along its own fingers from where they meet, 0 or 0.04 for 'lead', whose fingers
+//         lie on fingers
 //       face(t), for two hands, gives the way out of the first one's palm and the way each one's fingers point, for a pose with no recording
 //   space(pose, { from, to })   how far the second one has to stand off, and which way, for the two bodies not to be in each other at
 //     the worst moment: a vector to add to where the second stands, the same all the way, so no foot slides
@@ -26,7 +32,8 @@
 //     the palm and C the middle of its skin, put(side, C, n, f, k) and close(side, dist, k), round whatever dist measures.
 //     calm(run, 'lr', { from, to }) goes through a hold once, run(t) posing it, and returns a function of time to call after it, which
 //     keeps the fingers from twitching and the arm from leaping on its way there and back
-//   gap(a, b, how)   how far apart the two palms are, in centimetres, below 0 for one in the other, or with how 'lead' their fingers
+//   gap(a, b, how)   how far apart the two palms are, in centimetres, below 0 for one in the other, or with how 'lead' their fingers or palms,
+//     whichever are nearer
 const Together = (function () {
   'use strict';
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), io = k => { k = clamp(k); return k * k * (3 - 2 * k); }, FINGERS = ['index', 'middle', 'ring', 'pinky', 'thumb'], ARM = ['clavicle', 'upperarm', 'lowerarm', 'hand', ...FINGERS.flatMap(f => [1, 2, 3].map(j => `${f}_0${j}`))];
@@ -93,7 +100,7 @@ const Together = (function () {
     // and which way a free hand has to go
     function shove(m, s, L0, L1) { const go = V(); for (const n of [`hand_${s}`, `finger_${s}`, `lowerarm_${s}`]) { const me = L0.find(q => q.name === n); for (const q of L1) { const v = Solid.between(me.p, me.q, q.p, q.q), deep = me.r + q.r * (/chest|belly/.test(q.name) ? 0.85 : 1) - 0.005 - v.length(); if (deep > go.length()) go.copy(v.normalize().multiplyScalar(deep)); } } return go; }
 
-    function plan(pose, touches, { from = 0, to, fps = 60, lead = 0.35 }) {
+    function plan(pose, touches, { from = 0, to, fps = 60, lead = 0.35, leap = 6 }) {
       const N = Math.max(2, Math.round((to - from) * fps) + 1), T = touches.map(q => ({ lead, how: 'hold', ...q })), S = T.map(() => []);
       for (let i = 0; i < N; i++) {
         pose(from + i / fps); let fresh = false;
@@ -115,35 +122,51 @@ const Together = (function () {
       const G = T.map((q, j) => q.who ? { at: vec(j, 'at', q.slide ?? 0.3), n: vec(j, 'n', 0.15), f: vec(j, 'f', 0.15) } : { C: vec(j, 'C', 0.035), n: vec(j, 'n', 0.09), fa: vec(j, 'fa', 0.09), fb: vec(j, 'fb', 0.09) });
       let clear = null, still = null; const busy = (w, s, t) => T.some(q => (q.who ? q.who === w && q.hand === s : q[w] === s) && t > q.from - q.lead && t < q.to + (q.off ?? q.lead));
       const touch = (t, { k: all = 1 } = {}) => {
-        const x = clamp((t - from) * fps, 0, N - 1.0001), i = Math.floor(x), u = x - i, get = (j, k) => G[j][k][i].clone().lerp(G[j][k][i + 1], u), used = { a: new Set(), b: new Set() }, miss = [];
+        const x = clamp((t - from) * fps, 0, N - 1.0001), i = Math.floor(x), u = x - i, get = (j, k) => G[j][k][i].clone().lerp(G[j][k][i + 1], u), used = { a: new Set(), b: new Set() }, miss = [], laid = [];
         T.forEach((q, j) => {
           const k = io((t - q.from + q.lead) / q.lead) * io((q.to + (q.off ?? q.lead) - t) / (q.off ?? q.lead)) * all; if (k <= 0) return;
-          if (q.who) { const m = who[q.who], o = who[other[q.who]], bone = o.rig.bones[q.bone || 'spine_03'], bq = bone.getWorldQuaternion(Q()), n = get(j, 'n').applyQuaternion(bq).normalize(), C = bone.localToWorld(get(j, 'at')); o.solid.now(); const s = o.solid.skin(C.clone().addScaledVector(n, 0.02), { on: q.on }); put(m, q.hand, s.p.clone().addScaledVector(s.n, (q.gap ?? 0.004) + (q.round ?? 0.09) * (1 - k)), s.n.clone().negate(), get(j, 'f').applyQuaternion(bq), k, q.elbow && q.elbow(m.rig)); const L = o.solid.about(hand(m, q.hand).C, 0.2, { on: q.on }); if (L.length) close(m, q.hand, p => { const w = o.solid.skin(p, { among: L }); return w.d; }, k, { most: q.most || [0.6, 0.6, 0.45] }); used[q.who].add(q.hand); return; }
+          if (q.who) {
+            const m = who[q.who], o = who[other[q.who]], on = q.by ? clamp(2 * k - 1) : k, w = q.by ? io(2 * k) : k;
+            const spot = () => { const bone = o.rig.bones[q.bone || 'spine_03'], bq = bone.getWorldQuaternion(Q()), n = get(j, 'n').applyQuaternion(bq).normalize(), C = q.live ? q.at(o.rig, t) : bone.localToWorld(get(j, 'at')).addScaledVector(n, 0.02); if (q.by) C.lerpVectors(q.by(o.rig, t), C, on); o.solid.now(); let s = o.solid.skin(C, { on: q.on }); if (q.live) for (let r = 0; r < 3; r++) s = o.solid.skin(s.p.addScaledVector(s.n, 0.01), { on: q.on }); return { C: s.p.clone().addScaledVector(s.n, (q.gap ?? 0.004) + (q.round ?? 0.09) * (1 - on)), n: s.n.clone().negate(), f: q.live && q.along ? q.along(o.rig, t, on) : get(j, 'f').applyQuaternion(bq) }; };
+            const s = spot(); put(m, q.hand, s.C, s.n, s.f, w, q.elbow && q.elbow(m.rig)); used[q.who].add(q.hand); q.k = k; laid.push({ q, m, o, w, spot, was: s.C, want: hand(m, q.hand).C }); return;
+          }
           const n = get(j, 'n').normalize(), C = get(j, 'C'), press = q.how === 'clap' ? 0 : 0.002;
           // the hands meet where both arms can reach
           for (let r = 0; r < 4; r++) for (const [m, s] of [[a, q.a], [b, q.b]]) { const S1 = m.wp(`upperarm_${s}`), v = C.clone().sub(S1), most = m.long[s] * 0.95 + 0.62 * m.palm[s].long; if (v.length() > most) C.copy(S1).addScaledVector(v.normalize(), most); }
-          for (let r = 0; r < 2; r++) { put(a, q.a, C.clone().addScaledVector(n, press), n, get(j, 'fa'), k); put(b, q.b, C.clone().addScaledVector(n, -press), n.clone().negate(), get(j, 'fb'), k); }
+          for (let r = 0; r < 2; r++) { const fa = get(j, 'fa'), fb = get(j, 'fb'), d = -(q.apart ?? (q.how === 'lead' ? 0.04 : 0)); put(a, q.a, C.clone().addScaledVector(n, press).addScaledVector(fa, d), n, fa, k); put(b, q.b, C.clone().addScaledVector(n, -press).addScaledVector(fb, d), n.clone().negate(), fb, k); }
           used.a.add(q.a); used.b.add(q.b); q.k = k; miss.push(j);
         });
         // wrists and elbows as a person's go, then elbows out of the other one, then the hands put back where they met
-        for (const [w, m] of [['a', a], ['b', b]]) if (used[w].size) m.body.settle({ keep: ['fingers_l', 'fingers_r'] });
+        // a wrist that couldn't turn that far has taken its palm away, and the other's skin has moved with their own arms, so it goes back,
+        // turned as it is now, and two palms to their middle
+        const settle = () => { for (const [w, m] of [['a', a], ['b', b]]) if (used[w].size) m.body.settle({ keep: ['fingers_l', 'fingers_r'] }); }, meet = aim => {
+          for (const x of laid) { const { q, m, w } = x; for (let r = 0; r < 3; r++) { const s = x.spot(), h = hand(m, q.hand); x.want.addScaledVector(s.C.clone().sub(x.was), w); x.was = s.C; if (h.C.distanceTo(x.want) < 0.004) break; put(m, q.hand, x.want, h.n, h.f, 1, aim && q.elbow && q.elbow(m.rig)); m.body.settle({ keep: ['fingers_l', 'fingers_r'] }); } }
+          for (const j of miss) { const q = T[j]; for (let r = 0; r < 3; r++) { const d = q.apart ?? (q.how === 'lead' ? 0.04 : 0), L = [[a, q.a], [b, q.b]].map(([m, s]) => { const h = hand(m, s); return [m, s, h, h.C.clone().addScaledVector(h.f, d)]; }), mid = L[0][3].clone().lerp(L[1][3], 0.5); if (L[0][3].distanceTo(mid) < 0.004) break; for (const [m, s, h, p] of L) put(m, s, h.C.clone().addScaledVector(mid.clone().sub(p), q.k), h.n, h.f, 1); for (const m of [a, b]) m.body.settle({ keep: ['fingers_l', 'fingers_r'] }); } }
+        };
+        settle(); meet(true);
         if (clear) for (const [w, m] of [['a', a], ['b', b]]) for (const s of 'lr') { const c = clear[w][s], g = c.go[i].clone().lerp(c.go[i + 1], u); if (g.length() > 1e-3) { const q = m.wq(`hand_${s}`), bs = ARM.slice(0, 4).map(n => m.rig.bones[`${n}_${s}`]), h = bs[3], was = bs.map(b => b.quaternion.clone()), on1 = io(g.length() / 0.03); m.rig.reach(s, m.wp(`hand_${s}`).add(g), m.wp(`lowerarm_${s}`).add(g)); h.quaternion.copy(h.parent.getWorldQuaternion(Q()).invert().multiply(q)); if (on1 < 1) bs.forEach((b, i) => b.quaternion.copy(was[i].slerp(b.quaternion, on1))); bs[0].updateMatrixWorld(true); } swung(m, s, c.turn[i] + (c.turn[i + 1] - c.turn[i]) * u); }
+        if (clear) { settle(); meet(false); }
         for (const j of miss) { const q = T[j]; if (q.how === 'clap') { for (const [m, s] of [[a, q.a], [b, q.b]]) { const bs = ARM.slice(4).map(x => m.rig.bones[`${x}_${s}`]), was = bs.map(z => z.quaternion.clone()); m.rig.fingers(s, { index: 0.03, middle: 0.03, ring: 0.05, pinky: 0.07, thumb: 0.1, close: 0.3 }); bs.forEach((z, i) => z.quaternion.copy(was[i].slerp(z.quaternion, q.k))); m.rig.bones[`hand_${s}`].updateMatrixWorld(true); } continue; } const da = round(a, q.a), db = round(b, q.b); close(a, q.a, db, io((q.k - 0.5) / 0.5)); close(b, q.b, da, io((q.k - 0.5) / 0.5)); }
+        for (const { q, m, o } of laid) { o.solid.now(); const L = o.solid.about(hand(m, q.hand).C, 0.2, { on: q.on }); if (L.length) close(m, q.hand, p => o.solid.skin(p, { among: L }).d, q.k, { most: q.most || [0.6, 0.6, 0.45] }); }
         for (const [w, m] of [['a', a], ['b', b]]) if (used[w].size) m.body.settle({ keep: [...used[w]].map(s => `wrist_${s}`) }); if (still && all === 1) for (const w in still) still[w](t); return used;
       };
       // the arms taken out of the other one, worked out over the whole time and smoothed, so nothing twitches
       const smooth = (L, s) => bell(L, s * fps, v => v, L[0].isVector3 ? mean : W => W.reduce((x, [v, w]) => x + v * w, 0)), C = { a: { l: 0, r: 0 }, b: { l: 0, r: 0 } }; for (const w of 'ab') for (const s of 'lr') C[w][s] = { turn: Array(N).fill(0), go: Array.from({ length: N }, () => V()) };
+      const TRUNK = /^(chest|belly)/, off = T.map(() => Array.from({ length: N }, () => V()));
+      // where two hands meet, moved away from anyone's trunk that a hand or a forearm would be in
+      for (let round1 = 0; round1 < 3 && T.some(q => !q.who); round1++) { const need = T.map(() => Array.from({ length: N }, () => V())); let any = false; for (let i = 0; i < N; i++) { const t = from + i / fps; if (!T.some(q => !q.who && t > q.from - q.lead && t < q.to + (q.off ?? q.lead))) continue; pose(t); touch(t); const L = [...a.solid.lines(), ...b.solid.lines()].filter(q => TRUNK.test(q.name)), A = a.solid.lines(), D = b.solid.lines(); T.forEach((q, j) => { if (q.who || q.how === 'clap' || t <= q.from - q.lead || t >= q.to + (q.off ?? q.lead)) return; const v = [shove(a, q.a, A, L), shove(b, q.b, D, L)].reduce((x, y) => x.length() > y.length() ? x : y); if (v.length() > 0.004) { need[j][i].copy(v); any = true; } }); }
+        if (!any) break; T.forEach((q, j) => { if (!q.who) smooth(need[j], 0.08).forEach((v, i) => { off[j][i].add(v).clampLength(0, 0.12); }); }); T.forEach((q, j) => { if (!q.who) { G[j].C0 ||= G[j].C.map(v => v.clone()); G[j].C = G[j].C0.map((v, i) => v.clone().add(off[j][i])); } }); }
       for (let round1 = 0; round1 < 2; round1++) { const add = { a: { l: [], r: [] }, b: { l: [], r: [] } }; for (let i = 0; i < N; i++) { const t = from + i / fps; pose(t); touch(t); const L = { a: a.solid.lines(), b: b.solid.lines() }; for (const [w, m] of [['a', a], ['b', b]]) for (const s of 'lr') add[w][s].push(busy(w, s, t) ? { turn: swing(m, who[other[w]], s, L[w], L[other[w]]), go: V() } : { turn: 0, go: shove(m, s, L[w], L[other[w]]) }); }
         const reach = Math.round(0.08 * fps), hold = (L, i) => { let best = L[i]; for (let j = Math.max(0, i - reach); j <= Math.min(N - 1, i + reach); j++) if (L[j].go.length() > best.go.length()) best = L[j]; return best.go; }, most = (L, i) => { let v = 0; for (let j = Math.max(0, i - reach); j <= Math.min(N - 1, i + reach); j++) if (Math.abs(L[j].turn) > Math.abs(v)) v = L[j].turn; return v; };
         for (const w of 'ab') for (const s of 'lr') { const L = add[w][s], g = smooth(L.map((_, i) => hold(L, i).clone()), 0.07), r = smooth(L.map((_, i) => most(L, i)), 0.07); C[w][s].go.forEach((v, i) => v.add(g[i])); C[w][s].turn = C[w][s].turn.map((v, i) => clamp(v + r[i], -1.1, 1.1)); } clear = C; }
-      const S1 = {}; for (const w of 'ab') { const sides = [...'lr'].filter(s => T.some(q => (q.who ? q.who === w && q.hand === s : q[w] === s))); if (sides.length) S1[w] = who[w].calm(t => { pose(t); touch(t); }, sides, { from, to }); } still = S1;
+      const S1 = {}; for (const w of 'ab') { const sides = [...'lr'].filter(s => T.some(q => (q.who ? q.who === w && q.hand === s : q[w] === s))); if (sides.length) S1[w] = who[w].calm(t => { pose(t); touch(t); }, sides, { from, to, leap }); } still = S1;
       return touch;
     }
     function space(pose, { from = 0, to, fps = 20, give = 0.03, off = /hand|finger|lowerarm/ } = {}) {
       const need = V(); for (let t = from; t <= to + 1e-6; t += 1 / fps) { pose(t); const L = b.solid.lines().filter(q => !off.test(q.name)); for (const p of a.solid.lines()) { if (off.test(p.name)) continue; for (const q of L) { const v = Solid.between(q.p, q.q, p.p, p.q), deep = p.r + q.r - give - v.length(); if (deep <= 0) continue; const w = v.setY(0); if (w.length() < 1e-4) continue; w.normalize(); const short = deep - need.dot(w); if (short > 0) need.addScaledVector(w, short); } } } return need;
     }
     function look(w, k = 1) { const m = who[w], o = who[other[w]], e = o.wp('head').addScaledVector(Y, 0.07); m.rig.look(e, k); if (m.rig.gazeAt) m.rig.gazeAt(e); }
-    const gap = (s, t, how) => { if (how === 'lead') { const L = m => FINGERS.slice(0, 4).flatMap(f => [2, 3].map(j => `${f}_0${j}`)), A = L().map(n => a.wp(`${n}_${s}`)), D = L().map(n => b.wp(`${n}_${t}`)); let d = Infinity; for (const p of A) for (const q of D) d = Math.min(d, p.distanceTo(q)); return 100 * Math.max(0, d - 0.022); } const x = hand(a, s), y = hand(b, t); return 100 * Math.max(y.C.clone().sub(x.C).dot(x.n), y.C.distanceTo(x.C) * Math.sign(y.C.clone().sub(x.C).dot(x.n) + 0.004)); };
+    const gap = (s, t, how) => { if (how === 'lead') { const L = m => FINGERS.slice(0, 4).flatMap(f => [2, 3].map(j => `${f}_0${j}`)), A = L().map(n => a.wp(`${n}_${s}`)), D = L().map(n => b.wp(`${n}_${t}`)); let d = Infinity; for (const p of A) for (const q of D) d = Math.min(d, p.distanceTo(q)); return 100 * Math.max(0, Math.min(d - 0.022, hand(a, s).C.distanceTo(hand(b, t).C) - 0.01)); } const x = hand(a, s), y = hand(b, t); return 100 * Math.max(y.C.clone().sub(x.C).dot(x.n), y.C.distanceTo(x.C) * Math.sign(y.C.clone().sub(x.C).dot(x.n) + 0.004)); };
     const check = () => { const L = a.solid.inside(b.solid, { least: 0 }); return { inside: L.length ? +(100 * L[0].deep).toFixed(1) : 0, where: L.length ? `${L[0].a} in ${L[0].b}` : '', all: L }; };
     a.rig.reset(); b.rig.reset(); return { plan, space, look, gap, check, hand: (w, s) => hand(who[w], s) };
   }

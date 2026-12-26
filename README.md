@@ -52,7 +52,7 @@ film-studio/
 │   ├── photoreal.js     photographed films: three.js scenes path traced, a lens, materials, miniature figures
 │   ├── oidn.js          denoises a path-traced frame with Open Image Denoise, handed to shoot.js pages
 │   ├── warp.js          bends a whole three.js scene, with its shadows, into one point, or curls its ground up
-│   ├── clothes.js       keeps a rigged figure's boots under its trousers, its seams from standing up in spikes, its shoes from creasing, its brows on its skin, its shirt's hem off its lap, and bends its cloth softly
+│   ├── clothes.js       keeps a rigged figure's boots under its trousers, its seams from standing up in spikes, its shoes from creasing, its brows on its skin, its shirt's hem off its lap, gives it hips and a seat, and bends its cloth softly
 │   ├── drape.js         skirts, coats and long hair on a rigged figure that swing, wrap and fall under their own weight
 │   ├── solid.js         how thick a rigged figure is, so arms, chests and two people don't sink into each other
 │   ├── together.js      two rigged figures who touch: handshakes, high fives, a hand on an arm, led turns, with palms that meet
@@ -814,7 +814,8 @@ Clothes.follow(THREE, skin, brows);         // the brows keep to the skin throug
 Clothes.soften(THREE, shoes, foot, ball, tip, { over: 0.09 });   // a shoe bends over the ball of the foot, with no crease
 Clothes.cover(THREE, suit, body, { reach: 0.1, poke: 0.02, margin: 0.05, sink: 0.01 });   // the skin under a shirt is no longer drawn, and lies lower at its edge
 Clothes.fit(THREE, rig, suit);              // a loose shirt ends at the trousers, and hangs across the lap and not between the legs
-const worn = Clothes.soft(THREE, suit, { fine: 0.032 }); scene.add(worn.mesh);
+Clothes.hips(THREE, rig, suit);             // the seat and hips let out to a person's own size
+const worn = Clothes.soft(THREE, suit, { fine: 0.02, round: /^thigh/ }); scene.add(worn.mesh);
 pose(t); worn.wear();                       // cloth over a bent hip or a raised shoulder is rounded, not folded like a lid
 ```
 - `cover` with `sink` moves the skin left under a collar or a cuff that many metres in, so a bent neck doesn't come up through it.
@@ -823,7 +824,11 @@ pose(t); worn.wear();                       // cloth over a bent hip or a raised
 - `paint(THREE, suit, '#cfcfcf', { on: /upperarm|spine/ })` fills spots a garment's picture leaves unpainted. They show as holes,
   under a raised arm most of all.
 - `fit` takes one mesh of a shirt and trousers and reads the heights from the rig. It returns false for clothes with no loose hem.
+- `hips` lets out only what falls short of `back` and `side`, as parts of the figure's height. Call it first, before `Solid.create`
+  measures the figure. Leave out long coats and skirts.
 - `soft` draws the garment as a mesh of its own, so call `wear()` after every pose, and `off()` to go back.
+  `round` turns the cloth about a joint and keeps its distance from the bone, so a seat stays full in a squat. Size a chair from
+  the mesh `wear()` returns.
 
 ### drape.js: skirts, coats and hair that swing
 A skinned skirt goes wherever the thighs go: a knee comes through it, and it hangs still in a spin. This lets a garment's own points go below where it fits and keeps them off the body moving under them.

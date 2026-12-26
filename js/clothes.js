@@ -27,9 +27,16 @@
 //     painted color. ground is the plain color between the painted parts, such as '#cfcfcf'. A face is filled when it moves with a bone that
 //     on matches and at least least of it shows the ground. near is how close to the ground's color still counts as bare, 0 to 255, and
 //     reach how far it looks in pixels. out is how far past the face it goes on, so the ground doesn't bleed in from a distance. It returns how many pixels it filled.
-//   soft(THREE, mesh, { wide: 0.035, fine: 0 })   bends a garment as cloth over flesh. Skin tied to bones folds flat inside a joint and lifts
+//   hips(THREE, rig, mesh, { back: 0.068, side: 0.104, inner: 0.008, tall })   gives trousers a person's hips. Many figures have the hip joint too
+//     near the back, so the seat is flat and folds away to nothing when the leg comes up. back is how far the seat goes behind the joint, side
+//     how far the hips go out from the middle, and inner how much each thigh fills in at the crotch, all as parts of tall, the figure's height,
+//     found from its hips if not given. Only what falls short is let out. Call it before anything that measures the figure, such as Solid.create.
+//     It returns { back, side }, the metres added. Leave out long coats and skirts, which hang from the hips rather than lie on them.
+//   soft(THREE, mesh, { wide: 0.035, fine: 0, round })   bends a garment as cloth over flesh. Skin tied to bones folds flat inside a joint and lifts
 //     like a lid outside it: a hip past a right angle, a raised shoulder. This smooths the bent garment over about wide metres and puts
-//     its own folds back on. Edges longer than fine metres are split and rounded first, 0 for none. It returns { mesh, wear, off }:
+//     its own folds back on. Edges longer than fine metres are split and rounded first, 0 for none.
+//     What follows a bone that round matches turns about the joint and keeps its distance from it, so /^thigh/ keeps the seat full in a squat and
+//     the kneecap round. Use a fine of about 0.02 with it, and measure a chair from the mesh that wear() returns. It returns { mesh, wear, off }:
 //     mesh to add to the scene, wear() to draw it instead of the garment as the rig is posed now, and off() to draw the garment again.
 const Clothes = (function () {
   'use strict';
@@ -143,6 +150,17 @@ const Clothes = (function () {
     const G = new THREE.BufferGeometry(), M = pos.length, js = new Uint16Array(M * 4), ws = new Float32Array(M * 4), un = new THREE.Matrix3().getNormalMatrix(back), v = new THREE.Vector3(); newSkin.forEach((m, i) => { const L = [...m].sort((x, y) => y[1] - x[1]).slice(0, 4), S = L.reduce((q, x) => q + x[1], 0) || 1; L.forEach(([bn, w], k) => { js[i * 4 + k] = bn; ws[i * 4 + k] = w / S; }); });
     G.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos.flatMap(p => v.set(...p).applyMatrix4(back).toArray())), 3)); G.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor.flatMap(p => v.set(...p).applyMatrix3(un).normalize().toArray())), 3)); G.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(UV.flat()), 2)); G.setAttribute('skinIndex', new THREE.BufferAttribute(js, 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(ws, 4)); G.setIndex(idx); mesh.geometry = G; return true;
   }
+  // the seat and the outer hips let out to a person's own size, and the gap between the thighs closed at the top
+  function hips(THREE, rig, mesh, { back = 0.068, side = 0.104, inner = 0.008, tall } = {}) {
+    const g = mesh.geometry, { P } = shape(THREE, mesh), at = b => rig.bones[b].getWorldPosition(new THREE.Vector3()), L = at('thigh_l'), c = L.clone().add(at('thigh_r')).multiplyScalar(0.5); tall ??= L.y / 0.535; const half = Math.abs(L.x - c.x), I = g.attributes.skinIndex, W = g.attributes.skinWeight, names = mesh.skeleton.bones.map(b => b.name), low = P.map((_, i) => { let w = 0; for (let k = 0; k < 4; k++) if (/^(pelvis|thigh|spine_01)/.test(names[I.getComponent(i, k)])) w += W.getComponent(i, k); return step(0.3, 0.8, w); });
+    const bell = x => Math.exp(-0.5 * x * x), near = (x0, y0) => P.filter((p, i) => low[i] > 0.5 && Math.abs(Math.abs(p.x - c.x) - x0 * half) < 0.03 && Math.abs(p.y - y0) < 0.04), S = c.y - 0.031 * tall, O = c.y - 0.016 * tall, seat = near(0.75, S), hip = P.filter((p, i) => low[i] > 0.5 && Math.abs(p.y - O) < 0.03);
+    const more = Math.max(0, back * tall - (c.z - Math.min(...seat.map(p => p.z)))), wide = Math.max(0, side * tall - Math.max(...hip.map(p => Math.abs(p.x - c.x)))), inv = mesh.matrixWorld.clone().invert(), v = new THREE.Vector3(), pos = g.attributes.position.clone();
+    P.forEach((p, i) => { if (!low[i]) return; const x = (p.x - c.x) / half, y = p.y, z = p.z - c.z, rear = step(0.006, -0.039, z / tall), k = low[i], up = bell((y - S) / ((y > S ? 0.047 : 0.04) * tall)); v.copy(p);
+      v.z -= k * more * rear * up * (0.45 + 0.55 * bell((Math.abs(x) - 0.75) / 0.55)); v.x += k * Math.sign(x) * wide * step(0.55, 1.15, Math.abs(x)) * bell((y - O) / ((y > O ? 0.03 : 0.08) * tall));
+      const crotch = c.y - 0.055 * tall; if (Math.abs(x) < 1 && y < crotch + 0.03 * tall) v.x -= k * Math.sign(x) * inner * tall * step(0.95, 0.35, Math.abs(x)) * step(0.03, 0.12, Math.abs(x)) * bell((y - crotch + 0.03 * tall) / (0.045 * tall)); v.applyMatrix4(inv); pos.setXYZ(i, v.x, v.y, v.z); });
+    mesh.geometry = g.clone(); mesh.geometry.setAttribute('position', pos); const { P: Q, id, ix } = shape(THREE, mesh), sum = Q.map(() => new THREE.Vector3()), e = new THREE.Vector3(), f = new THREE.Vector3(); for (let t = 0; t < ix.length; t += 3) { const [i, j, k] = [ix[t], ix[t + 1], ix[t + 2]]; e.copy(Q[j]).sub(Q[i]); f.copy(Q[k]).sub(Q[i]); e.cross(f); for (const q of [i, j, k]) sum[id[q]].add(e); }
+    const nor = g.attributes.normal.clone(), un = new THREE.Matrix3().getNormalMatrix(inv); Q.forEach((q, i) => { if (q.distanceTo(P[i]) < 1e-4) return; e.copy(sum[id[i]]).applyMatrix3(un).normalize(); if (e.lengthSq()) nor.setXYZ(i, e.x, e.y, e.z); }); mesh.geometry.setAttribute('normal', nor); return { back: more, side: wide };
+  }
 
   // smoothed as it is made, each point's way from the smooth surface is kept in that surface's own frame, and put back on the bent one
   function paint(THREE, mesh, ground, { on = /./, least = 0.1, near = 75, reach = 80, out = 16 } = {}) {
@@ -159,7 +177,7 @@ const Clothes = (function () {
     for (let r = 0; r < reach && left.length; r++) { const put = [], wait = []; for (const i of left) { const L = around.map(k => i + k).filter(j => j >= 0 && j < w * h && !bare.has(j) && off(j) >= near); if (L.length) put.push([i, ...[0, 1, 2].map(c => L.reduce((s, j) => s + d[4 * j + c], 0) / L.length)]); else wait.push(i); } if (!put.length) break; for (const [i, ...v] of put) { for (let c = 0; c < 3; c++) d[4 * i + c] = v[c]; bare.delete(i); n++; } left = wait; }
     if (!n) return 0; x.putImageData(D, 0, 0); const map = t.clone(); map.source = new THREE.Source(c); map.needsUpdate = true; mesh.material.map = map; return n;
   }
-  function soft(THREE, mesh, { wide = 0.035, fine = 0 } = {}) {
+  function soft(THREE, mesh, { wide = 0.035, fine = 0, round = null } = {}) {
     const A = shape(THREE, mesh), geo = mesh.geometry, I = geo.attributes.skinIndex, W = geo.attributes.skinWeight, first = [], key = new Map(), of = Array.from(A.id, i => { if (!key.has(i)) { key.set(i, first.length); first.push(i); } return key.get(i); }), n0 = first.length, uv = geo.attributes.uv ? Array.from(geo.attributes.uv.array) : null; let idx = Array.from(A.ix);
     const rest = first.flatMap(i => A.P[i].toArray()), from = [], V = i => new THREE.Vector3(rest[3 * i], rest[3 * i + 1], rest[3 * i + 2]), shades = () => { const N = Array.from({ length: rest.length / 3 }, () => new THREE.Vector3()); for (let i = 0; i < idx.length; i += 3) { const [a, b, c] = [0, 1, 2].map(k => of[idx[i + k]]), p = V(a), f = V(b).sub(p).cross(V(c).sub(p)); N[a].add(f); N[b].add(f); N[c].add(f); } return N.map(v => v.normalize()); };
     for (let round = 0; fine && round < 3; round++) { const N = shades(), made = new Map(), mids = new Map(), next = [];
@@ -178,15 +196,22 @@ const Clothes = (function () {
     X.set(rest); smooth(); frames(k => { const x = rest[k] - X[k], y = rest[k + 1] - X[k + 1], z = rest[k + 2] - X[k + 2]; for (let j = 0; j < 3; j++) D[k + j] = x * F[3 * j] + y * F[3 * j + 1] + z * F[3 * j + 2]; });
     const G = new THREE.BufferGeometry(), PA = new THREE.BufferAttribute(new Float32Array(3 * count), 3), NA = new THREE.BufferAttribute(new Float32Array(3 * count), 3), out = new Float64Array(3 * n); G.setAttribute('position', PA); G.setAttribute('normal', NA); if (uv) G.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); G.setIndex(idx); const drawn = new THREE.Mesh(G, mesh.material); drawn.castShadow = drawn.receiveShadow = true; drawn.frustumCulled = false; drawn.visible = false;
     const raw = new Float64Array(3 * n0), J4 = new Int32Array(4 * n0), W4 = new Float64Array(4 * n0), bones = mesh.skeleton.bones, M = new Float64Array(12 * bones.length), T = new THREE.Matrix4(), v = new THREE.Vector3(); first.forEach((i, j) => { v.fromBufferAttribute(geo.attributes.position, i).applyMatrix4(mesh.bindMatrix); raw.set(v.toArray(), 3 * j); let s = 0; for (let c = 0; c < 4; c++) s += W.getComponent(i, c); for (let c = 0; c < 4; c++) { J4[4 * j + c] = I.getComponent(i, c); W4[4 * j + c] = W.getComponent(i, c) / (s || 1); } });
+    // the points that turn about a joint, split ones too, with the bones each follows, and each bone's movement as a dual quaternion and a scale
+    const turns = [], Q = new Float64Array(9 * bones.length), q0 = new THREE.Quaternion(), t0 = new THREE.Vector3(), s0 = new THREE.Vector3(), B = new Float64Array(9);
+    if (round) { const all = [], turn = []; for (let i = 0; i < n; i++) { let w = new Map(), at, t = false; if (i < n0) { for (let c = 0; c < 4; c++) if (W4[4 * i + c]) w.set(J4[4 * i + c], (w.get(J4[4 * i + c]) || 0) + W4[4 * i + c]); at = [...raw.subarray(3 * i, 3 * i + 3)]; t = [...w.keys()].some(b => round.test(bones[b].name)); } else { const a = from[2 * (i - n0)], b = from[2 * (i - n0) + 1]; for (const m of [all[a].w, all[b].w]) for (const [j, v] of m) w.set(j, (w.get(j) || 0) + v / 2); at = all[a].at.map((v, c) => (v + all[b].at[c]) / 2); t = turn[a] || turn[b]; } all.push({ w, at }); turn.push(t); if (t) { const L = [...w].sort((a, b) => b[1] - a[1]); turns.push({ i, at, j: L.map(q => 9 * q[0]), w: L.map(q => q[1]) }); } } }
+    const about = ({ i, at, j, w: W }) => { const k = 3 * i, l = j[0]; B.fill(0); for (let q = 0; q < j.length; q++) { const m = j[q], w = W[q], d = Q[m] * Q[l] + Q[m + 1] * Q[l + 1] + Q[m + 2] * Q[l + 2] + Q[m + 3] * Q[l + 3] < 0 ? -w : w; for (let c = 0; c < 8; c++) B[c] += d * Q[m + c]; B[8] += w * Q[m + 8]; }
+      const u = 1 / Math.hypot(B[0], B[1], B[2], B[3]); for (let c = 0; c < 8; c++) B[c] *= u; const [x, y, z, w, X1, Y1, Z1, W1] = B, a = at[0] * B[8], b = at[1] * B[8], c = at[2] * B[8], ex = 2 * (y * c - z * b), ey = 2 * (z * a - x * c), ez = 2 * (x * b - y * a);
+      X[k] = a + w * ex + y * ez - z * ey + 2 * (w * X1 - W1 * x + y * Z1 - z * Y1); X[k + 1] = b + w * ey + z * ex - x * ez + 2 * (w * Y1 - W1 * y + z * X1 - x * Z1); X[k + 2] = c + w * ez + x * ey - y * ex + 2 * (w * Z1 - W1 * z + x * Y1 - y * X1); };
     function wear() {
-      bones.forEach((b, j) => { const e = T.multiplyMatrices(b.matrixWorld, mesh.skeleton.boneInverses[j]).elements; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) M[12 * j + 4 * r + c] = e[4 * c + r]; });
+      bones.forEach((b, j) => { const e = T.multiplyMatrices(b.matrixWorld, mesh.skeleton.boneInverses[j]).elements; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) M[12 * j + 4 * r + c] = e[4 * c + r]; if (!round) return;
+        T.decompose(t0, q0, s0); const { x, y, z, w } = q0; Q.set([x, y, z, w, 0.5 * (t0.x * w + t0.y * z - t0.z * y), 0.5 * (t0.y * w + t0.z * x - t0.x * z), 0.5 * (t0.z * w + t0.x * y - t0.y * x), -0.5 * (t0.x * x + t0.y * y + t0.z * z), (s0.x + s0.y + s0.z) / 3], 9 * j); });
       for (let i = 0; i < n0; i++) { const k = 3 * i, a = raw[k], b = raw[k + 1], c = raw[k + 2]; let x = 0, y = 0, z = 0; for (let q = 0; q < 4; q++) { const w = W4[4 * i + q]; if (!w) continue; const m = 12 * J4[4 * i + q]; x += w * (M[m] * a + M[m + 1] * b + M[m + 2] * c + M[m + 3]); y += w * (M[m + 4] * a + M[m + 5] * b + M[m + 6] * c + M[m + 7]); z += w * (M[m + 8] * a + M[m + 9] * b + M[m + 10] * c + M[m + 11]); } X[k] = x; X[k + 1] = y; X[k + 2] = z; }
-      for (let i = n0; i < n; i++) { const a = 3 * from[2 * (i - n0)], b = 3 * from[2 * (i - n0) + 1]; for (let c = 0; c < 3; c++) X[3 * i + c] = (X[a + c] + X[b + c]) / 2; }
+      for (let i = n0; i < n; i++) { const a = 3 * from[2 * (i - n0)], b = 3 * from[2 * (i - n0) + 1]; for (let c = 0; c < 3; c++) X[3 * i + c] = (X[a + c] + X[b + c]) / 2; } turns.forEach(about);
       smooth(); frames(k => { for (let c = 0; c < 3; c++) out[k + c] = X[k + c] + D[k] * F[c] + D[k + 1] * F[3 + c] + D[k + 2] * F[6 + c]; }); normals(out);
       for (let i = 0; i < count; i++) { const k = 3 * of[i]; for (let c = 0; c < 3; c++) { PA.array[3 * i + c] = out[k + c]; NA.array[3 * i + c] = N[k + c]; } } PA.needsUpdate = NA.needsUpdate = true; mesh.visible = false; drawn.visible = true; return drawn;
     }
     return { mesh: drawn, wear, off() { drawn.visible = false; mesh.visible = true; }, points: n, rounds };
   }
-  return { cover, thighs, mend, follow, paint, soften, fit, soft };
+  return { cover, thighs, mend, follow, paint, soften, fit, hips, soft };
 })();
 if (typeof module !== 'undefined') module.exports = Clothes;
